@@ -2,11 +2,12 @@ import type { CSSProperties, MouseEvent } from 'react'
 import { LotGrid, ProgressLot, WindowBuilding } from './Marks'
 import { TreatedPhoto, photoFromRef } from './TreatedPhoto'
 import { EditableText, useCanvas } from '../lib/canvas'
+import { apertureCells } from '../lib/apertures'
 import { COLOUR, ink, isLight, windowClip } from '../lib/brand'
-import { colourForPart, defaultPartFill, partFill, styleForPart } from '../lib/parts'
-import { htmlPartPaint, stripePatternId } from '../lib/partPaint'
+import { colourForPart, defaultPartFill, defaultPartStyle, mirrorForPart, partFill, styleForPart } from '../lib/parts'
+import { htmlPartPaint, stripeAngle, stripePatternId } from '../lib/partPaint'
 import { ELEMENT_KINDS, layerPartId } from '../lib/elements'
-import { fyLabel, fyList, settingsOf } from '../lib/elementSettings'
+import { edgeStart, fyLabel, fyList, settingsOf } from '../lib/elementSettings'
 import type {
   AccentSide,
   ArchElement,
@@ -143,11 +144,24 @@ function clickPrefixed(
   clickPart(event, partPrefix ? layerPartId(partPrefix, id) : id, canvas)
 }
 
-function stripeOverlay(colour: string): CSSProperties {
+const LABEL_FONT = 'Hanken Grotesk, Arial, sans-serif'
+
+/** Long labels wrap onto more lines and never widen the shape they belong to. */
+const WRAP: CSSProperties = { hyphens: 'auto', overflowWrap: 'break-word', whiteSpace: 'pre-line', lineHeight: 1.25, minWidth: 0 }
+
+function linePaint(style: PartStyle, colour: string, horizontal: boolean): CSSProperties {
+  if (style === 'solid') return { background: colour }
+  if (style === 'outlined') return { background: 'transparent', border: `1px solid ${colour}`, boxSizing: 'border-box' }
+  return {
+    backgroundImage: `repeating-linear-gradient(${horizontal ? 90 : 180}deg, ${colour} 0 6px, transparent 6px 10px)`,
+  }
+}
+
+function stripeOverlay(colour: string, mirrored: boolean): CSSProperties {
   return {
     position: 'absolute',
     inset: 0,
-    backgroundImage: `repeating-linear-gradient(-45deg, ${colour} 0 5px, transparent 5px 10px)`,
+    backgroundImage: `repeating-linear-gradient(${stripeAngle(mirrored)}deg, ${colour} 0 5px, transparent 5px 10px)`,
     pointerEvents: 'none',
   }
 }
@@ -205,14 +219,14 @@ export function ArchGraphic({
     if (prefixed !== 'default') return prefixed
     return colourForPart(layout ?? ({} as never), id)
   }
-  const selectedOf = (id: string) =>
-    interactive && (layout?.selectedPart === pid(id) || layout?.selectedPart === id)
   const styleOf = (id: string): PartStyle =>
-    styleForPart(layout, pid(id), styleForPart(layout, id, 'solid'))
-  const htmlPaint = (id: string, colour: string) => htmlPartPaint(styleOf(id), colour)
+    styleForPart(layout, pid(id), styleForPart(layout, id, defaultPartStyle(id)))
+  const mirrorOf = (id: string) => mirrorForPart(layout, pid(id))
+  const labelScale = settings.labelSize / 100
+  const htmlPaint = (id: string, colour: string) => htmlPartPaint(styleOf(id), colour, mirrorOf(id))
   const svgPaint = (id: string, colour: string) => {
     const shape = styleOf(id)
-    const patternId = stripePatternId(pid(id), colour)
+    const patternId = stripePatternId(pid(id), colour, mirrorOf(id))
     return {
       shape,
       patternId,
@@ -221,151 +235,124 @@ export function ArchGraphic({
       strokeWidth: shape === 'outlined' ? 2.25 : shape === 'striped' ? 1.5 : 0,
     }
   }
+  const stripeDefs = (id: string, colour: string) =>
+    styleOf(id) === 'striped' ? (
+      <defs>
+        <pattern
+          id={stripePatternId(pid(id), colour, mirrorOf(id))}
+          patternUnits="userSpaceOnUse"
+          width="8"
+          height="8"
+          patternTransform={`rotate(${stripeAngle(mirrorOf(id))})`}
+        >
+          <rect width="8" height="8" fill="transparent" />
+          <rect width="4" height="8" fill={colour} />
+        </pattern>
+      </defs>
+    ) : null
+  const pick = (id: string) => ({
+    'data-part': pid(id),
+    className: interactive ? 'is-clickable' : undefined,
+    onClick: (event: MouseEvent) => clickPrefixed(event, id, canvas, partPrefix),
+  })
+  const gridStroke = (id: string, weight: number) => {
+    const shape = styleOf(id)
+    return {
+      stroke: partFill(surface, colourOf(id), hair),
+      strokeWidth: shape === 'outlined' ? 2.25 : shape === 'striped' ? 1.5 : weight,
+      strokeDasharray: shape === 'striped' ? '6 4' : undefined,
+    }
+  }
   const background = photo ?? photos?.[0]
 
-  if (element === 'none' || element === 'giant-metric' || element === 'skyline-section') return null
+  if (element === 'none' || element === 'giant-metric' || element === 'skyline-section' || element === 'stepped-facade') return null
 
-  if (element === 'skewed-window') {
-    const aperturePhoto = photoFromRef(settings.photo, background)
-    const treatmentColour = colourOf('aperture-treatment') !== 'default' ? colourOf('aperture-treatment') : settings.treatmentColour
+  if (element === 'skewed-window' || element === 'twin-windows') {
+    const twin = element === 'twin-windows'
+    const chosenTint = colourOf('aperture-treatment')
+    const tint = chosenTint !== 'default' ? chosenTint : settings.treatmentColour
     const borderColour = partFill(surface, colourOf('aperture-border'), COLOUR.cobalt)
     const borderStyle = styleOf('aperture-border')
+    const borderPattern = stripePatternId(pid('aperture-border'), borderColour, mirrorOf('aperture-border'))
     return (
-      <div style={{ ...style, overflow: 'hidden', position: 'relative', background: 'transparent' }}>
-        <div
-          data-part={pid('aperture-treatment')}
-          className={interactive ? 'is-clickable' : undefined}
-          onClick={(event) => clickPrefixed(event, 'aperture-treatment', canvas, partPrefix)}
-          style={{
-            position: 'absolute',
-            inset: '-1.5%',
-            clipPath: windowClip(false),
-            background: COLOUR.basalt,
-          }}
-        >
-          {aperturePhoto ? (
-            <TreatedPhoto
-              photo={aperturePhoto}
-              treatment={settings.photoTreatment}
-              colour={treatmentColour}
-              surface={surface}
-              rotate={settings.photoRotate}
-              style={{ width: '100%', height: '100%' }}
-            />
-          ) : (
-            <div style={{ width: '100%', height: '100%', background: fill }} />
-          )}
-        </div>
-        {settings.borderOn ? (
-          <svg
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            style={{ position: 'absolute', inset: '-1.5%', width: '103%', height: '103%', pointerEvents: 'none' }}
-          >
-            {borderStyle === 'striped' ? (
-              <defs>
-                <pattern id={stripePatternId(pid('aperture-border'), borderColour)} patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(-45)">
-                  <rect width="6" height="6" fill="transparent" />
-                  <rect width="3" height="6" fill={borderColour} />
-                </pattern>
-              </defs>
-            ) : null}
-            <polygon
-              data-part={pid('aperture-border')}
-              className={interactive ? 'is-clickable' : undefined}
-              points={WINDOW_POINTS}
-              fill={borderStyle === 'solid' ? 'none' : 'none'}
-              stroke={
-                borderStyle === 'striped'
-                  ? `url(#${stripePatternId(pid('aperture-border'), borderColour)})`
-                  : borderColour
-              }
-              strokeWidth={borderStyle === 'outlined' ? Math.max(1, settings.borderWeight - 0.5) : settings.borderWeight}
-              strokeDasharray={borderStyle === 'outlined' ? '3 2' : undefined}
-              strokeLinejoin="miter"
-              vectorEffect="non-scaling-stroke"
-              style={{ pointerEvents: interactive ? 'stroke' : 'none' }}
-              onClick={(event) => clickPrefixed(event, 'aperture-border', canvas, partPrefix)}
-            />
-          </svg>
-        ) : null}
-      </div>
-    )
-  }
-
-  if (element === 'twin-windows') {
-    const photoA = photoFromRef(settings.photo, background)
-    const photoB = settings.samePhoto ? photoA : photoFromRef(settings.photoB, photos?.[1] ?? background)
-    return (
-      <div style={{ ...style, display: 'flex', gap: '8%', alignItems: 'flex-end', position: 'relative' }}>
-        {[0, 1].map((i) => {
-          const id = `reveal-${i}`
-          const selected = selectedOf(id)
-          const shape = styleOf(id)
+      <div style={{ ...style, position: 'relative', background: 'transparent' }}>
+        {apertureCells(element, settings).map((cell, i) => {
+          const id = twin ? `reveal-${i}` : 'aperture-treatment'
+          const clip = windowClip(cell.mirror)
+          const shape = twin ? styleOf(id) : 'solid'
           const colour = partFill(surface, colourOf(id), i === 1 ? COLOUR.cobalt : fill)
-          const ownPhoto = i === 0 ? photoA : photoB
-          const clip = windowClip(i === 1)
+          const inPlace = cell.photo.follow === 'backdrop'
+          const ownPhoto = inPlace
+            ? undefined
+            : photoFromRef(cell.photo, i === 1 && !settings.samePhoto ? (photos?.[1] ?? background) : background)
+          // One photo across both windows: draw it over the whole element and let each window crop it.
+          const shared: CSSProperties =
+            twin && settings.samePhoto
+              ? {
+                  position: 'absolute',
+                  left: `${(-cell.x / cell.w) * 100}%`,
+                  top: `${(-cell.y / cell.h) * 100}%`,
+                  width: `${10000 / cell.w}%`,
+                  height: `${10000 / cell.h}%`,
+                }
+              : { width: '100%', height: '100%' }
           return (
             <div
               key={id}
-              data-part={pid(id)}
-              className={interactive ? 'is-clickable' : undefined}
-              onClick={(event) => clickPrefixed(event, id, canvas, partPrefix)}
+              {...pick(id)}
               style={{
-                flex: 1,
-                height: i === 0 ? '78%' : '100%',
-                position: 'relative',
-                outline: selected ? `1.5px solid ${COLOUR.cobalt}` : 'none',
-                outlineOffset: 4,
+                position: 'absolute',
+                left: `${cell.x}%`,
+                top: `${cell.y}%`,
+                width: `${cell.w}%`,
+                height: `${cell.h}%`,
               }}
             >
-              {ownPhoto ? (
-                settings.samePhoto ? (
-                  <div style={{ width: '100%', height: '100%', clipPath: clip, overflow: 'hidden', background: COLOUR.basalt }}>
-                    <div
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: i === 0 ? 0 : '-116%',
-                        width: '216%',
-                        height: i === 0 ? '128%' : '100%',
-                      }}
-                    >
-                      <TreatedPhoto
-                        photo={ownPhoto}
-                        treatment="original"
-                        surface={surface}
-                        rotate={settings.photoRotate}
-                        style={{ width: '100%', height: '100%' }}
-                      />
-                    </div>
-                  </div>
-                ) : (
+              {/* When the page photo is treated in place, PhotoFrame paints it. This keeps the shape easy to grab. */}
+              <div style={{ position: 'absolute', inset: 0, clipPath: clip, opacity: inPlace ? 1 : settings.photoOpacity / 100 }}>
+                {ownPhoto ? (
                   <TreatedPhoto
                     photo={ownPhoto}
-                    treatment="original"
+                    treatment={settings.photoTreatment}
+                    colour={tint}
                     surface={surface}
                     rotate={settings.photoRotate}
-                    clipPath={clip}
-                    style={{ width: '100%', height: '100%' }}
+                    style={shared}
                   />
-                )
-              ) : (
-                <div
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    ...htmlPaint(id, colour),
-                    clipPath: clip,
-                  }}
-                />
-              )}
-              {shape === 'striped' && ownPhoto ? <div style={{ ...stripeOverlay(colour), clipPath: clip }} /> : null}
-              {shape === 'outlined' && ownPhoto ? (
-                <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
-                  <polygon points={i === 1 ? WINDOW_POINTS_MIRROR : WINDOW_POINTS} fill="none" stroke={colour} strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
-                </svg>
+                ) : inPlace ? null : (
+                  <div style={{ width: '100%', height: '100%', ...htmlPaint(id, colour) }} />
+                )}
+              </div>
+              {shape === 'striped' && (ownPhoto || inPlace) ? (
+                <div style={{ ...stripeOverlay(colour, mirrorOf(id)), clipPath: clip }} />
               ) : null}
+              <svg
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}
+              >
+                {shape === 'outlined' ? (
+                  <polygon points={cell.mirror ? WINDOW_POINTS_MIRROR : WINDOW_POINTS} fill="none" stroke={colour} strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+                ) : null}
+                {settings.borderOn ? (
+                  <>
+                    {stripeDefs('aperture-border', borderColour)}
+                    <polygon
+                      data-part={pid('aperture-border')}
+                      className={interactive ? 'is-clickable' : undefined}
+                      points={cell.mirror ? WINDOW_POINTS_MIRROR : WINDOW_POINTS}
+                      fill="none"
+                      stroke={borderStyle === 'striped' ? `url(#${borderPattern})` : borderColour}
+                      strokeWidth={borderStyle === 'outlined' ? Math.max(1, settings.borderWeight - 0.5) : settings.borderWeight}
+                      strokeDasharray={borderStyle === 'outlined' ? '3 2' : undefined}
+                      strokeLinejoin="miter"
+                      vectorEffect="non-scaling-stroke"
+                      style={{ pointerEvents: interactive ? 'stroke' : 'none' }}
+                      onClick={(event) => clickPrefixed(event, 'aperture-border', canvas, partPrefix)}
+                    />
+                  </>
+                ) : null}
+              </svg>
             </div>
           )
         })}
@@ -418,6 +405,8 @@ export function ArchGraphic({
             if (!item.on) return null
             const colour = partFill(surface, colourOf(item.id), item.side === 'left' || item.side === 'top' ? COLOUR.cobalt : fill)
             const horizontal = item.side === 'top' || item.side === 'bottom'
+            const span = settings.frameSpans[item.side]
+            const start = `${edgeStart(span.length, span.start)}%`
             return (
               <div
                 key={item.id}
@@ -426,12 +415,12 @@ export function ArchGraphic({
                 onClick={(event) => clickPrefixed(event, item.id, canvas, partPrefix)}
                 style={{
                   position: 'absolute',
-                  left: item.side === 'right' ? 'auto' : 0,
+                  left: horizontal ? start : item.side === 'right' ? 'auto' : 0,
                   right: item.side === 'right' ? 0 : 'auto',
-                  top: item.side === 'bottom' ? 'auto' : 0,
+                  top: horizontal ? (item.side === 'bottom' ? 'auto' : 0) : start,
                   bottom: item.side === 'bottom' ? 0 : 'auto',
-                  width: horizontal ? '100%' : thickness,
-                  height: horizontal ? thickness : '100%',
+                  width: horizontal ? `${span.length}%` : thickness,
+                  height: horizontal ? thickness : `${span.length}%`,
                   ...htmlPaint(item.id, colour),
                 }}
               />
@@ -442,69 +431,39 @@ export function ArchGraphic({
     )
   }
 
-  if (element === 'stepped-facade' || element === 'massing-bars') {
-    const bars =
-      element === 'massing-bars'
-        ? settings.bars
-        : [0.42, 0.68, 1, 0.78].map((h, i) => ({ label: String(i + 1).padStart(2, '0'), height: h * 100 }))
+  if (element === 'massing-bars') {
+    const bars = settings.bars
     const maxHeight = Math.max(...bars.map((bar) => bar.height), 1)
-    const numberColour = settings.barNumberMatchAccent
-      ? accentFallback(surface)
-      : partFill(surface, settings.barNumberColour, inkColour)
-    const gap = Math.max(6, Math.round(18 - bars.length))
+    const columns: CSSProperties = {
+      display: 'grid',
+      // Bars share the width instead of spilling past it, so the first and last keep their outer edge.
+      gridTemplateColumns: `repeat(${bars.length}, minmax(0, ${settings.barWidth}%))`,
+      justifyContent: 'center',
+      columnGap: Math.max(6, Math.round(18 - bars.length)),
+    }
     return (
-      <div style={{ ...style, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', overflow: 'hidden' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            gap,
-            flex: '1 1 auto',
-            minHeight: 0,
-            height: 'calc(100% - 22px)',
-          }}
-        >
+      <div style={style}>
+        <div style={{ ...columns, gridTemplateRows: '100%', alignItems: 'end', height: 'calc(100% - 22px)' }}>
           {bars.map((bar, i) => {
             const id = `bar-${i}`
-            const selected = selectedOf(id)
             const colour = partFill(surface, colourOf(id), i === Math.min(2, bars.length - 1) ? COLOUR.cobalt : fill)
-            const ratio =
-              element === 'massing-bars' && settings.barHeightMode === 'individual'
-                ? bar.height / maxHeight
-                : bar.height / 100
-            return (
-              <div
-                key={id}
-                data-part={pid(id)}
-                className={interactive ? 'is-clickable' : undefined}
-                onClick={(event) => clickPrefixed(event, id, canvas, partPrefix)}
-                style={{
-                  width: element === 'massing-bars' ? `${settings.barWidth}%` : undefined,
-                  flex: element === 'massing-bars' ? '0 0 auto' : 1,
-                  maxWidth: element === 'massing-bars' ? `${Math.max(12, 92 / bars.length)}%` : undefined,
-                  height: `${Math.max(8, ratio * 100)}%`,
-                  ...htmlPaint(id, colour),
-                  outline: selected ? `1.5px solid ${COLOUR.cobalt}` : 'none',
-                  outlineOffset: 3,
-                }}
-              />
-            )
+            const ratio = settings.barHeightMode === 'individual' ? bar.height / maxHeight : bar.height / 100
+            return <div key={id} {...pick(id)} style={{ height: `${Math.max(8, ratio * 100)}%`, ...htmlPaint(id, colour) }} />
           })}
         </div>
-        {element === 'stepped-facade' ? <div style={{ height: 1, background: hair, marginTop: 8 }} /> : null}
-        <div style={{ display: 'flex', justifyContent: 'center', gap, marginTop: 6, flex: '0 0 16px', alignItems: 'center' }}>
+        <div style={{ ...columns, marginTop: 6, height: 16 }}>
           {bars.map((bar, i) => (
             <span
               key={i}
+              data-label={i}
               style={{
-                width: element === 'massing-bars' ? `${settings.barWidth}%` : undefined,
-                flex: element === 'massing-bars' ? '0 0 auto' : 1,
-                maxWidth: element === 'massing-bars' ? `${Math.max(12, 92 / bars.length)}%` : undefined,
+                ...WRAP,
                 textAlign: 'center',
-                fontFamily: 'Hanken Grotesk, Arial, sans-serif',
-                fontSize: 10,
-                color: element === 'massing-bars' ? numberColour : inkColour,
+                fontFamily: LABEL_FONT,
+                fontSize: 10 * labelScale,
+                color: settings.barNumberMatchAccent
+                  ? accentFallback(surface)
+                  : partFill(surface, settings.barNumberColour, inkColour),
               }}
             >
               {bar.label}
@@ -516,47 +475,33 @@ export function ArchGraphic({
   }
 
   if (element === 'elevation-ruler') {
-    const numberColour = settings.datumMatchAccent
-      ? accentFallback(surface)
-      : partFill(surface, settings.datumNumberColour, inkColour)
+    const plain = partFill(surface, settings.datumNumberColour, inkColour)
     return (
-      <div style={{ ...style, display: 'flex', gap: 12 }}>
-        <div style={{ width: 1, background: fill, position: 'relative' }}>
-          {Array.from({ length: 5 }, (_, i) => {
-            const id = `datum-${i}`
-            const selected = selectedOf(id)
-            const colour = partFill(surface, colourOf(id), fill)
-            return (
-              <div
-                key={id}
-                data-part={pid(id)}
-                className={interactive ? 'is-clickable' : undefined}
-                onClick={(event) => clickPrefixed(event, id, canvas, partPrefix)}
-                style={{
-                  position: 'absolute',
-                  left: -4,
-                  top: `${i * 24}%`,
-                  width: 10,
-                  height: 10,
-                  ...htmlPaint(id, colour),
-                  outline: selected ? `1.5px solid ${COLOUR.cobalt}` : 'none',
-                }}
-              />
-            )
-          })}
-        </div>
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-          {Array.from({ length: 9 }, (_, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ width: i % 2 === 0 ? 22 : 10, height: 1, background: inkColour }} />
-              {i % 2 === 0 ? (
-                <span style={{ color: numberColour, fontSize: 10, fontFamily: 'Hanken Grotesk, Arial, sans-serif' }}>
-                  {`${(8 - i) * 3}`}
-                </span>
+      <div style={{ ...style, position: 'relative' }}>
+        <div {...pick('datum-line')} style={{ position: 'absolute', left: 4, top: 0, bottom: 0, width: styleOf('datum-line') === 'solid' ? 1 : 3, ...linePaint(styleOf('datum-line'), partFill(surface, colourOf('datum-line'), fill), false) }} />
+        {Array.from({ length: 9 }, (_, i) => {
+          const major = i % 2 === 0
+          const id = `datum-${i / 2}`
+          const colour = major ? partFill(surface, colourOf(id), fill) : inkColour
+          const matched = major && settings.datumMatchAccent
+          return (
+            <div
+              key={i}
+              data-tick={i}
+              style={{ position: 'absolute', left: 0, top: `${(i / 8) * 100}%`, transform: 'translateY(-50%)', display: 'flex', alignItems: 'center', gap: 8 }}
+            >
+              {major ? (
+                <div {...pick(id)} style={{ width: 10, height: 10, ...htmlPaint(id, colour) }} />
+              ) : (
+                <div style={{ width: 10 }} />
+              )}
+              <div style={{ width: major ? 22 : 10, height: matched ? 2 : 1, background: matched ? colour : inkColour }} />
+              {major ? (
+                <span style={{ color: matched ? colour : plain, fontSize: 10 * labelScale, fontFamily: LABEL_FONT }}>{(8 - i) * 3}</span>
               ) : null}
             </div>
-          ))}
-        </div>
+          )
+        })}
       </div>
     )
   }
@@ -565,7 +510,7 @@ export function ArchGraphic({
     const n = Math.max(2, Math.min(10, settings.stages || stages))
     const labelColour = settings.stageLabelMatchAccent ? accentFallback(surface) : inkColour
     return (
-      <div style={{ ...style, display: 'flex', alignItems: 'center', gap: 0, overflow: 'hidden' }}>
+      <div style={{ ...style, display: 'flex', alignItems: 'center', gap: 0 }}>
         {Array.from({ length: n }, (_, i) => {
           const label = settings.stageLabels[i]
           return (
@@ -576,7 +521,6 @@ export function ArchGraphic({
                     state={stageStates[i] ?? 'to-come'}
                     surface={surface}
                     uid={`arch-stage-${partPrefix ?? 'native'}-${i}`}
-                    active={selectedOf(`stage-${i}`)}
                     index={i}
                     partPrefix={partPrefix}
                   />
@@ -584,11 +528,12 @@ export function ArchGraphic({
                 <span
                   style={{
                     fontFamily: 'Hanken Grotesk, Arial, sans-serif',
-                    fontSize: 11,
+                    fontSize: 11 * labelScale,
                     fontWeight: 600,
                     color: labelColour,
                     textAlign: 'center',
-                    lineHeight: 1.15,
+                    ...WRAP,
+                    maxWidth: '100%',
                   }}
                 >
                   {label?.code || String(i + 1).padStart(2, '0')}
@@ -597,10 +542,11 @@ export function ArchGraphic({
                   <span
                     style={{
                       fontFamily: 'Hanken Grotesk, Arial, sans-serif',
-                      fontSize: 9,
+                      fontSize: 9 * labelScale,
                       color: labelColour,
                       textAlign: 'center',
-                      lineHeight: 1.15,
+                      ...WRAP,
+                      maxWidth: '100%',
                     }}
                   >
                     {label.title}
@@ -617,62 +563,54 @@ export function ArchGraphic({
 
   if (element === 'north-datum' || element === 'site-grid') {
     const accent = partFill(surface, colourOf('grid-accent'), accentFallback(surface))
-    const horiz = partFill(surface, colourOf('grid-h'), hair)
+    const accentPaint = svgPaint('grid-accent', accent)
     const cols = settings.gridCols
     const rows = settings.gridRows
     const xAt = (i: number) => 20 + (i * 160) / Math.max(cols - 1, 1)
     const yAt = (i: number) => 20 + (i * 160) / Math.max(rows - 1, 1)
+    const north = element === 'north-datum' ? settings.northPosition : 'top'
+    const nx = north.includes('left') ? -1 : north.includes('right') ? 1 : 0
+    const ny = north === 'top' || north.startsWith('upper') ? -1 : north === 'bottom' || north.startsWith('lower') ? 1 : 0
     return (
-      <svg viewBox="0 0 200 200" style={style} aria-hidden={!interactive}>
+      <svg viewBox="0 0 200 200" style={{ ...style, overflow: 'visible' }} aria-hidden={!interactive}>
         {Array.from({ length: cols }, (_, i) => (
-          <line key={`v-${i}`} x1={xAt(i)} y1="12" x2={xAt(i)} y2="188" stroke={hair} strokeWidth="0.7" />
+          <line key={`v-${i}`} {...pick('grid-v')} x1={xAt(i)} y1="12" x2={xAt(i)} y2="188" {...gridStroke('grid-v', 0.7)} />
         ))}
         {Array.from({ length: rows }, (_, i) => (
-          <line
-            key={`h-${i}`}
-            data-part={pid('grid-h')}
-            className={interactive ? 'is-clickable' : undefined}
-            x1="12"
-            y1={yAt(i)}
-            x2="188"
-            y2={yAt(i)}
-            stroke={styleOf('grid-h') === 'striped' ? horiz : horiz}
-            strokeWidth={styleOf('grid-h') === 'outlined' ? 2.25 : styleOf('grid-h') === 'striped' ? 1.5 : 0.9}
-            strokeDasharray={styleOf('grid-h') === 'striped' ? '6 4' : undefined}
-            onClick={(event) => clickPrefixed(event, 'grid-h', canvas, partPrefix)}
-          />
+          <line key={`h-${i}`} {...pick('grid-h')} x1="12" y1={yAt(i)} x2="188" y2={yAt(i)} {...gridStroke('grid-h', 0.9)} />
         ))}
-        {styleOf('grid-accent') === 'striped' ? (
-          <defs>
-            <pattern id={stripePatternId(pid('grid-accent'), accent)} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(-45)">
-              <rect width="8" height="8" fill="transparent" />
-              <rect width="4" height="8" fill={accent} />
-            </pattern>
-          </defs>
-        ) : null}
+        {stripeDefs('grid-accent', accent)}
         <rect
-          data-part={pid('grid-accent')}
-          className={interactive ? 'is-clickable' : undefined}
+          {...pick('grid-accent')}
           x="96"
           y="96"
           width="8"
           height="8"
-          fill={svgPaint('grid-accent', accent).fill}
-          stroke={svgPaint('grid-accent', accent).stroke === 'none' ? accent : svgPaint('grid-accent', accent).stroke}
+          fill={accentPaint.fill}
+          stroke={accent}
           strokeWidth={styleOf('grid-accent') === 'solid' ? 0 : 1.5}
-          onClick={(event) => clickPrefixed(event, 'grid-accent', canvas, partPrefix)}
         />
+        {/* The accent line always points at N. */}
         <line
-          x1="100"
-          y1="12"
-          x2="100"
-          y2="188"
+          x1={100 - nx * 88}
+          y1={100 - ny * 88}
+          x2={100 + nx * 88}
+          y2={100 + ny * 88}
           stroke={accent}
           strokeWidth={styleOf('grid-accent') === 'outlined' ? 2.25 : 1.2}
           strokeDasharray={styleOf('grid-accent') === 'striped' ? '6 4' : undefined}
         />
         {element === 'north-datum' ? (
-          <text x="100" y="198" textAnchor="middle" fill={inkColour} fontSize="11" fontFamily="Hanken Grotesk, Arial, sans-serif">
+          <text
+            {...pick('north-label')}
+            x={100 + nx * 95}
+            y={100 + ny * 95}
+            dy="0.35em"
+            textAnchor="middle"
+            fill={partFill(surface, colourOf('north-label'), inkColour)}
+            fontSize={11 * labelScale}
+            fontFamily={LABEL_FONT}
+          >
             N
           </text>
         ) : null}
@@ -683,47 +621,41 @@ export function ArchGraphic({
   if (element === 'pull-quote') {
     const bar = partFill(surface, colourOf('quote-bar'), accentFallback(surface))
     const quoteColour = partFill(surface, settings.quoteColour, inkColour)
-    const vertical = settings.barSide === 'left' || settings.barSide === 'right'
-    const barStyle: CSSProperties = vertical
-      ? {
-          width: settings.barThickness,
-          height: `${settings.barLength}%`,
-          alignSelf: 'center',
-          marginTop: settings.barOffset,
-        }
-      : {
-          height: settings.barThickness,
-          width: `${settings.barLength}%`,
-          alignSelf: settings.barSide === 'top' ? 'flex-start' : 'flex-end',
-          marginLeft: settings.barOffset,
-        }
+    const row = settings.barSide === 'left' || settings.barSide === 'right'
+    const start = `${edgeStart(settings.barLength, settings.barPosition)}%`
+    // The track runs corner to corner, and the bar can sit anywhere along it.
     const barNode = (
-      <div
-        data-part={pid('quote-bar')}
-        className={interactive ? 'is-clickable' : undefined}
-        onClick={(event) => clickPrefixed(event, 'quote-bar', canvas, partPrefix)}
-        style={{ flex: '0 0 auto', ...barStyle, ...htmlPaint('quote-bar', bar) }}
-      />
+      <div style={{ position: 'relative', flex: '0 0 auto', width: row ? settings.barThickness : '100%', height: row ? '100%' : settings.barThickness }}>
+        <div
+          {...pick('quote-bar')}
+          style={{
+            position: 'absolute',
+            left: row ? 0 : start,
+            top: row ? start : 0,
+            width: row ? '100%' : `${settings.barLength}%`,
+            height: row ? `${settings.barLength}%` : '100%',
+            ...htmlPaint('quote-bar', bar),
+          }}
+        />
+      </div>
     )
     const textNode = (
       <div
         className="t-title"
-        style={{ fontSize: settings.quoteSize, lineHeight: 1.15, color: quoteColour, padding: '10px 0', flex: 1 }}
+        style={{ fontSize: settings.quoteSize, lineHeight: 1.15, color: quoteColour, padding: row ? '10px 0' : 0, flex: 1, minWidth: 0 }}
       >
-        <EditableText value={settings.quote || quote || 'Life, better placed'} copyKey={layer ? undefined : 'pull'} />
+        {layer ? settings.quote : <EditableText value={settings.quote || quote || 'Life, better placed'} copyKey="pull" />}
       </div>
     )
-    const row = settings.barSide === 'left' || settings.barSide === 'right'
     return (
       <div
         style={{
           ...style,
           display: 'flex',
           flexDirection: row ? 'row' : 'column',
-          gap: 16,
+          gap: settings.barGap,
           alignItems: 'stretch',
           background: 'transparent',
-          padding: '8px 0',
         }}
       >
         {settings.barSide === 'left' || settings.barSide === 'top' ? barNode : null}
@@ -734,60 +666,27 @@ export function ArchGraphic({
   }
 
   if (element === 'podium-tower') {
-    const podiumW = (settings.podiumWidth / 100) * 240
-    const towerW = (settings.towerWidth / 100) * 200
-    const podiumX = (280 - podiumW) / 2
-    const gap = 2
-    const available = 156
-    const blockH = Math.max(16, Math.floor((available - gap * settings.towerCount) / (settings.towerCount + 1)))
-    const podiumH = blockH
-    const podiumY = 168 - podiumH
-    const tiers = [
-      { id: 'podium', x: podiumX, y: podiumY, w: podiumW, h: podiumH },
-      ...Array.from({ length: settings.towerCount }, (_, i) => {
-        const shrink = 1 - i * (0.22 / Math.max(settings.towerCount, 1))
-        const w = Math.max(24, Math.min(podiumW - 8, towerW * shrink))
-        return {
-          id: `tower-${i}`,
-          x: (280 - w) / 2,
-          y: podiumY - (i + 1) * (blockH + gap),
-          w,
-          h: blockH,
-        }
-      }),
-    ]
+    const { blocks, ground: groundY } = massing(settings)
     return (
-      <svg viewBox="0 0 280 180" style={style} aria-hidden={!interactive}>
-        {tiers.map((tier, i) => {
-          const colour = partFill(surface, colourOf(tier.id), i === 0 ? fill : COLOUR.cobalt)
-          const paint = svgPaint(tier.id, colour)
-          const top = tier.y
-          const bottom = tier.y + tier.h
+      <svg viewBox="0 0 280 180" style={{ ...style, overflow: 'visible' }} aria-hidden={!interactive}>
+        {blocks.map((block) => {
+          const colour = partFill(surface, colourOf(block.id), block.id.startsWith('tower') ? COLOUR.cobalt : fill)
+          const paint = svgPaint(block.id, colour)
           return (
-            <g key={tier.id}>
-              {paint.shape === 'striped' ? (
-                <defs>
-                  <pattern id={paint.patternId} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(-45)">
-                    <rect width="8" height="8" fill="transparent" />
-                    <rect width="4" height="8" fill={colour} />
-                  </pattern>
-                </defs>
-              ) : null}
-              <rect
-                data-part={pid(tier.id)}
-                className={interactive ? 'is-clickable' : undefined}
-                x={tier.x}
-                y={top}
-                width={tier.w}
-                height={bottom - top}
+            <g key={block.id}>
+              {stripeDefs(block.id, colour)}
+              <polygon
+                {...pick(block.id)}
+                points={block.points.map((point) => point.map((n) => n.toFixed(2)).join(',')).join(' ')}
                 fill={paint.fill}
-                stroke={selectedOf(tier.id) ? COLOUR.cobalt : paint.stroke === 'none' ? hair : paint.stroke}
-                strokeWidth={selectedOf(tier.id) ? 2 : Math.max(1, paint.strokeWidth)}
-                onClick={(event) => clickPrefixed(event, tier.id, canvas, partPrefix)}
+                stroke={paint.stroke}
+                strokeWidth={paint.strokeWidth}
+                pointerEvents="all"
               />
             </g>
           )
         })}
+        {settings.basementCount > 0 ? <line x1="6" x2="274" y1={groundY} y2={groundY} stroke={inkColour} strokeWidth="1" /> : null}
       </svg>
     )
   }
@@ -800,8 +699,8 @@ export function ArchGraphic({
     )
     const labelColour = settings.ratioMatchAccent ? accentFallback(surface) : inkColour
     return (
-      <div style={{ ...style, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 10 }}>
-        <div style={{ display: 'flex', height: 28, width: '100%' }}>
+      <div style={{ ...style, position: 'relative' }}>
+        <div style={{ position: 'absolute', left: 0, top: 'calc(50% - 27px)', display: 'flex', height: 28, width: '100%' }}>
           {segments.map((segment, i) => {
             const id = `ratio-${i}`
             const colour = partFill(surface, colourOf(id), i === 0 ? COLOUR.cobalt : fill)
@@ -815,8 +714,6 @@ export function ArchGraphic({
                 style={{
                   width: `${share * 100}%`,
                   ...htmlPaint(id, colour),
-                  outline: selectedOf(id) ? `1.5px solid ${COLOUR.cobalt}` : 'none',
-                  outlineOffset: 2,
                   marginLeft: i === 0 ? 0 : 2,
                 }}
               />
@@ -825,17 +722,27 @@ export function ArchGraphic({
         </div>
         <div
           style={{
+            position: 'absolute',
+            left: 0,
+            top: 'calc(50% + 9px)',
+            width: '100%',
             display: 'flex',
             color: labelColour,
-            fontSize: 11,
-            fontFamily: 'Hanken Grotesk, Arial, sans-serif',
+            fontSize: 11 * labelScale,
+            fontFamily: LABEL_FONT,
           }}
         >
           {segments.map((segment, i) => {
             const share = Math.max(0, segment.value) / total
-            const text = settings.ratioKeepNumbers ? String(segment.value) : segment.label || String(segment.value)
+            const mode = settings.ratioLabelMode
+            const text =
+              mode === 'numbers'
+                ? String(segment.value)
+                : mode === 'both' && segment.label && segment.label !== String(segment.value)
+                  ? `${segment.value}\n${segment.label}`
+                  : segment.label || String(segment.value)
             return (
-              <span key={i} style={{ width: `${share * 100}%`, textAlign: 'center' }}>
+              <span key={i} data-label={i} style={{ ...WRAP, flex: `0 0 ${share * 100}%`, maxWidth: `${share * 100}%`, padding: '0 2px', boxSizing: 'border-box', textAlign: 'center' }}>
                 {text}
               </span>
             )
@@ -847,49 +754,57 @@ export function ArchGraphic({
 
   if (element === 'milestone-axis') {
     const years = fyList(settings.fyStart, settings.fyEnd)
+    const across = settings.axisDirection === 'horizontal'
+    const step = ((across ? 84 : 92) / Math.max(years.length - 1, 1)) * (settings.axisSpacing / 100)
+    const at = (i: number) => 50 + (i - (years.length - 1) / 2) * step
+    const lineStyle = styleOf('mile-line')
+    const weight = lineStyle === 'outlined' ? Math.max(3, settings.axisLineWeight) : settings.axisLineWeight
+    const reach = at(years.length - 1) - at(0)
+    const cross = across ? '50%' : '18%'
+    const labelColour = partFill(surface, settings.axisLabelColour, inkColour)
     return (
-      <div style={{ ...style, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-        <div style={{ position: 'relative', height: 48 }}>
-          <div style={{ position: 'absolute', left: 0, right: 0, top: 22, height: 1, background: hair }} />
-          {years.map((year, i) => {
-            const id = `mile-${i}`
-            const highlighted = year === settings.fyHighlight
-            const colour = partFill(surface, colourOf(id), highlighted ? COLOUR.cobalt : fill)
-            const left = years.length === 1 ? 50 : 8 + (i * 84) / (years.length - 1)
-            return (
-              <div
-                key={id}
-                data-part={pid(id)}
-                className={interactive ? 'is-clickable' : undefined}
-                onClick={(event) => clickPrefixed(event, id, canvas, partPrefix)}
+      <div style={{ ...style, position: 'relative' }}>
+        {settings.axisLineOn ? (
+          <div
+            {...pick('mile-line')}
+            style={{
+              position: 'absolute',
+              left: across ? `${at(0)}%` : cross,
+              top: across ? cross : `${at(0)}%`,
+              width: across ? `${reach}%` : weight,
+              height: across ? weight : `${reach}%`,
+              transform: across ? 'translateY(-50%)' : 'translateX(-50%)',
+              ...linePaint(lineStyle, partFill(surface, colourOf('mile-line'), hair), across),
+            }}
+          />
+        ) : null}
+        {years.map((year, i) => {
+          const id = `mile-${i}`
+          const highlighted = year === settings.fyHighlight
+          const marker = partFill(surface, colourOf(id), highlighted ? COLOUR.cobalt : fill)
+          const follows = highlighted || (settings.axisLabelMatch && colourOf(id) !== 'default')
+          return (
+            <div key={id} style={{ position: 'absolute', left: across ? `${at(i)}%` : cross, top: across ? cross : `${at(i)}%` }}>
+              <div {...pick(id)} style={{ position: 'absolute', left: -6, top: -6, width: 12, height: 12, ...htmlPaint(id, marker) }} />
+              <span
+                data-year={year}
                 style={{
                   position: 'absolute',
-                  left: `${left}%`,
-                  top: 16,
-                  width: 12,
-                  height: 12,
-                  ...htmlPaint(id, colour),
-                  outline: selectedOf(id) ? `1.5px solid ${COLOUR.cobalt}` : 'none',
+                  left: across ? 0 : 16,
+                  top: across ? 12 : 0,
+                  transform: across ? 'translateX(-50%)' : 'translateY(-50%)',
+                  whiteSpace: 'nowrap',
+                  color: follows ? marker : labelColour,
+                  fontWeight: highlighted ? 700 : 400,
+                  fontSize: (years.length > 8 ? 9 : 11) * labelScale,
+                  fontFamily: LABEL_FONT,
                 }}
-              />
-            )
-          })}
-        </div>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            color: inkColour,
-            fontSize: years.length > 8 ? 9 : 11,
-            fontFamily: 'Hanken Grotesk, Arial, sans-serif',
-          }}
-        >
-          {years.map((year) => (
-            <span key={year} style={{ color: year === settings.fyHighlight ? COLOUR.cobalt : inkColour }}>
-              {fyLabel(year)}
-            </span>
-          ))}
-        </div>
+              >
+                {fyLabel(year)}
+              </span>
+            </div>
+          )
+        })}
       </div>
     )
   }
@@ -920,7 +835,7 @@ export function ArchGraphic({
               onClick={(event) => clickPrefixed(event, id, canvas, partPrefix)}
               style={{
                 ...htmlPaint(id, colour),
-                outline: selectedOf(id) ? `1.5px solid ${COLOUR.cobalt}` : `1px solid ${hair}`,
+                outline: `1px solid ${hair}`,
                 minHeight: 10,
               }}
             />
@@ -933,54 +848,72 @@ export function ArchGraphic({
   if (element === 'key-fact-stack') {
     const facts = settings.facts
     const rule = partFill(surface, colourOf('fact-rule'), accentFallback(surface))
+    const row = settings.factDirection === 'row'
     const compact = facts.length > 6
-    return (
-      <div style={{ ...style, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+    const upright = settings.factRuleSide === 'left' || settings.factRuleSide === 'right'
+    const first = settings.factRuleSide === 'left' || settings.factRuleSide === 'top'
+    const thick = styleOf('fact-rule') === 'outlined' ? 8 : 6
+    const start = `${edgeStart(settings.factRuleLength, settings.factRulePosition)}%`
+    const spread = settings.factGap === 0
+    const ruleNode = (
+      <div style={{ position: 'relative', flex: '0 0 auto', width: upright ? thick : '100%', height: upright ? 'auto' : thick }}>
         <div
-          data-part={pid('fact-rule')}
-          className={interactive ? 'is-clickable' : undefined}
-          onClick={(event) => clickPrefixed(event, 'fact-rule', canvas, partPrefix)}
-          style={{ height: styleOf('fact-rule') === 'outlined' ? 8 : 6, marginBottom: 6, flex: '0 0 auto', ...htmlPaint('fact-rule', rule) }}
+          {...pick('fact-rule')}
+          style={{
+            position: 'absolute',
+            left: upright ? 0 : start,
+            top: upright ? start : 0,
+            width: upright ? '100%' : `${settings.factRuleLength}%`,
+            height: upright ? `${settings.factRuleLength}%` : '100%',
+            ...htmlPaint('fact-rule', rule),
+          }}
         />
-        {facts.map((fact, i) => {
-          const id = `fact-${i}`
-          return (
-            <div
-              key={id}
-              data-part={pid(id)}
-              className={interactive ? 'is-clickable' : undefined}
-              onClick={(event) => clickPrefixed(event, id, canvas, partPrefix)}
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 8,
-                borderTop: `1px solid ${hair}`,
-                padding: compact ? '3px 0' : '6px 0',
-                color: partFill(surface, colourOf(id), inkColour),
-                minWidth: 0,
-                flex: '1 1 0',
-                minHeight: 0,
-              }}
-            >
-              <span className="t-title" style={{ fontSize: compact ? 14 : 20, lineHeight: 1, flex: '0 0 auto' }}>
-                {fact.value}
-              </span>
-              <span
+      </div>
+    )
+    return (
+      <div style={{ ...style, display: 'flex', flexDirection: upright ? 'row' : 'column', gap: upright ? 14 : 6, alignItems: 'stretch' }}>
+        {first ? ruleNode : null}
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: row ? 'row' : 'column',
+            gap: spread ? (row ? 12 : 0) : settings.factGap,
+            flex: '1 1 0',
+            minWidth: 0,
+            minHeight: 0,
+            alignItems: row ? 'flex-start' : 'stretch',
+          }}
+        >
+          {facts.map((fact, i) => {
+            const id = `fact-${i}`
+            return (
+              <div
+                key={id}
+                {...pick(id)}
                 style={{
-                  fontFamily: 'Hanken Grotesk, Arial, sans-serif',
-                  fontSize: compact ? 10 : 12,
-                  textAlign: 'right',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
+                  display: 'flex',
+                  flexDirection: row ? 'column' : 'row',
+                  justifyContent: row ? 'flex-start' : 'space-between',
+                  alignItems: row ? 'flex-start' : 'center',
+                  gap: row ? 4 : 8,
+                  borderTop: row ? 'none' : `1px solid ${hair}`,
+                  padding: row ? 0 : compact ? '3px 0' : '6px 0',
+                  color: partFill(surface, colourOf(id), inkColour),
+                  minWidth: 0,
+                  flex: spread ? '1 1 0' : '0 0 auto',
                 }}
               >
-                {fact.label}
-              </span>
-            </div>
-          )
-        })}
+                <span className="t-title" style={{ fontSize: (compact ? 14 : 20) * labelScale, lineHeight: 1, flex: '0 0 auto' }}>
+                  {fact.value}
+                </span>
+                <span style={{ ...WRAP, fontFamily: LABEL_FONT, fontSize: (compact ? 10 : 12) * labelScale, textAlign: row ? 'left' : 'right' }}>
+                  {fact.label}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+        {first ? null : ruleNode}
       </div>
     )
   }
@@ -992,14 +925,15 @@ export function ArchGraphic({
     const xAt = (i: number) => 20 + (i * 180) / Math.max(cols - 1, 1)
     const yAt = (i: number) => 20 + (i * 180) / Math.max(rows - 1, 1)
     const length = (settings.accentLength / 100) * 184
-    const bar = accentBarRect(settings.accentSide, length)
+    const start = (edgeStart(settings.accentLength, settings.accentPosition) / 100) * 184
+    const bar = accentBarRect(settings.accentSide, length, start)
     return (
       <svg viewBox="0 0 220 220" style={style} aria-hidden={!interactive}>
         {Array.from({ length: cols }, (_, i) => (
-          <line key={`v-${i}`} x1={xAt(i)} y1="16" x2={xAt(i)} y2="204" stroke={hair} strokeWidth="0.6" />
+          <line key={`v-${i}`} {...pick('reg-v')} x1={xAt(i)} y1="16" x2={xAt(i)} y2="204" {...gridStroke('reg-v', 0.6)} />
         ))}
         {Array.from({ length: rows }, (_, i) => (
-          <line key={`h-${i}`} x1="16" y1={yAt(i)} x2="204" y2={yAt(i)} stroke={hair} strokeWidth="0.6" />
+          <line key={`h-${i}`} {...pick('reg-h')} x1="16" y1={yAt(i)} x2="204" y2={yAt(i)} {...gridStroke('reg-h', 0.6)} />
         ))}
         {[
           [16, 16],
@@ -1012,14 +946,7 @@ export function ArchGraphic({
             <line x1={x - 8} y1={y} x2={x + 8} y2={y} stroke={inkColour} strokeWidth="1" />
           </g>
         ))}
-        {styleOf('reg-accent') === 'striped' ? (
-          <defs>
-            <pattern id={stripePatternId(pid('reg-accent'), accent)} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(-45)">
-              <rect width="8" height="8" fill="transparent" />
-              <rect width="4" height="8" fill={accent} />
-            </pattern>
-          </defs>
-        ) : null}
+        {stripeDefs('reg-accent', accent)}
         <rect
           data-part={pid('reg-accent')}
           className={interactive ? 'is-clickable' : undefined}
@@ -1039,11 +966,69 @@ export function ArchGraphic({
   return null
 }
 
-function accentBarRect(side: AccentSide, length: number): { x: number; y: number; w: number; h: number } {
-  if (side === 'top') return { x: 18, y: 8, w: length, h: 8 }
-  if (side === 'left') return { x: 8, y: 18, w: 8, h: length }
-  if (side === 'right') return { x: 204, y: 18, w: 8, h: length }
-  return { x: 18, y: 204, w: length, h: 8 }
+function accentBarRect(side: AccentSide, length: number, start: number): { x: number; y: number; w: number; h: number } {
+  if (side === 'top') return { x: 18 + start, y: 8, w: length, h: 8 }
+  if (side === 'left') return { x: 8, y: 18 + start, w: 8, h: length }
+  if (side === 'right') return { x: 204, y: 18 + start, w: 8, h: length }
+  return { x: 18 + start, y: 204, w: length, h: 8 }
+}
+
+type Block = { id: string; points: [number, number][] }
+
+function box(id: string, x: number, y: number, w: number, h: number): Block {
+  return { id, points: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] }
+}
+
+/** Lays out podium, towers and basements inside a 280 by 180 box. */
+function massing(settings: ElementSettings): { blocks: Block[]; ground: number } {
+  const TOP = 4
+  const HEIGHT = 172
+  const count = settings.towerCount
+  const basements = settings.basementCount
+  const sideBySide = settings.towerLayout === 'side'
+  const levels = (sideBySide ? 4 : count) + 1 + basements
+  // Keep the gap readable but never let gaps outgrow the blocks when there are many levels.
+  const gap = Math.min(settings.towerGap, (HEIGHT / levels) * 0.45)
+  const below = basements > 0 ? 8 + (basements - 1) * 3 : 0
+  const level = (HEIGHT - below - gap * (sideBySide ? 1 : count)) / levels
+  const podiumW = (settings.podiumWidth / 100) * 240
+  const podiumX = (280 - podiumW) / 2
+  const podiumY = TOP + HEIGHT - below - basements * level - level
+  const blocks: Block[] = [box('podium', podiumX, podiumY, podiumW, level)]
+
+  if (sideBySide) {
+    const slot = (podiumW - gap * (count - 1)) / count
+    const w = slot * Math.min(1, settings.towerWidth / 80)
+    const full = podiumY - gap - TOP
+    settings.towers.forEach((tower, i) => {
+      const h = (full * tower.height) / 100
+      const x = podiumX + i * (slot + gap) + (slot - w) / 2
+      const y = podiumY - gap - h
+      const step = y + h * 0.45
+      const out = tower.cantilever === 'none' ? 0 : (w * tower.overhang) / 100
+      const left = tower.cantilever === 'left' ? x - out : x
+      const right = tower.cantilever === 'right' ? x + w + out : x + w
+      blocks.push({
+        id: `tower-${i}`,
+        points: out
+          ? [[left, y], [right, y], [right, step], [x + w, step], [x + w, y + h], [x, y + h], [x, step], [left, step]]
+          : box('', x, y, w, h).points,
+      })
+    })
+  } else {
+    settings.towers.forEach((tower, i) => {
+      const shrink = 1 - i * (0.22 / count)
+      const w = Math.max(24, Math.min(podiumW - 8, (settings.towerWidth / 100) * 200 * shrink))
+      const direction = tower.cantilever === 'left' ? -1 : tower.cantilever === 'right' ? 1 : 0
+      const x = (280 - w) / 2 + direction * ((w * tower.overhang) / 100)
+      blocks.push(box(`tower-${i}`, x, podiumY - (i + 1) * (level + gap), w, level))
+    })
+  }
+
+  for (let i = 0; i < basements; i += 1) {
+    blocks.push(box(`basement-${i}`, podiumX, podiumY + level + 8 + i * (level + 3), podiumW, level))
+  }
+  return { blocks, ground: podiumY + level + 4 }
 }
 
 export type { ElementSettings }

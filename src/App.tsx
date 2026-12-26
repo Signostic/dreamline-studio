@@ -15,7 +15,7 @@ import { hydrateDoc, mergeLayout } from './lib/layout'
 import { copyDefaultsFor, moveItem, reindexCopy, slotsFor } from './lib/copySlots'
 import { cloneLots } from './lib/lots'
 import { deleteCopyPreset, loadCopyPresets, upsertCopyPreset } from './lib/presets'
-import { colourForPart, isStyleablePart, PART_COLOURS, PART_STYLES, styleForPart } from './lib/parts'
+import { colourForPart, defaultPartStyle, isStyleablePart, mirrorForPart, PART_COLOURS, PART_STYLES, styleForPart } from './lib/parts'
 import { LayoutInspector } from './components/LayoutInspector'
 import { ElementsInspector } from './components/ElementsInspector'
 import { BrandInspector } from './components/BrandInspector'
@@ -34,7 +34,9 @@ import {
   replaceActive,
 } from './lib/document'
 import { deleteDraft, duplicateDraft, loadDrafts, upsertDraft } from './lib/drafts'
-import { exportPdf, exportPdfPages, exportPng, exportWebp } from './lib/export'
+import { exportPdfPages, exportPng, exportWebp, isSpread, type SpreadMode } from './lib/export'
+import type { WordMode } from './lib/wordExport'
+import { CopyPlacement } from './components/CopyPlacement'
 import {
   applyBrandToCopy,
   loadActiveBrand,
@@ -115,7 +117,7 @@ function displaySize(doc: StudioDoc) {
   const template = templateById(doc.templateId)
   const size = sizeById(template, doc.sizeId)
   if ((doc.templateId === 'L01' || doc.templateId === 'L22') && doc.layout.cardView === 'both') {
-    return { ...size, height: size.height * 2, label: `${size.label}, front and back` }
+    return { ...size, height: size.height * 2, heightMm: size.heightMm ? size.heightMm * 2 : undefined, label: `${size.label}, front and back` }
   }
   return size
 }
@@ -141,7 +143,10 @@ export default function App() {
   const [draftName, setDraftName] = useState('Sky Gardens window')
   const [copyPresets, setCopyPresets] = useState<CopyPreset[]>(() => loadCopyPresets())
   const [presetName, setPresetName] = useState('My Dreamline copy')
-  const [focusKey, setFocusKey] = useState('')
+  const [selectedCopy, setSelectedCopy] = useState<string[]>([])
+  const [spreads, setSpreads] = useState<SpreadMode>('double')
+  const [importing, setImporting] = useState(false)
+  const [composeError, setComposeError] = useState('')
   const [status, setStatus] = useState('')
   const [greyWarn, setGreyWarn] = useState('')
   const [over, setOver] = useState(false)
@@ -181,11 +186,13 @@ export default function App() {
   }, [partPopover])
 
   useEffect(() => {
-    if (!focusKey || tab !== 'copy') return
-    const field = document.getElementById(focusKey)
-    field?.focus()
-    field?.scrollIntoView({ block: 'nearest' })
-  }, [focusKey, tab])
+    if (tab !== 'copy' || selectedCopy.length !== 1) return
+    document.getElementById(selectedCopy[0].split('~')[0])?.scrollIntoView({ block: 'nearest' })
+  }, [selectedCopy, tab])
+
+  // Copy is picked on one page at a time.
+  const pageKey = `${documentState.id}-${documentState.activeIndex}-${doc.templateId}`
+  useEffect(() => setSelectedCopy([]), [pageKey])
 
   const template = templateById(doc.templateId)
   const size = displaySize(doc)
@@ -393,9 +400,12 @@ export default function App() {
       else if (kind === 'webp') await exportWebp(node, `${base}.webp`)
       else if ((doc.templateId === 'L01' || doc.templateId === 'L22') && doc.layout.cardView === 'both') {
         const faces = Array.from(node.querySelectorAll('.card-face')) as HTMLElement[]
-        if (faces.length === 2) await exportPdfPages(faces, exportSize, `${base}.pdf`)
-        else await exportPdf(node, exportSize, `${base}.pdf`)
-      } else await exportPdf(node, exportSize, `${base}.pdf`)
+        await exportPdfPages(
+          faces.length === 2 ? faces.map((face) => ({ node: face, size: exportSize })) : [{ node, size }],
+          `${base}.pdf`,
+          spreads,
+        )
+      } else await exportPdfPages([{ node, size: exportSize }], `${base}.pdf`, spreads)
       setStatus(
         kind === 'png'
           ? 'PNG saved at 2× resolution.'
@@ -442,12 +452,46 @@ export default function App() {
     }))
   }
 
-  async function exportDocumentPdf() {
+  /** Every page with its own size, so mixed documents keep their proportions. */
+  function documentNodes() {
     const nodes = Array.from(document.querySelectorAll('.export-page .artboard')) as HTMLElement[]
-    if (nodes.length === 0) return
+    return nodes.map((node, i) => ({ node, size: displaySize(documentState.pages[i]) }))
+  }
+
+  async function exportDocumentWord(mode: WordMode) {
+    try {
+      setStatus('Exporting Word document…')
+      const { exportWord } = await import('./lib/wordExport')
+      await exportWord(documentNodes(), 'dreamline-document.docx', mode, spreads)
+      setStatus(mode === 'editable' ? 'Word document saved with editable text.' : 'Word document saved as page pictures.')
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Export failed.')
+    }
+  }
+
+  async function importWordReport(file: File) {
+    setImporting(true)
+    setComposeError('')
+    try {
+      const { importWord } = await import('./lib/wordImport')
+      const report = await importWord(file)
+      setComposeFormat('report')
+      setComposePages(report.pages)
+      setComposeText('')
+    } catch (err) {
+      setComposePages([])
+      setComposeError(err instanceof Error ? err.message : 'That Word file could not be read.')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  async function exportDocumentPdf() {
+    const pages = documentNodes()
+    if (pages.length === 0) return
     try {
       setStatus('Exporting multi-page PDF…')
-      await exportPdfPages(nodes, exportSize, 'dreamline-document.pdf')
+      await exportPdfPages(pages, 'dreamline-document.pdf', spreads)
       setStatus('Multi-page PDF saved.')
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Export failed.')
@@ -459,7 +503,13 @@ export default function App() {
       pages.map((page) => {
         const next = makeDoc(page.templateId)
         next.surface = page.surface
+        if (page.clean) {
+          for (const key of Object.keys(templateById(page.templateId).defaultCopy)) next.copy[key] = ''
+          for (const key of ['draftNote', 'exampleNote', 'optionsNote']) next.copy[key] = ''
+        }
         next.copy = { ...next.copy, ...page.copy }
+        if (page.photos) next.photos = page.photos
+        if (page.layout) next.layout = mergeLayout({ ...next.layout, ...page.layout })
         if (page.lots) next.layout = { ...next.layout, lots: cloneLots(page.lots), drawing: true }
         return pageFromDoc(next)
       }),
@@ -604,6 +654,9 @@ export default function App() {
             <button type="button" className="ghost" onClick={() => void exportDocumentPdf()}>
               Export document PDF
             </button>
+            <button type="button" className="ghost" onClick={() => void exportDocumentWord('editable')}>
+              Export Word
+            </button>
           </div>
         </div>
         {status ? <p className="workspace-status">{status}</p> : null}
@@ -622,10 +675,12 @@ export default function App() {
                 pageCount={documentState.pages.length}
                 onPan={(i, x, y) => patchPhoto(i, { focalX: x, focalY: y })}
                 onCopy={patchCopy}
-                onSelectCopy={(key) => {
-                  setFocusKey(key)
-                  setTab('copy')
+                selectedCopy={selectedCopy}
+                onSelectCopy={(ids) => {
+                  setSelectedCopy(ids)
+                  if (ids.length > 0) setTab('copy')
                 }}
+                onCopyStyles={(copyStyles) => patchLayout({ copyStyles })}
                 onSelectPart={selectPart}
                 onSelectElement={(layerId) => patchLayout({ selectedElementId: layerId })}
                 onMoveElement={(layerId, x, y) =>
@@ -663,7 +718,7 @@ export default function App() {
                   <button
                     key={style.id}
                     type="button"
-                    className={styleForPart(doc.layout, partPopover.id) === style.id ? 'is-on' : ''}
+                    className={styleForPart(doc.layout, partPopover.id, defaultPartStyle(partPopover.id)) === style.id ? 'is-on' : ''}
                     onClick={() =>
                       patchLayout({
                         partStyles: { ...doc.layout.partStyles, [partPopover.id]: style.id as PartStyle },
@@ -674,6 +729,21 @@ export default function App() {
                     {style.label}
                   </button>
                 ))}
+              </div>
+            ) : null}
+            {styleForPart(doc.layout, partPopover.id, defaultPartStyle(partPopover.id)) === 'striped' ? (
+              <div className="toggle-row">
+                <button
+                  type="button"
+                  className={mirrorForPart(doc.layout, partPopover.id) ? 'is-on' : ''}
+                  onClick={() =>
+                    patchLayout({
+                      partMirrors: { ...doc.layout.partMirrors, [partPopover.id]: !mirrorForPart(doc.layout, partPopover.id) },
+                    })
+                  }
+                >
+                  Mirror stripes
+                </button>
               </div>
             ) : null}
             <div className="swatch-row">
@@ -905,6 +975,15 @@ export default function App() {
 
           {tab === 'copy' && (
             <div className="panel-block">
+              <CopyPlacement
+                styles={doc.layout.copyStyles}
+                selected={selectedCopy}
+                page={size}
+                board={() => stageRef.current?.querySelector<HTMLElement>('.artboard') ?? null}
+                labelFor={(id) => copySlots.find((s) => s.key === id.split('~')[0])?.label ?? 'Text'}
+                onSelect={setSelectedCopy}
+                onChange={(copyStyles) => patchLayout({ copyStyles })}
+              />
               <h3>Copy</h3>
               {flags.map((f) => (
                 <p key={f.message} className={f.level === 'block' ? 'block' : 'warn'}>
@@ -1051,6 +1130,37 @@ export default function App() {
                   Export PDF
                 </button>
               </div>
+              <div className="field">
+                <span className="label">Double pages</span>
+                <div className="segmented">
+                  <button type="button" className={spreads === 'double' ? 'is-on' : ''} onClick={() => setSpreads('double')}>
+                    Keep as double pages
+                  </button>
+                  <button type="button" className={spreads === 'single' ? 'is-on' : ''} onClick={() => setSpreads('single')}>
+                    Split into single pages
+                  </button>
+                </div>
+                <p className="hint">
+                  {documentState.pages.some((page) => isSpread(displaySize(page)))
+                    ? 'Applies to PDF and to Word page pictures.'
+                    : 'This document has no double pages. Choose A4 landscape spread as the size to make one.'}
+                </p>
+              </div>
+              <div className="field">
+                <span className="label">Whole document</span>
+                <div className="reset-group">
+                  <button type="button" onClick={() => void exportDocumentPdf()}>
+                    PDF
+                  </button>
+                  <button type="button" onClick={() => void exportDocumentWord('editable')}>
+                    Word, editable text
+                  </button>
+                  <button type="button" onClick={() => void exportDocumentWord('exact')}>
+                    Word, page pictures
+                  </button>
+                </div>
+                <p className="hint">Editable text lets you change the words in Word. Page pictures keep the exact look.</p>
+              </div>
               {status ? <p className="hint">{status}</p> : null}
               <div className="field">
                 <label htmlFor="draft-name">Draft name</label>
@@ -1109,7 +1219,7 @@ export default function App() {
       <div className="export-hidden" aria-hidden="true">
         {documentState.pages.map((page, i) => {
           const pageTemplate = templateById(page.templateId)
-          const pageSize = sizeById(pageTemplate, page.sizeId)
+          const pageSize = displaySize(page)
           return (
             <div className="export-page" key={page.pageId}>
               <TemplateCanvas
@@ -1128,7 +1238,25 @@ export default function App() {
         <div className="compose-modal" role="dialog" aria-label="Smart Compose">
           <div className="compose-card">
             <h3>Smart Compose</h3>
-            <p className="hint">Paste a brief or several pages. The studio splits the text and chooses layouts that stay readable.</p>
+            <p className="hint">Paste a brief or several pages, or import a Word document. The studio splits the text and chooses layouts that stay readable.</p>
+            <div className="word-import">
+              <label className="solid">
+                {importing ? 'Reading Word document…' : 'Import a Word document as a report'}
+                <input
+                  type="file"
+                  accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  hidden
+                  disabled={importing}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (file) void importWordReport(file)
+                  }}
+                />
+              </label>
+              <span className="hint">Headings become pages. Lists, tables and pictures come across. The file stays on this computer.</span>
+            </div>
+            {composeError ? <p className="block">{composeError}</p> : null}
             <div className="choice-row">
               {(
                 [
@@ -1211,6 +1339,7 @@ export default function App() {
                     </select>
                   </div>
                 ))}
+                <p className="hint">This replaces the pages now open in the studio.</p>
                 <button type="button" className="solid" onClick={() => applyCompose(composePages)}>
                   Generate into Studio
                 </button>

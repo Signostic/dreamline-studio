@@ -1,6 +1,9 @@
 import { EVENING_PHOTOS } from '../data/photos'
 import type {
   AccentSide,
+  NorthPosition,
+  RatioLabelMode,
+  TowerSpec,
   ArchElementKind,
   ArchElementLayer,
   BarHeightMode,
@@ -46,6 +49,41 @@ export const FRAME_SIDES: { id: FrameSide; label: string }[] = [
   { id: 'bottom', label: 'Bottom' },
   { id: 'left', label: 'Left' },
 ]
+
+export const NORTH_POSITIONS: { id: NorthPosition; label: string }[] = [
+  { id: 'upper-left', label: 'Top left' },
+  { id: 'top', label: 'Top' },
+  { id: 'upper-right', label: 'Top right' },
+  { id: 'left', label: 'Left' },
+  { id: 'right', label: 'Right' },
+  { id: 'lower-left', label: 'Bottom left' },
+  { id: 'bottom', label: 'Bottom' },
+  { id: 'lower-right', label: 'Bottom right' },
+]
+
+export const TWIN_PRESETS: { id: string; label: string; settings: Partial<ElementSettings> }[] = [
+  { id: 'stepped', label: 'Stepped pair', settings: { twinLayout: 'side', twinSizeA: 78, twinSizeB: 100, twinMirrorA: false, twinMirrorB: true } },
+  { id: 'mirrored', label: 'Equal, mirrored', settings: { twinLayout: 'side', twinSizeA: 100, twinSizeB: 100, twinMirrorA: false, twinMirrorB: true } },
+  { id: 'outward', label: 'Equal, mirrored outward', settings: { twinLayout: 'side', twinSizeA: 100, twinSizeB: 100, twinMirrorA: true, twinMirrorB: false } },
+  { id: 'matching', label: 'Equal, same direction', settings: { twinLayout: 'side', twinSizeA: 100, twinSizeB: 100, twinMirrorA: false, twinMirrorB: false } },
+  { id: 'stacked', label: 'Stacked, same direction', settings: { twinLayout: 'stacked', twinSizeA: 100, twinSizeB: 100, twinMirrorA: false, twinMirrorB: false } },
+  { id: 'stacked-mirrored', label: 'Stacked, mirrored', settings: { twinLayout: 'stacked', twinSizeA: 100, twinSizeB: 100, twinMirrorA: false, twinMirrorB: true } },
+  { id: 'lead', label: 'Large and small', settings: { twinLayout: 'side', twinSizeA: 100, twinSizeB: 55, twinMirrorA: false, twinMirrorB: false } },
+]
+
+export const MAX_TOWERS = 20
+export const MAX_BASEMENTS = 8
+
+export function defaultTowers(count: number, existing?: TowerSpec[]): TowerSpec[] {
+  return Array.from({ length: clamp(count, 1, MAX_TOWERS) }, (_, i) => {
+    const prev = existing?.[i]
+    return {
+      height: clamp(prev?.height ?? [100, 72, 86, 60, 92][i % 5], 10, 100),
+      cantilever: prev?.cantilever === 'left' || prev?.cantilever === 'right' ? prev.cantilever : 'none',
+      overhang: clamp(prev?.overhang ?? 25, 5, 60),
+    }
+  })
+}
 
 const DEFAULT_FACTS: KeyFact[] = [
   { value: '112', label: 'apartments' },
@@ -151,9 +189,17 @@ export function defaultSettings(kind?: ArchElementKind, layout?: LayoutState): E
     photoB: libraryPhotoRef(3),
     samePhoto: kind === 'twin-windows' ? false : true,
     photoRotate: 0,
+    photoOpacity: 100,
+    twinLayout: 'side',
+    twinSizeA: 78,
+    twinSizeB: 100,
+    twinMirrorA: false,
+    twinMirrorB: true,
+    twinGap: 8,
+    labelSize: 100,
     photoTreatment: 'original',
     treatmentColour: 'cobalt',
-    borderOn: true,
+    borderOn: kind !== 'twin-windows',
     borderWeight: 2,
     facts: defaultFacts(3),
     stages,
@@ -165,7 +211,8 @@ export function defaultSettings(kind?: ArchElementKind, layout?: LayoutState): E
     barSide: 'left',
     barLength: 100,
     barThickness: 6,
-    barOffset: 0,
+    barPosition: 0,
+    barGap: 16,
     datumMatchAccent: false,
     datumNumberColour: 'default',
     bars: defaultBars(4),
@@ -177,19 +224,42 @@ export function defaultSettings(kind?: ArchElementKind, layout?: LayoutState): E
     frameWidth: 100,
     frameHeight: 100,
     frameThickness: 6,
+    frameSpans: {
+      top: { length: 100, start: 0 },
+      right: { length: 100, start: 0 },
+      bottom: { length: 100, start: 0 },
+      left: { length: 100, start: 0 },
+    },
     gridCols: 5,
     gridRows: 5,
+    northPosition: 'bottom',
     towerCount: 3,
     podiumWidth: 86,
     towerWidth: 48,
+    towerLayout: 'stacked',
+    towerGap: 7,
+    towers: defaultTowers(3),
+    basementCount: 0,
     segments: defaultSegments(3),
     ratioMatchAccent: false,
-    ratioKeepNumbers: true,
+    ratioLabelMode: 'numbers',
     fyStart: 22,
     fyEnd: 26,
     fyHighlight: 24,
+    axisDirection: 'horizontal',
+    axisLineOn: true,
+    axisLineWeight: 1,
+    axisSpacing: 100,
+    axisLabelColour: 'default',
+    axisLabelMatch: true,
     accentSide: 'bottom',
     accentLength: 32,
+    accentPosition: 0,
+    factRuleSide: 'top',
+    factRuleLength: 100,
+    factRulePosition: 0,
+    factDirection: 'stack',
+    factGap: 0,
     regCols: 6,
     regRows: 6,
   }
@@ -211,6 +281,14 @@ export function normaliseSettings(
   merged.photoB = normalisePhoto(merged.photoB, base.photoB)
   merged.samePhoto = Boolean(merged.samePhoto)
   merged.photoRotate = clamp(merged.photoRotate, -180, 180)
+  merged.photoOpacity = clamp(merged.photoOpacity, 0, 100)
+  merged.twinLayout = merged.twinLayout === 'stacked' ? 'stacked' : 'side'
+  merged.twinSizeA = clamp(merged.twinSizeA, 20, 100)
+  merged.twinSizeB = clamp(merged.twinSizeB, 20, 100)
+  merged.twinMirrorA = Boolean(merged.twinMirrorA)
+  merged.twinMirrorB = Boolean(merged.twinMirrorB)
+  merged.twinGap = clamp(merged.twinGap, 0, 40)
+  merged.labelSize = clamp(merged.labelSize, 50, 400)
   merged.photoTreatment = isTreatment(merged.photoTreatment) ? merged.photoTreatment : 'original'
   merged.treatmentColour = merged.treatmentColour || 'cobalt'
   merged.borderOn = merged.borderOn !== false
@@ -220,12 +298,13 @@ export function normaliseSettings(
   merged.stageLabels = defaultStageLabels(merged.stages, merged.stageLabels)
   merged.stageLabelMatchAccent = Boolean(merged.stageLabelMatchAccent)
   merged.quote = merged.quote || base.quote
-  merged.quoteSize = clamp(merged.quoteSize, 12, 48)
+  merged.quoteSize = clamp(merged.quoteSize, 8, 120)
   merged.quoteColour = merged.quoteColour || 'default'
   merged.barSide = isSide(merged.barSide) ? merged.barSide : 'left'
-  merged.barLength = clamp(merged.barLength, 12, 100)
+  merged.barLength = clamp(merged.barLength, 5, 100)
   merged.barThickness = clamp(merged.barThickness, 2, 18)
-  merged.barOffset = clamp(merged.barOffset, 0, 80)
+  merged.barPosition = clamp(partial?.barPosition ?? legacyBarPosition(partial), 0, 100)
+  merged.barGap = clamp(merged.barGap, 0, 80)
   merged.datumMatchAccent = Boolean(merged.datumMatchAccent)
   merged.datumNumberColour = merged.datumNumberColour || 'default'
   merged.bars = defaultBars(merged.bars?.length || 4, merged.bars)
@@ -242,19 +321,42 @@ export function normaliseSettings(
   merged.frameWidth = clamp(merged.frameWidth, 20, 100)
   merged.frameHeight = clamp(merged.frameHeight, 20, 100)
   merged.frameThickness = clamp(merged.frameThickness, 1, 18)
+  merged.frameSpans = Object.fromEntries(
+    FRAME_SIDES.map(({ id }) => {
+      const span = partial?.frameSpans?.[id]
+      return [id, { length: clamp(span?.length ?? 100, 5, 100), start: clamp(span?.start ?? 0, 0, 100) }]
+    }),
+  ) as ElementSettings['frameSpans']
   merged.gridCols = clamp(merged.gridCols, 2, 12)
   merged.gridRows = clamp(merged.gridRows, 2, 12)
-  merged.towerCount = clamp(merged.towerCount, 1, 6)
+  if (!NORTH_POSITIONS.some((item) => item.id === merged.northPosition)) merged.northPosition = 'bottom'
+  merged.towerCount = clamp(merged.towerCount, 1, MAX_TOWERS)
+  merged.towerLayout = merged.towerLayout === 'side' ? 'side' : 'stacked'
+  merged.towerGap = clamp(merged.towerGap, 0, 24)
+  merged.towers = defaultTowers(merged.towerCount, merged.towers)
+  merged.basementCount = clamp(merged.basementCount, 0, MAX_BASEMENTS)
   merged.podiumWidth = clamp(merged.podiumWidth, 40, 100)
   merged.towerWidth = clamp(merged.towerWidth, 16, 80)
   merged.segments = defaultSegments(merged.segments?.length || 3, merged.segments)
   merged.ratioMatchAccent = Boolean(merged.ratioMatchAccent)
-  merged.ratioKeepNumbers = merged.ratioKeepNumbers !== false
+  merged.ratioLabelMode = partial?.ratioLabelMode ?? legacyRatioMode(partial)
   merged.fyStart = clamp(merged.fyStart, 10, 40)
   merged.fyEnd = clamp(Math.max(merged.fyEnd, merged.fyStart + 1), 11, 45)
-  merged.fyHighlight = clamp(merged.fyHighlight, merged.fyStart, merged.fyEnd)
+  merged.fyHighlight = merged.fyHighlight === 0 ? 0 : clamp(merged.fyHighlight, merged.fyStart, merged.fyEnd)
+  merged.axisDirection = merged.axisDirection === 'vertical' ? 'vertical' : 'horizontal'
+  merged.axisLineOn = merged.axisLineOn !== false
+  merged.axisLineWeight = clamp(merged.axisLineWeight, 1, 12)
+  merged.axisSpacing = clamp(merged.axisSpacing, 20, 250)
+  merged.axisLabelColour = merged.axisLabelColour || 'default'
+  merged.axisLabelMatch = merged.axisLabelMatch !== false
   merged.accentSide = isSide(merged.accentSide) ? merged.accentSide : 'bottom'
-  merged.accentLength = clamp(merged.accentLength, 8, 100)
+  merged.accentLength = clamp(merged.accentLength, 5, 100)
+  merged.accentPosition = clamp(merged.accentPosition, 0, 100)
+  merged.factRuleSide = isSide(merged.factRuleSide) ? merged.factRuleSide : 'top'
+  merged.factRuleLength = clamp(merged.factRuleLength, 5, 100)
+  merged.factRulePosition = clamp(merged.factRulePosition, 0, 100)
+  merged.factDirection = merged.factDirection === 'row' ? 'row' : 'stack'
+  merged.factGap = clamp(merged.factGap, 0, 160)
   merged.regCols = clamp(merged.regCols, 2, 12)
   merged.regRows = clamp(merged.regRows, 2, 12)
   return merged
@@ -270,7 +372,31 @@ export function cloneSettings(settings: ElementSettings): ElementSettings {
     bars: settings.bars.map((item) => ({ ...item })),
     segments: settings.segments.map((item) => ({ ...item })),
     frameSides: { ...settings.frameSides },
+    frameSpans: {
+      top: { ...settings.frameSpans.top },
+      right: { ...settings.frameSpans.right },
+      bottom: { ...settings.frameSpans.bottom },
+      left: { ...settings.frameSpans.left },
+    },
+    towers: settings.towers.map((item) => ({ ...item })),
   }
+}
+
+/** Drafts saved before the bar could travel the whole edge stored a pixel offset of up to 80. */
+function legacyBarPosition(partial: Partial<ElementSettings> | undefined): number {
+  const legacy = partial as { barOffset?: number; barSide?: AccentSide } | undefined
+  if (legacy?.barOffset == null) return 0
+  if (legacy.barSide === 'bottom') return 100
+  return legacy.barSide === 'top' ? (legacy.barOffset / 80) * 100 : 50
+}
+
+function legacyRatioMode(partial: Partial<ElementSettings> | undefined): RatioLabelMode {
+  return (partial as { ratioKeepNumbers?: boolean } | undefined)?.ratioKeepNumbers === false ? 'labels' : 'numbers'
+}
+
+/** Where a bar of a given length starts on an edge, both as percentages of that edge. */
+export function edgeStart(length: number, position: number): number {
+  return ((100 - length) * position) / 100
 }
 
 export function settingsOf(layer: ArchElementLayer | undefined, layout?: LayoutState): ElementSettings {
@@ -296,7 +422,7 @@ export function coverScale(rotate: number): number {
 function normalisePhoto(photo: ElementPhotoRef | undefined, fallback: ElementPhotoRef): ElementPhotoRef {
   if (!photo) return { ...fallback }
   return {
-    follow: photo.follow === 'library' ? 'library' : 'background',
+    follow: photo.follow === 'library' || photo.follow === 'backdrop' ? photo.follow : 'background',
     src: photo.src || fallback.src,
     name: photo.name || fallback.name,
     focalX: clamp(photo.focalX ?? 50, 0, 100),

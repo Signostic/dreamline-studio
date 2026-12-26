@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useRef, type CSSProperties, type ReactNode } from 'react'
+import { useCopyPlacement } from '../lib/useCopyPlacement'
 import { ExtendedCanvas } from './ExtendedCanvas'
 import { PhotoFrame } from '../components/PhotoFrame'
 import { ArchGraphic, cornerSafeArea } from '../components/ArchElements'
@@ -9,12 +10,12 @@ import {
   LotMark,
   ProgressLot,
 } from '../components/Marks'
-import { CanvasProvider, EditableText, canvasValue, slotAttr, useTextAlign, useTypeScale } from '../lib/canvas'
+import { CanvasProvider, CopyBlock, EditableText, canvasValue, slotAttr, useTextAlign, useTypeScale } from '../lib/canvas'
 import { accentIsOn, ground, ink, mutedInk, pt, windowClip } from '../lib/brand'
 import { artboardSlotClass } from '../lib/slots'
 import { Folio } from '../components/Folio'
 import { HeroNumber } from '../components/HeroNumber'
-import type { LayoutState, PhotoState, SizeSpec, StudioDoc, Surface, TemplateDef } from '../types'
+import type { CopyStyle, LayoutState, PhotoState, SizeSpec, StudioDoc, Surface, TemplateDef } from '../types'
 
 type Props = {
   template: TemplateDef
@@ -24,7 +25,9 @@ type Props = {
   exportId?: string
   onPan?: (slot: number, x: number, y: number) => void
   onCopy?: (key: string, value: string) => void
-  onSelectCopy?: (key: string) => void
+  selectedCopy?: string[]
+  onSelectCopy?: (ids: string[]) => void
+  onCopyStyles?: (styles: Record<string, CopyStyle>) => void
   onSelectPart?: (partId: string, x: number, y: number) => void
   onSelectElement?: (layerId: string) => void
   onMoveElement?: (layerId: string, x: number, y: number) => void
@@ -69,7 +72,7 @@ function Title({
       {typeof children === 'string' ? (
         <EditableText value={children} copyKey={copyKey} multiline />
       ) : (
-        children
+        <CopyBlock>{children}</CopyBlock>
       )}
     </div>
   )
@@ -110,7 +113,7 @@ function Body({
       {typeof children === 'string' ? (
         <EditableText value={children} copyKey={copyKey} multiline />
       ) : (
-        children
+        <CopyBlock>{children}</CopyBlock>
       )}
     </div>
   )
@@ -164,7 +167,9 @@ export function TemplateCanvas({
   exportId,
   onPan,
   onCopy,
+  selectedCopy,
   onSelectCopy,
+  onCopyStyles,
   onSelectPart,
   onSelectElement,
   onMoveElement,
@@ -173,6 +178,15 @@ export function TemplateCanvas({
   pageNumber,
   pageCount,
 }: Props) {
+  const board = useRef<HTMLDivElement>(null)
+  useCopyPlacement(board, {
+    page: size,
+    styles: doc.layout.copyStyles,
+    interactive: Boolean(interactive),
+    selected: selectedCopy ?? [],
+    onSelect: onSelectCopy,
+    onChange: onCopyStyles,
+  })
   const surface = doc.surface
   const s = socialScale(size)
   const colour = ink(surface)
@@ -201,9 +215,10 @@ export function TemplateCanvas({
 
   return (
     <CanvasProvider
-      value={canvasValue(doc, interactive, { onCopy, onSelectCopy, onSelectPart, onSelectElement, onMoveElement, onSelectPhoto, brand })}
+      value={canvasValue(doc, size, interactive, { onCopy, onSelectPart, onSelectElement, onMoveElement, onSelectPhoto, brand })}
     >
     <div
+      ref={board}
       className={`artboard ${artboardSlotClass(doc.layout)}`}
       id={exportId}
       data-template={template.id}

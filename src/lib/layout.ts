@@ -2,6 +2,7 @@ import type { AccentChoice, LayoutState, StudioDoc, Surface } from '../types'
 import { cloneLayers, normaliseLayers } from './elements'
 import { cloneLots, normaliseLots, WEEDON_LOTS } from './lots'
 import { isLight } from './brand'
+import { normaliseCopyStyles } from './copyStyles'
 
 export const DEFAULT_LAYOUT: LayoutState = {
   photoSide: 'left',
@@ -59,6 +60,8 @@ export const DEFAULT_LAYOUT: LayoutState = {
   lotStyle: 'angled',
   partColours: {},
   partStyles: {},
+  partMirrors: {},
+  copyStyles: {},
   selectedPart: '',
   giantColour: 'auto',
   lots: cloneLots(WEEDON_LOTS),
@@ -77,6 +80,8 @@ export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
   merged.stageStates = [...(partial?.stageStates ?? DEFAULT_LAYOUT.stageStates)]
   merged.partColours = { ...(partial?.partColours ?? merged.partColours ?? {}) }
   merged.partStyles = { ...(partial?.partStyles ?? merged.partStyles ?? {}) }
+  merged.partMirrors = { ...(partial?.partMirrors ?? {}) }
+  merged.copyStyles = normaliseCopyStyles(partial?.copyStyles)
   merged.selectedPart = merged.selectedPart ?? ''
   merged.buildingMode = merged.buildingMode ?? 'full'
   merged.lotStyle = merged.lotStyle === 'flat' ? 'flat' : 'angled'

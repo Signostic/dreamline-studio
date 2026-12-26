@@ -1,5 +1,6 @@
 import { COLOUR, isLight } from './brand'
 import { layerPartId } from './elements'
+import { withoutElement } from './partMaps'
 import { fyLabel, fyList, settingsOf } from './elementSettings'
 import type {
   ArchElementLayer,
@@ -113,13 +114,16 @@ export function partsForKind(kind: string, layout: LayoutState, layer?: ArchElem
     }))
   }
   if (kind === 'elevation-ruler') {
-    return Array.from({ length: 5 }, (_, i) => ({
-      id: `datum-${i}`,
-      label: `Datum ${(4 - i) * 6} m`,
-    }))
+    return [
+      ...Array.from({ length: 5 }, (_, i) => ({
+        id: `datum-${i}`,
+        label: `Datum ${(4 - i) * 6} m`,
+      })),
+      { id: 'datum-line', label: 'Upright line' },
+    ]
   }
-  if (kind === 'massing-bars' || kind === 'stepped-facade') {
-    const bars = kind === 'massing-bars' ? settings?.bars : undefined
+  if (kind === 'massing-bars') {
+    const bars = settings?.bars
     const count = bars?.length ?? 4
     return Array.from({ length: count }, (_, i) => ({
       id: `bar-${i}`,
@@ -138,6 +142,8 @@ export function partsForKind(kind: string, layout: LayoutState, layer?: ArchElem
     return [
       { id: 'grid-accent', label: 'Accent intersection' },
       { id: 'grid-h', label: 'Horizontal lines' },
+      { id: 'grid-v', label: 'Vertical lines' },
+      ...(kind === 'north-datum' ? [{ id: 'north-label', label: 'N' }] : []),
     ]
   }
   if (kind === 'skewed-window') {
@@ -150,6 +156,8 @@ export function partsForKind(kind: string, layout: LayoutState, layer?: ArchElem
     return [
       { id: 'reveal-0', label: 'Aperture 1' },
       { id: 'reveal-1', label: 'Aperture 2' },
+      ...(settings?.borderOn ? [{ id: 'aperture-border', label: 'Border' }] : []),
+      { id: 'aperture-treatment', label: 'Photo treatment' },
     ]
   }
   if (kind === 'pull-quote') {
@@ -163,6 +171,10 @@ export function partsForKind(kind: string, layout: LayoutState, layer?: ArchElem
         id: `tower-${i}`,
         label: `Tower ${i + 1}`,
       })),
+      ...Array.from({ length: settings?.basementCount ?? 0 }, (_, i) => ({
+        id: `basement-${i}`,
+        label: `Basement ${i + 1}`,
+      })),
     ]
   }
   if (kind === 'ratio-split') {
@@ -174,10 +186,10 @@ export function partsForKind(kind: string, layout: LayoutState, layer?: ArchElem
   }
   if (kind === 'milestone-axis') {
     const years = fyList(settings?.fyStart ?? 22, settings?.fyEnd ?? 26)
-    return years.map((year, i) => ({
-      id: `mile-${i}`,
-      label: fyLabel(year),
-    }))
+    return [
+      { id: 'mile-line', label: 'Connecting line' },
+      ...years.map((year, i) => ({ id: `mile-${i}`, label: fyLabel(year) })),
+    ]
   }
   if (kind === 'facade-matrix') {
     const floors = Math.max(2, Math.min(12, layout.buildingFloors || 4))
@@ -198,7 +210,11 @@ export function partsForKind(kind: string, layout: LayoutState, layer?: ArchElem
     ]
   }
   if (kind === 'registration-grid') {
-    return [{ id: 'reg-accent', label: 'Accent bar' }]
+    return [
+      { id: 'reg-accent', label: 'Accent bar' },
+      { id: 'reg-h', label: 'Horizontal lines' },
+      { id: 'reg-v', label: 'Vertical lines' },
+    ]
   }
   return []
 }
@@ -260,6 +276,15 @@ export function styleForPart(
   return 'outlined'
 }
 
+/** Basements sit below ground, so they start as outlines. */
+export function defaultPartStyle(id: string): PartStyle {
+  return id.includes('basement-') ? 'outlined' : 'solid'
+}
+
+export function mirrorForPart(layout: LayoutState | undefined, id: string): boolean {
+  return Boolean(layout?.partMirrors?.[id])
+}
+
 export function isStyleablePart(_partId: string): boolean {
   return true
 }
@@ -267,14 +292,11 @@ export function isStyleablePart(_partId: string): boolean {
 export function purgeElementParts(
   layout: LayoutState,
   elementId: string,
-): Pick<LayoutState, 'partColours' | 'partStyles' | 'selectedPart'> {
-  const prefix = `${elementId}::`
-  const partColours = Object.fromEntries(
-    Object.entries(layout.partColours ?? {}).filter(([key]) => !key.startsWith(prefix)),
-  )
-  const partStyles = Object.fromEntries(
-    Object.entries(layout.partStyles ?? {}).filter(([key]) => !key.startsWith(prefix)),
-  )
-  const selectedPart = layout.selectedPart?.startsWith(prefix) ? '' : layout.selectedPart
-  return { partColours, partStyles, selectedPart }
+): Pick<LayoutState, 'partColours' | 'partStyles' | 'partMirrors' | 'selectedPart'> {
+  return {
+    partColours: withoutElement(layout.partColours, elementId),
+    partStyles: withoutElement(layout.partStyles, elementId),
+    partMirrors: withoutElement(layout.partMirrors, elementId),
+    selectedPart: layout.selectedPart?.startsWith(`${elementId}::`) ? '' : layout.selectedPart,
+  }
 }

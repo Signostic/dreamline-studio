@@ -12,12 +12,13 @@ import {
   colourForPart,
   defaultPartFill,
   inkOnFill,
+  mirrorForPart,
   partFill,
   styleForPart,
 } from '../lib/parts'
 import { layerPartId } from '../lib/elements'
 import { useCanvas } from '../lib/canvas'
-import { stripePatternId } from '../lib/partPaint'
+import { stripeAngle, stripePatternId } from '../lib/partPaint'
 import { styleForPart as readPartStyle } from '../lib/parts'
 import type { AccentChoice, BuildingMode, LandLot, LotColour, LotStyle, StageState, Surface } from '../types'
 
@@ -168,7 +169,8 @@ export function LotGrid({
             : colourForPart(layout ?? ({} as never), localId),
         )
         const shape = readPartStyle(layout, partId, readPartStyle(layout, localId, 'solid'))
-        const patternId = stripePatternId(partId, fill)
+        const mirrored = mirrorForPart(layout, partId)
+        const patternId = stripePatternId(partId, fill, mirrored)
         const paintFill = shape === 'outlined' ? 'none' : shape === 'striped' ? `url(#${patternId})` : fill
         const paintStroke = selected ? COLOUR.cobalt : shape === 'solid' ? hairline : fill
         const paintWidth = selected ? 2.2 : shape === 'outlined' ? 2.25 : shape === 'striped' ? 1.5 : 1
@@ -198,7 +200,7 @@ export function LotGrid({
                   <polygon points={parcel.points} />
                 </clipPath>
                 {shape === 'striped' ? (
-                  <pattern id={patternId} patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(-45)">
+                  <pattern id={patternId} patternUnits="userSpaceOnUse" width="10" height="10" patternTransform={`rotate(${stripeAngle(mirrored)})`}>
                     <rect width="10" height="10" fill="transparent" />
                     <rect width="5" height="10" fill={fill} />
                   </pattern>
@@ -260,7 +262,7 @@ export function LotGrid({
           >
             {shape === 'striped' ? (
               <defs>
-                <pattern id={patternId} patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(-45)">
+                <pattern id={patternId} patternUnits="userSpaceOnUse" width="10" height="10" patternTransform={`rotate(${stripeAngle(mirrored)})`}>
                   <rect width="10" height="10" fill="transparent" />
                   <rect width="5" height="10" fill={fill} />
                 </pattern>
@@ -466,7 +468,8 @@ export function WindowBuilding({
               : COLOUR.paper
             : painted
         const shape = styleForPart(layout, partId, chosen === 'default' ? styleForPart(layout, win.id, 'solid') : 'solid')
-        const patternId = stripePatternId(partId, colour)
+        const mirrored = mirrorForPart(layout, partId)
+        const patternId = stripePatternId(partId, colour, mirrored)
         const windowFill =
           outline || shape === 'outlined' ? 'none' : shape === 'striped' ? `url(#${patternId})` : colour
         const perimeter =
@@ -487,7 +490,7 @@ export function WindowBuilding({
           <g key={partId}>
             {shape === 'striped' && !outline ? (
               <defs>
-                <pattern id={patternId} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(-45)">
+                <pattern id={patternId} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform={`rotate(${stripeAngle(mirrored)})`}>
                   <rect width="8" height="8" fill="transparent" />
                   <rect width="4" height="8" fill={colour} />
                 </pattern>
@@ -554,7 +557,8 @@ export function ProgressLot({
           : COLOUR.cobalt
   const stroke = fill
   const clipId = `stripe-${uid}-${(partId || localId || 'stage').replace(/[^a-zA-Z0-9_-]/g, '_')}`
-  const patternId = stripePatternId(partId || localId || uid, fill)
+  const mirrored = mirrorForPart(canvas?.layout, partId || localId)
+  const patternId = stripePatternId(partId || localId || uid, fill, mirrored)
   const interactive = Boolean(canvas?.interactive)
   const shape = styleForPart(
     canvas?.layout,
@@ -579,7 +583,7 @@ export function ProgressLot({
             <clipPath id={clipId}>
               <path d={LOT_PATH} />
             </clipPath>
-            <pattern id={patternId} patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(-45)">
+            <pattern id={patternId} patternUnits="userSpaceOnUse" width="10" height="10" patternTransform={`rotate(${stripeAngle(mirrored)})`}>
               <rect width="10" height="10" fill="transparent" />
               <rect width="5" height="10" fill={fill} />
             </pattern>

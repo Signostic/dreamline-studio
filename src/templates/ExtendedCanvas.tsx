@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { PhotoFrame } from '../components/PhotoFrame'
-import { ArchGraphic, graphicCornerStyle } from '../components/ArchElements'
+import { ArchGraphic, cornerSafeArea } from '../components/ArchElements'
 import { Logo, LotDrawing, LotMark, ProgressLot } from '../components/Marks'
 import { EditableText, useCanvas, useTextAlign, useTypeScale } from '../lib/canvas'
 import { accentColour, accentIsOn, ground, ink, mutedInk, pt, windowClip } from '../lib/brand'
@@ -719,6 +719,10 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
 
   if (family === 'statement' || family === 'invite') {
     const justify = layout.textPos === 'bottom' ? 'flex-end' : layout.textPos === 'centre' ? 'center' : 'flex-start'
+    const safe =
+      (layout.drawing || template.recipe?.graphic) && layout.graphicCorner !== 'off'
+        ? cornerSafeArea(layout.graphicCorner, size.width, size.height, p, 0.3)
+        : null
     return (
       <div
         style={{
@@ -731,7 +735,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
           gap: 16,
         }}
       >
-        {(layout.drawing || template.recipe?.graphic) && layout.graphicCorner !== 'off' ? (
+        {safe ? (
           <ArchGraphic
             element={layout.archElement === 'none' ? 'lot-grid' : layout.archElement}
             surface={surface}
@@ -743,7 +747,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
             quote={copy(doc, 'title', copy(doc, 'heading'))}
             floors={layout.buildingFloors}
             bays={layout.buildingBays}
-            style={graphicCornerStyle(layout.graphicCorner, size.width * 0.38, size.width, size.height, p)}
+            style={safe.graphic}
           />
         ) : null}
         {template.photoSlots > 0 ? (
@@ -755,23 +759,40 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
             width="54%"
           />
         ) : null}
-        <Title size={titleSize(size, 64, 26)} color={inkColour} style={{ position: 'relative', maxWidth: '86%' }}>
+        <Title
+          size={titleSize(size, 64, 26)}
+          color={inkColour}
+          style={safe ? safe.text : { position: 'relative', maxWidth: '86%' }}
+        >
           {copy(doc, 'title', copy(doc, 'heading'))}
         </Title>
-        <Body size={bodySize(size, 28, 13)} color={inkColour} style={{ position: 'relative', maxWidth: '86%' }}>
+        <Body
+          size={bodySize(size, 28, 13)}
+          color={inkColour}
+          style={safe ? safe.text : { position: 'relative', maxWidth: '86%' }}
+        >
           {copy(doc, 'body')}
         </Body>
         {copy(doc, 'when') ? (
-          <Body size={bodySize(size, 26, 13)} color={inkColour} weight={600} style={{ position: 'relative' }}>
+          <Body
+            size={bodySize(size, 26, 13)}
+            color={inkColour}
+            weight={600}
+            style={safe ? safe.text : { position: 'relative' }}
+          >
             {copy(doc, 'when')}
           </Body>
         ) : null}
         {copy(doc, 'contact') ? (
-          <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ position: 'relative' }}>
+          <Body
+            size={bodySize(size, 22, 12)}
+            color={inkColour}
+            style={safe ? safe.text : { position: 'relative' }}
+          >
             {copy(doc, 'contact')}
           </Body>
         ) : null}
-        <div style={{ position: 'relative' }}>
+        <div style={safe ? safe.text : { position: 'relative' }}>
           <Mark template={template} doc={doc} size={size} />
         </div>
       </div>
@@ -1047,6 +1068,10 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
 
   if (family === 'lockup') {
     const logoRight = layout.logoPos === 'lower-right'
+    const safe =
+      layout.graphic && layout.graphicCorner !== 'off'
+        ? cornerSafeArea(layout.graphicCorner, size.width, size.height, p, 0.26)
+        : null
     return (
       <div
         style={{
@@ -1058,7 +1083,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
           justifyContent: layout.textPos === 'centre' ? 'center' : 'space-between',
         }}
       >
-        {layout.graphic && layout.graphicCorner !== 'off' ? (
+        {safe ? (
           <ArchGraphic
             element={layout.archElement === 'none' ? 'building' : layout.archElement}
             surface={surface}
@@ -1070,10 +1095,10 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
             quote={copy(doc, 'mainLine', copy(doc, 'heading'))}
             floors={layout.buildingFloors}
             bays={layout.buildingBays}
-            style={graphicCornerStyle(layout.graphicCorner, size.width * 0.28, size.width, size.height, p)}
+            style={safe.graphic}
           />
         ) : null}
-        <div style={{ position: 'relative', maxWidth: '68%' }}>
+        <div style={safe ? safe.text : { position: 'relative', maxWidth: '68%' }}>
           <Title size={titleSize(size, 56, 32)} color={inkColour}>
             {copy(doc, 'heading')}
           </Title>
@@ -1083,7 +1108,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
         </div>
         <div
           style={{
-            position: 'relative',
+            ...(safe ? safe.text : { position: 'relative' }),
             display: 'flex',
             flexDirection: logoRight ? 'row-reverse' : 'row',
             justifyContent: 'space-between',
@@ -1092,7 +1117,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
             marginTop: 28,
           }}
         >
-          <Logo surface={surface} height={36} />
+          {layout.showLogo ? <Logo surface={surface} height={36} /> : <span />}
           <div style={{ textAlign: logoRight ? 'left' : 'right', maxWidth: '62%' }}>
             <Body size={bodySize(size, 24, 13)} color={inkColour}>
               {copy(doc, 'contact')}

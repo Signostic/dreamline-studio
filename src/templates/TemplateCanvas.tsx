@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { ExtendedCanvas } from './ExtendedCanvas'
 import { PhotoFrame } from '../components/PhotoFrame'
-import { ArchGraphic, graphicCornerStyle } from '../components/ArchElements'
+import { ArchGraphic, cornerSafeArea, graphicCornerStyle } from '../components/ArchElements'
 import {
   Logo,
   LotDrawing,
@@ -635,6 +635,9 @@ function S06({ size, doc, s = 1 }: Inner) {
   const layout = doc.layout
   const justify =
     layout.textPos === 'top' ? 'flex-start' : layout.textPos === 'bottom' ? 'flex-end' : 'center'
+  const safe = showGraphic(layout)
+    ? cornerSafeArea(layout.graphicCorner, size.width, size.height, pad(size), 0.3)
+    : null
   return (
     <div
       style={{
@@ -646,7 +649,7 @@ function S06({ size, doc, s = 1 }: Inner) {
         justifyContent: justify,
       }}
     >
-      {showGraphic(layout) ? (
+      {safe ? (
         <ArchGraphic
           element={layout.archElement === 'none' ? 'building' : layout.archElement}
           surface={surface}
@@ -658,16 +661,10 @@ function S06({ size, doc, s = 1 }: Inner) {
           quote={doc.copy.line}
           floors={layout.buildingFloors}
           bays={layout.buildingBays}
-          style={graphicCornerStyle(
-            layout.graphicCorner,
-            size.width * 0.36,
-            size.width,
-            size.height,
-            pad(size),
-          )}
+          style={safe.graphic}
         />
       ) : null}
-      <div style={{ position: 'relative', maxWidth: '86%' }}>
+      <div style={safe ? safe.text : { position: 'relative', maxWidth: '86%' }}>
         <Title size={Math.min(120 * s, size.width * 0.12)} color={ink(surface)}>
           {doc.copy.line}
         </Title>
@@ -1013,6 +1010,9 @@ function B06({ size, doc }: Inner) {
   const layout = doc.layout
   const p = pad(size)
   const logoRight = layout.logoPos === 'lower-right'
+  const safe = showGraphic(layout)
+    ? cornerSafeArea(layout.graphicCorner, size.width, size.height, p, 0.26)
+    : null
   return (
     <div
       style={{
@@ -1025,7 +1025,7 @@ function B06({ size, doc }: Inner) {
         justifyContent: 'space-between',
       }}
     >
-      {showGraphic(layout) ? (
+      {safe ? (
         <ArchGraphic
           element={layout.archElement === 'none' ? 'building' : layout.archElement}
           surface={surface}
@@ -1037,17 +1037,11 @@ function B06({ size, doc }: Inner) {
           quote={doc.copy.mainLine}
           floors={layout.buildingFloors}
           bays={layout.buildingBays}
-          style={graphicCornerStyle(
-            layout.graphicCorner,
-            size.width * 0.28,
-            size.width,
-            size.height,
-            p,
-          )}
+          style={safe.graphic}
         />
       ) : null}
-      <div style={{ position: 'relative' }}>
-        <Title size={pt(48)} color={ink(surface)} style={{ maxWidth: '62%' }}>
+      <div style={safe ? { ...safe.text, alignSelf: safe.text.alignSelf } : { position: 'relative' }}>
+        <Title size={pt(48)} color={ink(surface)} style={{ maxWidth: '100%' }}>
           {doc.copy.heading}
         </Title>
         <Title size={pt(24)} color={ink(surface)} style={{ marginTop: 28 }}>
@@ -1056,7 +1050,7 @@ function B06({ size, doc }: Inner) {
       </div>
       <div
         style={{
-          position: 'relative',
+          ...(safe ? safe.text : { position: 'relative' }),
           display: 'flex',
           flexDirection: logoRight ? 'row-reverse' : 'row',
           justifyContent: 'space-between',

@@ -51,6 +51,66 @@ export function graphicCornerStyle(
   }
 }
 
+export type CornerSafeArea = {
+  graphic: CSSProperties
+  text: CSSProperties
+  graphicWidth: number
+  graphicHeight: number
+  gap: number
+}
+
+export function cornerSafeArea(
+  corner: GraphicCorner,
+  canvasW: number,
+  canvasH: number,
+  pad: number,
+  share = 0.3,
+): CornerSafeArea {
+  if (corner === 'off') {
+    return {
+      graphic: { display: 'none' },
+      text: { position: 'relative', maxWidth: '100%' },
+      graphicWidth: 0,
+      graphicHeight: 0,
+      gap: 0,
+    }
+  }
+
+  const gap = Math.max(18, Math.round(pad * 0.4))
+  const maxW = Math.min(canvasW * share, canvasW - pad * 2)
+  const maxH = Math.min(canvasH * 0.4, canvasH - pad * 2)
+  let graphicWidth = maxW
+  let graphicHeight = graphicWidth * 1.22
+  if (graphicHeight > maxH) {
+    graphicHeight = maxH
+    graphicWidth = graphicHeight / 1.22
+  }
+
+  const graphic = graphicCornerStyle(corner, graphicWidth, canvasW, canvasH, pad)
+  graphic.width = graphicWidth
+  graphic.height = graphicHeight
+
+  const reserve = graphicWidth + gap
+  const textWidth = Math.max(120, canvasW - pad * 2 - reserve)
+  const onLeft = corner === 'upper-left' || corner === 'lower-left'
+
+  return {
+    graphic,
+    text: {
+      position: 'relative',
+      zIndex: 3,
+      width: textWidth,
+      maxWidth: textWidth,
+      marginLeft: onLeft ? reserve : 0,
+      marginRight: onLeft ? 0 : reserve,
+      alignSelf: onLeft ? 'flex-end' : 'flex-start',
+    },
+    graphicWidth,
+    graphicHeight,
+    gap,
+  }
+}
+
 export function ArchGraphic({
   element,
   surface,

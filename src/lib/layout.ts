@@ -1,4 +1,5 @@
 import type { AccentChoice, LayoutState, StudioDoc, Surface } from '../types'
+import { cloneLayers, normaliseLayers } from './elements'
 import { cloneLots, normaliseLots, WEEDON_LOTS } from './lots'
 import { isLight } from './brand'
 
@@ -34,12 +35,15 @@ export const DEFAULT_LAYOUT: LayoutState = {
   cardView: 'both',
   photoEdge: 'straight',
   archElement: 'none',
+  elements: [],
+  selectedElementId: '',
   typeScale: 'standard',
   textAlign: 'left',
   showHeadline: true,
   showSubtitle: true,
   showBody: true,
   showHeroNumber: true,
+  showGiantNumber: false,
   showCaption: true,
   showFooter: true,
   showLegal: true,
@@ -54,6 +58,7 @@ export const DEFAULT_LAYOUT: LayoutState = {
   buildingMode: 'full',
   lotStyle: 'angled',
   partColours: {},
+  partStyles: {},
   selectedPart: '',
   giantColour: 'auto',
   lots: cloneLots(WEEDON_LOTS),
@@ -69,13 +74,15 @@ export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
   merged.lots = normaliseLots(partial?.lots ?? merged.lots)
   merged.stageStates = [...(partial?.stageStates ?? DEFAULT_LAYOUT.stageStates)]
   merged.partColours = { ...(partial?.partColours ?? merged.partColours ?? {}) }
+  merged.partStyles = { ...(partial?.partStyles ?? merged.partStyles ?? {}) }
   merged.selectedPart = merged.selectedPart ?? ''
   merged.buildingMode = merged.buildingMode ?? 'full'
   merged.lotStyle = merged.lotStyle === 'flat' ? 'flat' : 'angled'
   merged.giantColour = merged.giantColour ?? 'auto'
   merged.showHeadline = merged.showHeadline !== false
   merged.showBody = merged.showBody !== false
-  merged.showHeroNumber = merged.showHeroNumber !== false
+  merged.showGiantNumber = partial?.showGiantNumber === true
+  merged.showHeroNumber = merged.showGiantNumber
   merged.showLotSqm = merged.showLotSqm !== false
   merged.showLotNumbers = merged.showLotNumbers !== false
   merged.showFolio = merged.showFolio !== false
@@ -87,9 +94,17 @@ export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
   merged.projectCount = clamp(merged.projectCount, 1, 8)
   merged.qaCount = clamp(merged.qaCount, 1, 6)
   merged.bulletCount = clamp(merged.bulletCount, 1, 8)
-  merged.buildingFloors = clamp(merged.buildingFloors, 2, 6)
-  merged.buildingBays = clamp(merged.buildingBays, 1, 2)
+  merged.buildingFloors = clamp(merged.buildingFloors, 2, 12)
+  merged.buildingBays = clamp(merged.buildingBays, 1, 6)
   merged.accentIndex = Math.max(0, merged.accentIndex)
+  merged.elements = cloneLayers(
+    normaliseLayers(partial?.elements ?? merged.elements, merged.archElement, merged.graphicCorner),
+  )
+  merged.selectedElementId =
+    merged.elements.some((layer) => layer.id === merged.selectedElementId)
+      ? merged.selectedElementId
+      : (merged.elements[0]?.id ?? '')
+  if (merged.elements[0]) merged.archElement = merged.elements[0].kind
   return merged
 }
 

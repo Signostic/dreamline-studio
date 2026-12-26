@@ -91,7 +91,7 @@ export function artboardSlotClass(layout: LayoutState): string {
     layout.showHeadline === false ? 'hide-headline' : '',
     layout.showSubtitle === false ? 'hide-subhead' : '',
     layout.showBody === false ? 'hide-body' : '',
-    layout.showHeroNumber === false ? 'hide-hero' : '',
+    layout.showGiantNumber === false || layout.showHeroNumber === false ? 'hide-hero' : '',
     layout.showCaption === false ? 'hide-caption' : '',
     layout.showFooter === false || layout.showLegal === false ? 'hide-footer' : '',
     layout.showLogo === false ? 'hide-logo' : '',

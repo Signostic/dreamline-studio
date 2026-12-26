@@ -1,0 +1,101 @@
+import { useRef, type PointerEvent } from 'react'
+import { ArchGraphic } from './ArchElements'
+import { useCanvas } from '../lib/canvas'
+import type { PhotoState, SizeSpec, StudioDoc, Surface } from '../types'
+
+export function ElementLayers({
+  doc,
+  size,
+  surface,
+  photo,
+}: {
+  doc: StudioDoc
+  size: SizeSpec
+  surface: Surface
+  photo?: PhotoState
+}) {
+  const canvas = useCanvas()
+  const layout = doc.layout
+  const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null)
+
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>, id: string) => {
+    if (!canvas?.interactive) return
+    const board = event.currentTarget.closest('.artboard') as HTMLElement | null
+    if (!board) return
+    const rect = board.getBoundingClientRect()
+    const layer = layout.elements.find((item) => item.id === id)
+    if (!layer) return
+    const px = ((event.clientX - rect.left) / rect.width) * 100
+    const py = ((event.clientY - rect.top) / rect.height) * 100
+    drag.current = { id, dx: px - layer.x, dy: py - layer.y, moved: false }
+    canvas.onSelectElement?.(id)
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current || !canvas?.interactive) return
+    const board = event.currentTarget.closest('.artboard') as HTMLElement | null
+    if (!board) return
+    const rect = board.getBoundingClientRect()
+    const px = ((event.clientX - rect.left) / rect.width) * 100
+    const py = ((event.clientY - rect.top) / rect.height) * 100
+    const x = Math.max(0, Math.min(100, px - drag.current.dx))
+    const y = Math.max(0, Math.min(100, py - drag.current.dy))
+    if (Math.abs(x - (layout.elements.find((item) => item.id === drag.current?.id)?.x ?? x)) > 0.4) {
+      drag.current.moved = true
+    }
+    canvas.onMoveElement?.(drag.current.id, x, y)
+  }
+
+  const onPointerUp = () => {
+    drag.current = null
+  }
+
+  return (
+    <>
+      {layout.elements.map((layer) => {
+        if (layer.hidden) return null
+        const selected = canvas?.interactive && layout.selectedElementId === layer.id
+        const width = Math.min(size.width * 0.34, 360) * (layer.scale / 100)
+        const height = width * 0.92
+        return (
+          <div
+            key={layer.id}
+            className={`element-layer${selected ? ' is-selected' : ''}`}
+            data-element-id={layer.id}
+            onPointerDown={(event) => onPointerDown(event, layer.id)}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            style={{
+              position: 'absolute',
+              left: `${layer.x}%`,
+              top: `${layer.y}%`,
+              width,
+              height,
+              transform: `translate(-50%, -50%) rotate(${layer.angle}deg)`,
+              zIndex: 6,
+              cursor: canvas?.interactive ? 'grab' : 'default',
+            }}
+          >
+            <ArchGraphic
+              element={layer.kind}
+              surface={surface}
+              lots={layout.lots}
+              photo={photo}
+              stages={layout.stages}
+              stageStates={layout.stageStates}
+              quote={doc.copy.pull || doc.copy.finding || doc.copy.title}
+              floors={layout.buildingFloors}
+              bays={layout.buildingBays}
+              mode={layout.buildingMode}
+              partPrefix={layer.id}
+              metric={doc.copy.figure || '112'}
+              metricUnit={doc.copy.figureUnit || 'apartments'}
+              style={{ width: '100%', height: '100%' }}
+            />
+          </div>
+        )
+      })}
+    </>
+  )
+}

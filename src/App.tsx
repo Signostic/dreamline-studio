@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { TemplateCanvas } from './templates/TemplateCanvas'
-import { CATEGORIES, FORMATS, sizeById, sizeFormat, templateById, TEMPLATES } from './data/templates'
-import type { ControlId, FormatId } from './types'
+import { CATEGORIES, FORMATS, STYLE_FILTERS, sizeById, sizeFormat, templateById, TEMPLATES } from './data/templates'
+import type { ControlId, FormatId, StyleTag } from './types'
 import { DATE_LINE, FINAL_LINES, PROJECTS } from './data/copy'
 import {
   defaultPhotos,
@@ -11,13 +11,13 @@ import {
   photoFromLibrary,
 } from './data/photos'
 import { BELIEF_LINES, BELIEFS, checkCopy, stripTitleStop } from './lib/brand'
-import { hydrateDoc, mergeLayout, recommendedAccent } from './lib/layout'
+import { hydrateDoc, mergeLayout } from './lib/layout'
 import { copyDefaultsFor, moveItem, reindexCopy, slotsFor } from './lib/copySlots'
-import { cloneLots, formatM2, LOT_PRESETS, makeLots, totalSqm } from './lib/lots'
+import { cloneLots } from './lib/lots'
 import { deleteCopyPreset, loadCopyPresets, upsertCopyPreset } from './lib/presets'
-import { ARCH_ELEMENTS, BUILDING_MODES } from './components/ArchElements'
-import { colourForPart, listArchParts, PART_COLOURS } from './lib/parts'
-import { SLOT_LABELS, SLOT_LAYOUT_KEY, slotsPresent } from './lib/slots'
+import { colourForPart, isStyleablePart, PART_COLOURS, PART_STYLES, styleForPart } from './lib/parts'
+import { LayoutInspector } from './components/LayoutInspector'
+import { splitPartId } from './lib/elements'
 import { composeDocument, SAMPLE_PASTES, type ComposeFormat, type ComposePage } from './lib/compose'
 import {
   activePage,
@@ -34,19 +34,16 @@ import {
 import { deleteDraft, duplicateDraft, loadDrafts, upsertDraft } from './lib/drafts'
 import { exportPdf, exportPdfPages, exportPng } from './lib/export'
 import type {
-  AccentChoice,
   Category,
   CopyPreset,
   Draft,
   LayoutState,
   LibraryPhoto,
-  GiantColour,
-  LotColour,
   PartColour,
+  PartStyle,
   PhotoState,
   StudioDoc,
   StudioDocument,
-  Surface,
   TemplateDef,
 } from './types'
 import { isStandaloneDisplay, registerStudioWorker, type BeforeInstallPromptEvent } from './pwa'
@@ -54,6 +51,7 @@ import { isStandaloneDisplay, registerStudioWorker, type BeforeInstallPromptEven
 type Tab = 'photo' | 'layout' | 'copy' | 'export'
 type Cat = Category | 'all'
 type FormatFilter = FormatId | 'all'
+type StyleFilter = StyleTag | 'all'
 
 const LEGACY_CONTROLS: Record<string, ControlId[]> = {
   S01: ['mask'],
@@ -128,6 +126,7 @@ export default function App() {
   const [cat, setCat] = useState<Cat>('all')
   const [query, setQuery] = useState('')
   const [format, setFormat] = useState<FormatFilter>('all')
+  const [styleFilter, setStyleFilter] = useState<StyleFilter>('all')
   const [slot, setSlot] = useState(0)
   const [library, setLibrary] = useState<LibraryPhoto[]>(EVENING_PHOTOS)
   const [drafts, setDrafts] = useState<Draft[]>(() => loadDrafts())
@@ -146,11 +145,31 @@ export default function App() {
   const [composeText, setComposeText] = useState('')
   const [composePages, setComposePages] = useState<ComposePage[]>([])
   const [partPopover, setPartPopover] = useState<{ id: string; x: number; y: number } | null>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null)
   const [installed, setInstalled] = useState(() => isStandaloneDisplay())
   const [offlineReady, setOfflineReady] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
   const [updateReady, setUpdateReady] = useState(false)
+
+  useEffect(() => {
+    if (!partPopover) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPartPopover(null)
+    }
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (popoverRef.current?.contains(target)) return
+      if ((event.target as HTMLElement | null)?.closest?.('[data-part], .element-layer')) return
+      setPartPopover(null)
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onPointer)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onPointer)
+    }
+  }, [partPopover])
 
   useEffect(() => {
     if (!focusKey || tab !== 'copy') return
@@ -179,8 +198,9 @@ export default function App() {
   const visible = TEMPLATES.filter((t) => {
     if (cat !== 'all' && t.category !== cat) return false
     if (format !== 'all' && !t.sizes.some((size) => sizeFormat(size) === format)) return false
+    if (styleFilter !== 'all' && !(t.tags ?? []).includes(styleFilter)) return false
     if (!needle) return true
-    return `${t.code} ${t.name} ${t.job} ${t.category}`.toLowerCase().includes(needle)
+    return `${t.code} ${t.name} ${t.job} ${t.category} ${(t.tags ?? []).join(' ')}`.toLowerCase().includes(needle)
   })
   const controls = controlsFor(template.id, template.controls)
   const canInstall = Boolean(installEvent) && !installed
@@ -287,7 +307,8 @@ export default function App() {
   }
 
   function selectPart(partId: string, x: number, y: number) {
-    patchLayout({ selectedPart: partId })
+    const { layerId } = splitPartId(partId)
+    patchLayout({ selectedPart: partId, selectedElementId: layerId || doc.layout.selectedElementId })
     setPartPopover({ id: partId, x, y })
     setTab('layout')
     requestAnimationFrame(() => {
@@ -437,6 +458,18 @@ export default function App() {
               </button>
             ))}
           </div>
+          <div className="style-row">
+            {STYLE_FILTERS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={styleFilter === item.id ? 'is-on' : ''}
+                onClick={() => setStyleFilter(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
           <p className="gallery-count">{visible.length} layouts</p>
         </div>
         <div className="gallery">
@@ -527,16 +560,50 @@ export default function App() {
                   setTab('copy')
                 }}
                 onSelectPart={selectPart}
+                onSelectElement={(layerId) => patchLayout({ selectedElementId: layerId })}
+                onMoveElement={(layerId, x, y) =>
+                  patchLayout({
+                    selectedElementId: layerId,
+                    elements: doc.layout.elements.map((layer) =>
+                      layer.id === layerId ? { ...layer, x, y } : layer,
+                    ),
+                  })
+                }
               />
             </div>
           </div>
         </div>
         {partPopover ? (
           <div
+            ref={popoverRef}
             className="colour-popover"
-            style={{ left: Math.min(partPopover.x, window.innerWidth - 220), top: partPopover.y + 12 }}
+            style={{ left: Math.min(partPopover.x, window.innerWidth - 260), top: partPopover.y + 12 }}
           >
-            <p>{partPopover.id.replace('-', ' ')}</p>
+            <div className="popover-head">
+              <p>{splitPartId(partPopover.id).localId.replace('-', ' ')}</p>
+              <button type="button" className="popover-close" aria-label="Close colour picker" onClick={() => setPartPopover(null)}>
+                ×
+              </button>
+            </div>
+            {isStyleablePart(partPopover.id) ? (
+              <div className="segmented" style={{ marginBottom: 8 }}>
+                {PART_STYLES.map((style) => (
+                  <button
+                    key={style.id}
+                    type="button"
+                    className={styleForPart(doc.layout, partPopover.id) === style.id ? 'is-on' : ''}
+                    onClick={() =>
+                      patchLayout({
+                        partStyles: { ...doc.layout.partStyles, [partPopover.id]: style.id as PartStyle },
+                        selectedPart: partPopover.id,
+                      })
+                    }
+                  >
+                    {style.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="swatch-row">
               {PART_COLOURS.map((swatch) => (
                 <button
@@ -547,7 +614,6 @@ export default function App() {
                   style={{ background: swatch.hex || '#8D949D' }}
                   onClick={() => {
                     setPartColour(partPopover.id, swatch.id)
-                    setPartPopover(null)
                   }}
                 >
                   {swatch.id === 'default' ? 'A' : ''}
@@ -720,743 +786,27 @@ export default function App() {
           )}
 
           {tab === 'layout' && (
-            <div className="panel-block">
-              <h3>Layout</h3>
-              <div className="field">
-                <span className="label">Size</span>
-                <div className="choice-row">
-                  {template.sizes.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      className={doc.sizeId === s.id ? 'is-on' : ''}
-                      onClick={() => patch({ sizeId: s.id })}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="field">
-                <span className="label">Surface</span>
-                <div className="choice-row">
-                  {surfaces.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      className={doc.surface === s ? 'is-on' : ''}
-                      onClick={() => {
-                        const surface = s as Surface
-                        const next: Partial<StudioDoc> = { surface }
-                        if (doc.accentChoice === 'coral' || doc.accentChoice === 'lamp') {
-                          next.accentChoice = recommendedAccent(surface)
-                          next.accent = true
-                        }
-                        patch(next)
-                      }}
-                    >
-                      {s === 'paper' ? 'Paper' : s === 'basalt' ? 'Basalt' : s === 'cobalt' ? 'Cobalt' : s === 'mist' ? 'Mist' : 'White'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {template.accentAllowed ? (
-                <div className="field">
-                  <span className="label">Accent, 1 to 4%</span>
-                  <div className="choice-row">
-                    {(
-                      [
-                        ['off', 'Off'],
-                        ['coral', 'Deep coral'],
-                        ['lamp', 'Lamp'],
-                        ['cobalt', 'Cobalt'],
-                      ] as [AccentChoice, string][]
-                    ).map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        className={doc.accentChoice === id ? 'is-on' : ''}
-                        onClick={() => patch({ accentChoice: id, accent: id !== 'off' })}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="hint">
-                    Deep coral on light Paper. Lamp on dark Basalt or Cobalt. Avoid mixing both accents
-                    on the same page. Click a part of the architectural element to colour it.
-                  </p>
-                </div>
-              ) : null}
-
-              <div className="field">
-                <span className="label">Giant number colour</span>
-                <div className="choice-row">
-                  {(
-                    [
-                      ['auto', 'Auto'],
-                      ['white', 'White'],
-                      ['basalt', 'Basalt'],
-                      ['cobalt', 'Cobalt'],
-                      ['lamp', 'Lamp'],
-                      ['coral', 'Deep coral'],
-                    ] as [GiantColour, string][]
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      className={doc.layout.giantColour === id ? 'is-on' : ''}
-                      onClick={() => patchLayout({ giantColour: id })}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <Choice
-                label="Type scale"
-                value={doc.layout.typeScale}
-                options={[
-                  ['compact', 'Compact'],
-                  ['standard', 'Standard'],
-                  ['large', 'Large'],
-                  ['hero', 'Hero'],
-                ]}
-                onChange={(v) => patchLayout({ typeScale: v as LayoutState['typeScale'] })}
-              />
-              <Choice
-                label="Text alignment"
-                value={doc.layout.textAlign}
-                options={[
-                  ['left', 'Left'],
-                  ['centre', 'Centre'],
-                  ['right', 'Right'],
-                ]}
-                onChange={(v) => patchLayout({ textAlign: v as LayoutState['textAlign'], align: v as LayoutState['align'] })}
-              />
-              <div className="field">
-                <span className="label">Visible slots</span>
-                <div className="choice-row">
-                  {slotsPresent(template).map((slot) => {
-                    const key = SLOT_LAYOUT_KEY[slot]
-                    return (
-                      <button
-                        key={slot}
-                        type="button"
-                        className={doc.layout[key] ? 'is-on' : ''}
-                        onClick={() => patchLayout({ [key]: !doc.layout[key] } as Partial<LayoutState>)}
-                      >
-                        {SLOT_LABELS[slot]}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div className="field">
-                <span className="label">Architectural elements</span>
-                <div className="choice-row">
-                  {ARCH_ELEMENTS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={doc.layout.archElement === item.id ? 'is-on' : ''}
-                      onClick={() =>
-                        patchLayout({
-                          archElement: item.id,
-                          graphic: item.id !== 'none',
-                          drawing: item.id === 'lot-grid' ? true : doc.layout.drawing,
-                          graphicCorner:
-                            item.id === 'none'
-                              ? doc.layout.graphicCorner
-                              : template.photoSlots > 0
-                                ? 'upper-right'
-                                : doc.layout.graphicCorner === 'off'
-                                  ? 'lower-right'
-                                  : doc.layout.graphicCorner,
-                        })
-                      }
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {doc.layout.archElement === 'building' || template.id === 'S06' || template.recipe?.family === 'lockup' ? (
-                <>
-                  <Choice
-                    label="Building mode"
-                    value={doc.layout.buildingMode}
-                    options={BUILDING_MODES.map((mode) => [mode.id, mode.label])}
-                    onChange={(v) => patchLayout({ buildingMode: v as LayoutState['buildingMode'], archElement: 'building', graphic: true })}
-                  />
-                  <Range
-                    label={`Building floors ${doc.layout.buildingFloors}`}
-                    min={2}
-                    max={6}
-                    value={doc.layout.buildingFloors}
-                    onChange={(n) => patchLayout({ buildingFloors: n })}
-                  />
-                  <Range
-                    label={`Building bays ${doc.layout.buildingBays}`}
-                    min={1}
-                    max={2}
-                    value={doc.layout.buildingBays}
-                    onChange={(n) => patchLayout({ buildingBays: n })}
-                  />
-                </>
-              ) : null}
-
-              {listArchParts(doc.layout).length > 0 ? (
-                <div className="field">
-                  <span className="label">Element parts</span>
-                  <p className="hint">Click a part on the artboard, or choose its colour here.</p>
-                  {listArchParts(doc.layout).map((part) => (
-                    <div
-                      className={`part-edit${doc.layout.selectedPart === part.id ? ' is-on' : ''}`}
-                      id={`part-row-${part.id}`}
-                      key={part.id}
-                    >
-                      <button type="button" className="ghost" onClick={() => patchLayout({ selectedPart: part.id })}>
-                        {part.label}
-                      </button>
-                      <div className="swatch-row">
-                        {PART_COLOURS.map((swatch) => (
-                          <button
-                            key={swatch.id}
-                            type="button"
-                            title={swatch.label}
-                            className={colourForPart(doc.layout, part.id) === swatch.id ? 'is-on' : ''}
-                            style={{ background: swatch.hex || '#8D949D' }}
-                            onClick={() => setPartColour(part.id, swatch.id)}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-
-              <Choice
-                label="Graphic corner"
-                value={doc.layout.graphicCorner}
-                options={[
-                  ['upper-left', 'Top left'],
-                  ['upper-right', 'Top right'],
-                  ['lower-left', 'Bottom left'],
-                  ['lower-right', 'Bottom right'],
-                  ['off', 'Off'],
-                ]}
-                onChange={(v) =>
-                  patchLayout({
-                    graphicCorner: v as LayoutState['graphicCorner'],
-                    graphic: v !== 'off',
-                  })
-                }
-              />
-
-              {lotTemplate ? (
-                <div className="field">
-                  <span className="label">Smart land lots</span>
-                  <div className="choice-row" style={{ marginBottom: 8 }}>
-                    <button
-                      type="button"
-                      className={doc.layout.showLotSqm ? 'is-on' : ''}
-                      onClick={() => patchLayout({ showLotSqm: !doc.layout.showLotSqm })}
-                    >
-                      Show m² on lots {doc.layout.showLotSqm ? 'On' : 'Off'}
-                    </button>
-                    <button
-                      type="button"
-                      className={doc.layout.showLotNumbers ? 'is-on' : ''}
-                      onClick={() => patchLayout({ showLotNumbers: !doc.layout.showLotNumbers })}
-                    >
-                      Show lot numbers {doc.layout.showLotNumbers ? 'On' : 'Off'}
-                    </button>
-                  </div>
-                  <Choice
-                    label="Lot style"
-                    value={doc.layout.lotStyle}
-                    options={[
-                      ['angled', 'Angled'],
-                      ['flat', 'Flat plan'],
-                    ]}
-                    onChange={(v) => patchLayout({ lotStyle: v as LayoutState['lotStyle'], drawing: true })}
-                  />
-                  <div className="stepper">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const lots = makeLots(doc.layout.lots.length - 1, doc.layout.lots)
-                        patchLayout({ lots, drawing: true })
-                        if (template.id === 'S03') {
-                          patchCopy('figure', String(lots.length))
-                          patchCopy('finding', `1 block into ${lots.length} lots`)
-                        }
-                      }}
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={doc.layout.lots.length}
-                      aria-label="Lot count"
-                      onChange={(e) => {
-                        const lots = makeLots(Number(e.target.value), doc.layout.lots)
-                        patchLayout({ lots, drawing: true })
-                        if (template.id === 'S03') {
-                          patchCopy('figure', String(lots.length))
-                          patchCopy('finding', `1 block into ${lots.length} lots`)
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const lots = makeLots(doc.layout.lots.length + 1, doc.layout.lots)
-                        patchLayout({ lots, drawing: true })
-                        if (template.id === 'S03') {
-                          patchCopy('figure', String(lots.length))
-                          patchCopy('finding', `1 block into ${lots.length} lots`)
-                        }
-                      }}
-                    >
-                      +
-                    </button>
-                  </div>
-                  <div className="choice-row" style={{ margin: '8px 0' }}>
-                    {LOT_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => {
-                          const lots = cloneLots(preset.lots)
-                          patchLayout({ lots, drawing: true })
-                          if (template.id === 'S03') {
-                            patchCopy('figure', String(lots.length))
-                            patchCopy('finding', `1 block into ${lots.length} lots`)
-                          }
-                        }}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="hint">
-                    {doc.layout.lots.length} lots, {formatM2(totalSqm(doc.layout.lots))} total. Parcel
-                    size still follows each lot’s m² when the figures are hidden.
-                  </p>
-                  {doc.layout.lots.map((lot, i) => (
-                    <div className={`lot-edit${doc.layout.selectedPart === `lot-${i}` ? ' is-on' : ''}`} id={`part-row-lot-${i}`} key={lot.id}>
-                      <input
-                        type="text"
-                        value={lot.label}
-                        aria-label={`Lot ${i + 1} number`}
-                        onChange={(e) => {
-                          const lots = cloneLots(doc.layout.lots)
-                          lots[i] = { ...lots[i], label: e.target.value }
-                          patchLayout({ lots })
-                        }}
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        value={lot.sqm}
-                        aria-label={`Lot ${i + 1} m²`}
-                        onChange={(e) => {
-                          const lots = cloneLots(doc.layout.lots)
-                          lots[i] = { ...lots[i], sqm: Number(e.target.value) }
-                          patchLayout({ lots })
-                        }}
-                      />
-                      <select
-                        value={lot.colour === 'accent' ? 'coral' : lot.colour === 'mist' ? 'paper' : lot.colour}
-                        aria-label={`Lot ${i + 1} colour`}
-                        onChange={(e) => {
-                          const lots = cloneLots(doc.layout.lots)
-                          lots[i] = { ...lots[i], colour: e.target.value as LotColour }
-                          patchLayout({ lots })
-                        }}
-                      >
-                        <option value="default">Default</option>
-                        <option value="cobalt">Cobalt</option>
-                        <option value="coral">Deep coral</option>
-                        <option value="lamp">Lamp</option>
-                        <option value="basalt">Basalt</option>
-                        <option value="paper">Paper</option>
-                      </select>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-
-              <ListControls
-                layout={doc.layout}
+            <>
+              <LayoutInspector
+                doc={doc}
                 template={template}
+                controls={controls}
+                surfaces={surfaces}
+                lotTemplate={lotTemplate}
+                onPatch={patch}
                 onLayout={patchLayout}
-                onCopy={(copy) => patch({ copy })}
-                copy={doc.copy}
+                onCopy={patchCopy}
               />
-
-              {controls.includes('photoSide') || controls.includes('photoSideAll') ? (
-                <Choice
-                  label="Photo position"
-                  value={doc.layout.photoSide}
-                  options={
-                    controls.includes('photoSideAll')
-                      ? [
-                          ['top', 'Top'],
-                          ['bottom', 'Bottom'],
-                          ['left', 'Left'],
-                          ['right', 'Right'],
-                        ]
-                      : [
-                          ['left', 'Left'],
-                          ['right', 'Right'],
-                        ]
-                  }
-                  onChange={(v) => patchLayout({ photoSide: v as LayoutState['photoSide'] })}
+              <div className="panel-block">
+                <ListControls
+                  layout={doc.layout}
+                  template={template}
+                  onLayout={patchLayout}
+                  onCopy={(copy) => patch({ copy })}
+                  copy={doc.copy}
                 />
-              ) : null}
-
-              {controls.includes('mask') ? (
-                <>
-                  <Choice
-                    label="Mask anchor"
-                    value={doc.layout.maskAnchor}
-                    options={[
-                      ['upper-left', 'Upper left'],
-                      ['upper-right', 'Upper right'],
-                      ['lower-left', 'Lower left'],
-                      ['lower-right', 'Lower right'],
-                      ['centre', 'Centre'],
-                      ['left', 'Left'],
-                      ['right', 'Right'],
-                    ]}
-                    onChange={(v) => patchLayout({ maskAnchor: v as LayoutState['maskAnchor'] })}
-                  />
-                  <Choice
-                    label="Mask mirror"
-                    value={doc.layout.maskMirror ? 'on' : 'off'}
-                    options={[
-                      ['off', 'Drawn'],
-                      ['on', 'Mirrored'],
-                    ]}
-                    onChange={(v) => patchLayout({ maskMirror: v === 'on' })}
-                  />
-                  <Range
-                    label={`Mask width ${doc.layout.maskWidth}%`}
-                    min={template.id === 'R03' ? 35 : 32}
-                    max={template.id === 'R03' ? 48 : 78}
-                    value={doc.layout.maskWidth}
-                    onChange={(n) => patchLayout({ maskWidth: n })}
-                  />
-                </>
-              ) : null}
-
-              {controls.includes('split') ? (
-                <Range
-                  label={`Split ${doc.layout.splitRatio}/${100 - doc.layout.splitRatio}`}
-                  min={template.id === 'S02' ? 55 : 28}
-                  max={78}
-                  value={doc.layout.splitRatio}
-                  onChange={(n) => patchLayout({ splitRatio: n })}
-                />
-              ) : null}
-
-              {controls.includes('join') ? (
-                <Choice
-                  label="Join"
-                  value={template.id === 'B04' || template.id === 'B11' ? doc.layout.photoEdge : doc.layout.join}
-                  options={[
-                    ['straight', 'Straight'],
-                    ['window', 'Window mask'],
-                  ]}
-                  onChange={(v) =>
-                    template.id === 'B04' || template.id === 'B11'
-                      ? patchLayout({ photoEdge: v as LayoutState['join'] })
-                      : patchLayout({ join: v as LayoutState['join'] })
-                  }
-                />
-              ) : null}
-
-              {controls.includes('figurePos') ? (
-                <Choice
-                  label="Figure position"
-                  value={doc.layout.figurePos}
-                  options={[
-                    ['left', 'Left'],
-                    ['centre', 'Centre'],
-                    ['right', 'Right'],
-                  ]}
-                  onChange={(v) => patchLayout({ figurePos: v as LayoutState['figurePos'] })}
-                />
-              ) : null}
-
-              {controls.includes('drawing') ? (
-                <Choice
-                  label="Lot drawing"
-                  value={doc.layout.drawing ? 'on' : 'off'}
-                  options={[
-                    ['off', 'Off'],
-                    ['on', 'On'],
-                  ]}
-                  onChange={(v) => patchLayout({ drawing: v === 'on' })}
-                />
-              ) : null}
-
-              {controls.includes('belief') ? (
-                <>
-                  <Choice
-                    label="Beliefs"
-                    value={doc.layout.beliefMode}
-                    options={[
-                      ['single', 'One belief'],
-                      ['five', 'All five'],
-                    ]}
-                    onChange={(v) => patchLayout({ beliefMode: v as LayoutState['beliefMode'] })}
-                  />
-                  <Choice
-                    label="Alignment"
-                    value={doc.layout.align}
-                    options={[
-                      ['left', 'Left'],
-                      ['centre', 'Centre'],
-                    ]}
-                    onChange={(v) => patchLayout({ align: v as LayoutState['align'] })}
-                  />
-                </>
-              ) : null}
-
-              {controls.includes('graphic') ? (
-                <Choice
-                  label="Window building"
-                  value={doc.layout.graphic && doc.layout.graphicCorner !== 'off' ? 'on' : 'off'}
-                  options={[
-                    ['off', 'Off'],
-                    ['on', 'On'],
-                  ]}
-                  onChange={(v) =>
-                    patchLayout({
-                      graphic: v === 'on',
-                      graphicCorner:
-                        v === 'on'
-                          ? doc.layout.graphicCorner === 'off'
-                            ? 'lower-right'
-                            : doc.layout.graphicCorner
-                          : 'off',
-                    })
-                  }
-                />
-              ) : null}
-
-              {controls.includes('textPos') ? (
-                <Choice
-                  label="Text position"
-                  value={doc.layout.textPos}
-                  options={[
-                    ['top', 'Top'],
-                    ['centre', 'Centre'],
-                    ['bottom', 'Bottom'],
-                  ]}
-                  onChange={(v) => patchLayout({ textPos: v as LayoutState['textPos'] })}
-                />
-              ) : null}
-
-              {controls.includes('lframe') ? (
-                <>
-                  <Choice
-                    label="L-frame"
-                    value={doc.layout.lSide}
-                    options={[
-                      ['left', 'Left'],
-                      ['right', 'Right'],
-                      ['top', 'Top'],
-                    ]}
-                    onChange={(v) => patchLayout({ lSide: v as LayoutState['lSide'] })}
-                  />
-                  <Range
-                    label={`Side band ${doc.layout.sideBand}%`}
-                    min={28}
-                    max={38}
-                    value={doc.layout.sideBand}
-                    onChange={(n) => patchLayout({ sideBand: n })}
-                  />
-                  <Range
-                    label={`Bottom band ${doc.layout.bottomBand}%`}
-                    min={14}
-                    max={20}
-                    value={doc.layout.bottomBand}
-                    onChange={(n) => patchLayout({ bottomBand: n })}
-                  />
-                </>
-              ) : null}
-
-              {controls.includes('pair') ? (
-                <>
-                  <Choice
-                    label="Pair position"
-                    value={doc.layout.pairPos}
-                    options={[
-                      ['centred', 'Centre'],
-                      ['raised-left', 'Raised left'],
-                      ['raised-right', 'Raised right'],
-                    ]}
-                    onChange={(v) => patchLayout({ pairPos: v as LayoutState['pairPos'] })}
-                  />
-                  <Range
-                    label={`Gap ${doc.layout.gap}%`}
-                    min={3}
-                    max={12}
-                    value={doc.layout.gap}
-                    onChange={(n) => patchLayout({ gap: n })}
-                  />
-                </>
-              ) : null}
-
-              {controls.includes('logoPos') ? (
-                <Choice
-                  label="Logo position"
-                  value={doc.layout.logoPos}
-                  options={[
-                    ['lower-left', 'Lower left'],
-                    ['lower-right', 'Lower right'],
-                  ]}
-                  onChange={(v) => patchLayout({ logoPos: v as LayoutState['logoPos'] })}
-                />
-              ) : null}
-
-              {controls.includes('figures') ? (
-                <>
-                  <Range
-                    label={`Figures ${doc.layout.figureCount}`}
-                    min={1}
-                    max={8}
-                    value={doc.layout.figureCount}
-                    onChange={(n) => patchLayout({ figureCount: n })}
-                  />
-                  <Choice
-                    label="Figure row"
-                    value={doc.layout.figureRow}
-                    options={[
-                      ['above', 'Above body'],
-                      ['below', 'Below body'],
-                    ]}
-                    onChange={(v) => patchLayout({ figureRow: v as LayoutState['figureRow'] })}
-                  />
-                  <Choice
-                    label="Photo"
-                    value={doc.layout.photoOn ? 'on' : 'off'}
-                    options={[
-                      ['off', 'Off'],
-                      ['on', 'On'],
-                    ]}
-                    onChange={(v) => patchLayout({ photoOn: v === 'on' })}
-                  />
-                </>
-              ) : null}
-
-              {controls.includes('panel') ? (
-                <Choice
-                  label="Panel"
-                  value={doc.layout.panel}
-                  options={[
-                    ['none', 'None'],
-                    ['mist', 'Mist'],
-                    ['cobalt', 'Cobalt'],
-                  ]}
-                  onChange={(v) => patchLayout({ panel: v as LayoutState['panel'] })}
-                />
-              ) : null}
-
-              {controls.includes('columns') ? (
-                  <Range
-                    label={`Columns ${doc.layout.columns}`}
-                    min={1}
-                    max={4}
-                    value={doc.layout.columns}
-                    onChange={(n) => patchLayout({ columns: n })}
-                  />
-              ) : null}
-
-              {controls.includes('stages') ? (
-                <>
-                  <Range
-                    label={`Stages ${doc.layout.stages}`}
-                    min={2}
-                    max={7}
-                    value={doc.layout.stages}
-                    onChange={(n) => patchLayout({ stages: n })}
-                  />
-                  <Choice
-                    label="Strip"
-                    value={doc.layout.strip}
-                    options={[
-                      ['horizontal', 'Horizontal'],
-                      ['vertical', 'Vertical'],
-                    ]}
-                    onChange={(v) => patchLayout({ strip: v as LayoutState['strip'] })}
-                  />
-                  {Array.from({ length: doc.layout.stages }, (_, i) => (
-                    <Choice
-                      key={i}
-                      label={`Stage ${i + 1} state`}
-                      value={doc.layout.stageStates[i] ?? 'to-come'}
-                      options={[
-                        ['done', 'Done'],
-                        ['under-way', 'Under way'],
-                        ['to-come', 'To come'],
-                      ]}
-                      onChange={(v) => {
-                        const next = [...doc.layout.stageStates]
-                        next[i] = v as LayoutState['stageStates'][number]
-                        patchLayout({ stageStates: next })
-                      }}
-                    />
-                  ))}
-                </>
-              ) : null}
-
-              {controls.includes('cardView') ? (
-                <Choice
-                  label="Card view"
-                  value={doc.layout.cardView}
-                  options={[
-                    ['both', 'Front and back'],
-                    ['front', 'Front'],
-                    ['back', 'Back'],
-                  ]}
-                  onChange={(v) => patchLayout({ cardView: v as LayoutState['cardView'] })}
-                />
-              ) : null}
-
-              {controls.includes('photoOn') ? (
-                <Choice
-                  label="Photo"
-                  value={doc.layout.photoOn ? 'on' : 'off'}
-                  options={[
-                    ['off', 'Off'],
-                    ['on', 'On'],
-                  ]}
-                  onChange={(v) => patchLayout({ photoOn: v === 'on' })}
-                />
-              ) : null}
-
-              {controls.includes('photoTopSide') ? (
-                <Choice
-                  label="Photo position"
-                  value={doc.layout.photoSide === 'side' ? 'side' : 'top'}
-                  options={[
-                    ['top', 'Top'],
-                    ['side', 'Side'],
-                  ]}
-                  onChange={(v) => patchLayout({ photoSide: v === 'side' ? 'side' : 'top' })}
-                />
-              ) : null}
-            </div>
+              </div>
+            </>
           )}
 
           {tab === 'copy' && (
@@ -1797,13 +1147,13 @@ function GalleryThumb({
     const root = el.closest('.gallery')
     const io = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) setShow(true)
+        setShow(entry.isIntersecting || active)
       },
-      { root, rootMargin: '240px' },
+      { root, rootMargin: '320px' },
     )
     io.observe(el)
     return () => io.disconnect()
-  }, [])
+  }, [active])
 
   return (
     <button
@@ -1829,36 +1179,6 @@ function GalleryThumb({
         <span>{template.job}</span>
       </div>
     </button>
-  )
-}
-
-function Choice({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string
-  value: string
-  options: [string, string][]
-  onChange: (v: string) => void
-}) {
-  return (
-    <div className="field">
-      <span className="label">{label}</span>
-      <div className="choice-row">
-        {options.map(([id, text]) => (
-          <button
-            key={id}
-            type="button"
-            className={value === id ? 'is-on' : ''}
-            onClick={() => onChange(id)}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
-    </div>
   )
 }
 

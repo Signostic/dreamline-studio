@@ -157,8 +157,29 @@ img {
   gap: 0;
 }
 
-.format-row {
+.format-row,
+.style-row {
   margin-top: 6px;
+}
+
+.style-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.style-row button {
+  background: #1b1f26;
+  color: var(--mist);
+  border: 1px solid #3d4550;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+.style-row button.is-on {
+  color: var(--white);
+  border-color: var(--cobalt);
+  background: #1a2340;
 }
 
 .format-row button {
@@ -756,8 +777,125 @@ img {
 }
 
 .colour-popover p {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 12px;
+}
+
+.popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.popover-close {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #3d4550;
+  background: #1b1f26;
+  color: var(--white);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.accordion {
+  border-top: 1px solid #323943;
+  padding: 4px 0 8px;
+}
+
+.accordion-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: transparent;
+  color: var(--white);
+  border: 0;
+  padding: 10px 0;
+  font-family: var(--heading);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.accordion-body {
+  padding-bottom: 8px;
+}
+
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  border: 1px solid #3d4550;
+}
+
+.segmented button {
+  flex: 1 1 auto;
+  border: 0;
+  border-right: 1px solid #3d4550;
+  background: #1b1f26;
+  color: var(--paper);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.segmented button:last-child {
+  border-right: 0;
+}
+
+.segmented button.is-on {
+  background: var(--cobalt);
+  color: var(--white);
+}
+
+.element-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.element-picker button,
+.layer-actions button {
+  border: 1px solid #3d4550;
+  background: #1b1f26;
+  color: var(--paper);
+  padding: 6px 8px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.layer-row {
+  border: 1px solid #323943;
+  padding: 6px;
+}
+
+.layer-row.is-on {
+  border-color: var(--cobalt);
+}
+
+.layer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.element-layer.is-selected {
+  outline: 1.5px solid #2450e0;
+  outline-offset: 4px;
+}
+
+.giant-overlay {
+  max-width: 70%;
 }
 
 .swatch-row button {

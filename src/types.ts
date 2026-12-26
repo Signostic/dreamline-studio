@@ -36,6 +36,15 @@ export type BuildingMode =
   | 'stacked'
 export type LotStyle = 'angled' | 'flat'
 export type SlotId = 'headline' | 'subhead' | 'body' | 'hero' | 'caption' | 'footer' | 'logo'
+export type PartStyle = 'solid' | 'striped' | 'outlined'
+export type StyleTag =
+  | 'giant'
+  | 'photo'
+  | 'data'
+  | 'linkedin'
+  | 'editorial'
+  | 'covers'
+  | 'carousels'
 export type ArchElement =
   | 'none'
   | 'skewed-window'
@@ -50,6 +59,26 @@ export type ArchElement =
   | 'pull-quote'
   | 'massing-bars'
   | 'site-grid'
+  | 'giant-metric'
+  | 'skyline-section'
+  | 'podium-tower'
+  | 'ratio-split'
+  | 'milestone-axis'
+  | 'facade-matrix'
+  | 'key-fact-stack'
+  | 'registration-grid'
+
+export type ArchElementKind = Exclude<ArchElement, 'none'>
+
+export type ArchElementLayer = {
+  id: string
+  kind: ArchElementKind
+  x: number
+  y: number
+  scale: number
+  angle: number
+  hidden: boolean
+}
 
 export type SizeSpec = {
   id: string
@@ -110,12 +139,15 @@ export type LayoutState = {
   cardView: 'both' | CardSide
   photoEdge: Join
   archElement: ArchElement
+  elements: ArchElementLayer[]
+  selectedElementId: string
   typeScale: TypeScale
   textAlign: Align
   showHeadline: boolean
   showSubtitle: boolean
   showBody: boolean
   showHeroNumber: boolean
+  showGiantNumber: boolean
   showCaption: boolean
   showFooter: boolean
   showLegal: boolean
@@ -130,6 +162,7 @@ export type LayoutState = {
   buildingMode: BuildingMode
   lotStyle: LotStyle
   partColours: Record<string, PartColour>
+  partStyles: Record<string, PartStyle>
   selectedPart: string
   giantColour: GiantColour
   lots: LandLot[]
@@ -256,6 +289,7 @@ export type TemplateDef = {
   controls?: ControlId[]
   recipe?: Recipe
   defaultPhotoIds?: string[]
+  tags?: StyleTag[]
 }
 
 export type StudioDoc = {

@@ -1,7 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { ExtendedCanvas } from './ExtendedCanvas'
 import { PhotoFrame } from '../components/PhotoFrame'
-import { ArchGraphic, cornerSafeArea, graphicCornerStyle } from '../components/ArchElements'
+import { ArchGraphic, cornerSafeArea } from '../components/ArchElements'
+import { ElementLayers } from '../components/ElementLayers'
 import {
   Logo,
   LotDrawing,
@@ -25,6 +26,8 @@ type Props = {
   onCopy?: (key: string, value: string) => void
   onSelectCopy?: (key: string) => void
   onSelectPart?: (partId: string, x: number, y: number) => void
+  onSelectElement?: (layerId: string) => void
+  onMoveElement?: (layerId: string, x: number, y: number) => void
   pageNumber?: number
   pageCount?: number
 }
@@ -135,15 +138,6 @@ function maskBox(
   return { position: 'absolute', width: w, height: h, ...map[anchor] }
 }
 
-function nativeGraphic(template: TemplateDef): boolean {
-  return (
-    template.id === 'S06' ||
-    template.id === 'B06' ||
-    template.recipe?.family === 'lockup' ||
-    Boolean(template.recipe?.graphic)
-  )
-}
-
 function showGraphic(layout: LayoutState): boolean {
   return layout.graphic && layout.graphicCorner !== 'off'
 }
@@ -170,6 +164,8 @@ export function TemplateCanvas({
   onCopy,
   onSelectCopy,
   onSelectPart,
+  onSelectElement,
+  onMoveElement,
   pageNumber,
   pageCount,
 }: Props) {
@@ -191,14 +187,17 @@ export function TemplateCanvas({
     color: colour,
   }
 
-  const overlay =
-    doc.layout.archElement !== 'none' &&
-    doc.layout.graphicCorner !== 'off' &&
-    !nativeGraphic(template)
+  const nativeHero =
+    template.slots.some((slot) => slot.kind === 'figure' || slot.key === 'figure') ||
+    template.recipe?.family === 'hero-stat' ||
+    template.recipe?.family === 'stat' ||
+    template.recipe?.family === 'figure-grid' ||
+    template.recipe?.family === 'lot-bars' ||
+    Boolean(template.recipe?.figures)
 
   return (
     <CanvasProvider
-      value={canvasValue(doc, interactive, { onCopy, onSelectCopy, onSelectPart })}
+      value={canvasValue(doc, interactive, { onCopy, onSelectCopy, onSelectPart, onSelectElement, onMoveElement })}
     >
     <div
       className={`artboard ${artboardSlotClass(doc.layout)}`}
@@ -277,26 +276,27 @@ export function TemplateCanvas({
           onPan={onPan}
         />
       ) : null}
-      {overlay ? (
-        <ArchGraphic
-          element={doc.layout.archElement}
-          surface={surface}
-          lots={doc.layout.lots}
-          photo={photo}
-          stages={doc.layout.stages}
-          stageStates={doc.layout.stageStates}
-          quote={doc.copy.pull || doc.copy.finding || doc.copy.title}
-          floors={doc.layout.buildingFloors}
-          bays={doc.layout.buildingBays}
-          mode={doc.layout.buildingMode}
-          style={graphicCornerStyle(
-            doc.layout.graphicCorner,
-            size.width * 0.26,
-            size.width,
-            size.height,
-            pad(size),
-          )}
-        />
+      <ElementLayers doc={doc} size={size} surface={surface} photo={photo} />
+      {doc.layout.showGiantNumber && !nativeHero ? (
+        <div
+          className="giant-overlay"
+          data-slot="hero"
+          style={{
+            position: 'absolute',
+            left: pad(size),
+            top: pad(size) + (template.category === 'report' ? 28 : 0),
+            zIndex: 5,
+            pointerEvents: interactive ? 'auto' : 'none',
+          }}
+        >
+          <HeroNumber
+            value={doc.copy.figure || '112'}
+            unit={doc.copy.figureUnit || ''}
+            surface={surface}
+            size={Math.min(200, Math.max(140, size.height * 0.16))}
+            colour={doc.layout.giantColour}
+          />
+        </div>
       ) : null}
     </div>
     </CanvasProvider>

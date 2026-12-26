@@ -1,6 +1,9 @@
 import { COMPANY, DATE_LINE, PROJECTS, STORY_LONG, STORY_SHORT } from './copy'
 import { A3, A4L, A4P, A5, DL, LI, LI_COVER, PT, SQ, SPREAD, STORY } from './sizes'
 import { EXTRA_TEMPLATES } from './templates-extra'
+import { MORE_TEMPLATES } from './templates-300'
+import { slotsPresent } from '../lib/slots'
+import type { StyleTag } from '../types'
 import { copyDefaultsFor } from '../lib/copySlots'
 import { mergeLayout } from '../lib/layout'
 import type { FormatId, LayoutState, SizeSpec, TemplateDef } from '../types'
@@ -601,6 +604,44 @@ function isLotTemplate(template: TemplateDef): boolean {
   )
 }
 
+function inferTags(template: TemplateDef): StyleTag[] {
+  if (template.tags?.length) return template.tags
+  const tags = new Set<StyleTag>()
+  const family = template.recipe?.family
+  if (
+    template.slots.some((slot) => slot.kind === 'figure') ||
+    family === 'hero-stat' ||
+    family === 'stat' ||
+    family === 'figure-grid' ||
+    family === 'lot-bars'
+  ) {
+    tags.add('giant')
+  }
+  if (template.photoSlots > 0) tags.add('photo')
+  if (
+    family === 'lot-bars' ||
+    family === 'lot-divider' ||
+    family === 'figure-grid' ||
+    family === 'spec-columns' ||
+    family === 'pipeline' ||
+    family === 'impact' ||
+    family === 'progress'
+  ) {
+    tags.add('data')
+  }
+  if (template.sizes.some((size) => size.id.startsWith('linkedin'))) tags.add('linkedin')
+  if (family === 'letter' || family === 'chapter' || family === 'qa' || family === 'marginalia' || family === 'quote-edge') {
+    tags.add('editorial')
+  }
+  if (family === 'chapter' || family === 'lockup' || family === 'statement' || /cover/i.test(template.name)) {
+    tags.add('covers')
+  }
+  if (template.category === 'social' && (template.defaultSize === 'portrait' || /carousel/i.test(template.name))) {
+    tags.add('carousels')
+  }
+  return [...tags]
+}
+
 function enrich(template: TemplateDef): TemplateDef {
   const layout = mergeLayout({
     ...template.defaultLayout,
@@ -612,10 +653,12 @@ function enrich(template: TemplateDef): TemplateDef {
     projectCount: template.id === 'B05' ? 4 : template.defaultLayout.projectCount,
     beliefCount: template.id === 'S04' || template.recipe?.family === 'belief-stack' ? 5 : 5,
     archElement: template.defaultLayout.archElement ?? 'none',
+    elements: template.defaultLayout.elements,
   } as Partial<LayoutState>)
-  return {
+  const withSlots = {
     ...template,
     accentAllowed: template.accentAllowed || isLotTemplate(template),
+    tags: inferTags(template),
     defaultCopy: {
       ...copyDefaultsFor(template, layout),
       ...(template.id === 'R01'
@@ -627,16 +670,34 @@ function enrich(template: TemplateDef): TemplateDef {
     },
     defaultLayout: { ...template.defaultLayout, ...layout },
   }
+  const hasGiant = slotsPresent(withSlots).includes('hero')
+  withSlots.defaultLayout = {
+    ...withSlots.defaultLayout,
+    showGiantNumber: hasGiant,
+    showHeroNumber: hasGiant,
+  }
+  return withSlots
 }
 
-export const TEMPLATES: TemplateDef[] = [...BASE_TEMPLATES, ...EXTRA_TEMPLATES].map(enrich)
+export const TEMPLATES: TemplateDef[] = [...BASE_TEMPLATES, ...EXTRA_TEMPLATES, ...MORE_TEMPLATES].map(enrich)
 
 export const CATEGORIES: { id: TemplateDef['category'] | 'all'; label: string }[] = [
-  { id: 'all', label: 'All 100' },
-  { id: 'social', label: 'Social 25' },
-  { id: 'brochure', label: 'Brochures 25' },
-  { id: 'report', label: 'Annual report 25' },
-  { id: 'landowner', label: 'Landowner 25' },
+  { id: 'all', label: 'All 300' },
+  { id: 'social', label: 'Social 75' },
+  { id: 'brochure', label: 'Brochures 75' },
+  { id: 'report', label: 'Annual report 75' },
+  { id: 'landowner', label: 'Landowner 75' },
+]
+
+export const STYLE_FILTERS: { id: StyleTag | 'all'; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'giant', label: 'Giant figures' },
+  { id: 'photo', label: 'Photo-led' },
+  { id: 'data', label: 'Data & lots' },
+  { id: 'linkedin', label: 'LinkedIn' },
+  { id: 'editorial', label: 'Editorial' },
+  { id: 'covers', label: 'Covers' },
+  { id: 'carousels', label: 'Carousels' },
 ]
 
 export const FORMATS: { id: FormatId | 'all'; label: string }[] = [

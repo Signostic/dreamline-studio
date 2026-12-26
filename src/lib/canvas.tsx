@@ -16,6 +16,8 @@ export type CanvasEdit = {
   onCopy?: (key: string, value: string) => void
   onSelectCopy?: (key: string) => void
   onSelectPart?: (partId: string, x: number, y: number) => void
+  onSelectElement?: (layerId: string) => void
+  onMoveElement?: (layerId: string, x: number, y: number) => void
   onPartColour?: (partId: string, colour: PartColour) => void
 }
 

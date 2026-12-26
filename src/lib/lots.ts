@@ -1,4 +1,4 @@
-import type { LandLot, LotColour } from '../types'
+import type { LandLot } from '../types'
 
 export const WEEDON_LOTS: LandLot[] = [
   { id: 'lot-1', label: 'Lot 1', sqm: 760, colour: 'default' },
@@ -7,29 +7,6 @@ export const WEEDON_LOTS: LandLot[] = [
   { id: 'lot-4', label: 'Lot 4', sqm: 2206, colour: 'cobalt' },
   { id: 'lot-5', label: 'Lot 5', sqm: 2113, colour: 'default' },
   { id: 'lot-6', label: 'Lot 6', sqm: 5004, colour: 'default' },
-]
-
-export const LOT_PRESETS: { id: string; label: string; lots: LandLot[] }[] = [
-  {
-    id: 'three',
-    label: '3 lots',
-    lots: [
-      { id: 'lot-1', label: 'Lot 1', sqm: 450, colour: 'default' },
-      { id: 'lot-2', label: 'Lot 2', sqm: 1200, colour: 'default' },
-      { id: 'lot-3', label: 'Lot 3', sqm: 2800, colour: 'default' },
-    ],
-  },
-  { id: 'weedon', label: '6 lots (Weedon St)', lots: WEEDON_LOTS },
-  {
-    id: 'menser',
-    label: '23-lot summary',
-    lots: Array.from({ length: 23 }, (_, i) => ({
-      id: `lot-${i + 1}`,
-      label: `Lot ${i + 1}`,
-      sqm: i < 17 ? 620 : 780,
-      colour: (i === 0 ? 'cobalt' : 'default') as LotColour,
-    })),
-  },
 ]
 
 export function cloneLots(lots: LandLot[]): LandLot[] {
@@ -148,7 +125,7 @@ export function angledParcelLayout(
 export function parcelLayout(lots: LandLot[], width: number, height: number, gap = 6): ParcelBox[] {
   const n = lots.length
   if (n === 0) return []
-  const cols = n <= 2 ? n : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5
+  const cols = n <= 2 ? n : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : n <= 25 ? 5 : 6
   const rows = Math.ceil(n / cols)
   const weights = lots.map((lot) => Math.max(lot.sqm, 1))
   const rowWeights: number[] = []
@@ -173,4 +150,17 @@ export function parcelLayout(lots: LandLot[], width: number, height: number, gap
     y += rowH + gap
   }
   return boxes
+}
+
+export function lotLabelText(label: string, compact: boolean): string {
+  const trimmed = label.trim()
+  if (!compact) return trimmed
+  const match = trimmed.match(/(\d+[A-Za-z]?)\s*$/)
+  return match ? match[1] : trimmed
+}
+
+export function lotLabelSize(width: number, height: number, count: number): number {
+  const byParcel = Math.min(width * 0.28, height * 0.34)
+  const byCount = count >= 20 ? 9 : count >= 12 ? 11 : 14
+  return Math.max(7, Math.min(18, byParcel, byCount + 4))
 }

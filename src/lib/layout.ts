@@ -1,4 +1,4 @@
-import type { AccentChoice, LayoutState, StudioDoc, Surface } from '../types'
+import type { AccentChoice, BuildingStyle, LayoutState, StudioDoc, Surface } from '../types'
 import { cloneLots, normaliseLots, WEEDON_LOTS } from './lots'
 import { isLight } from './brand'
 
@@ -45,6 +45,9 @@ export const DEFAULT_LAYOUT: LayoutState = {
   accentIndex: 0,
   buildingFloors: 4,
   buildingBays: 2,
+  buildingStyle: 'full',
+  litParts: [5],
+  lotStyle: 'angled',
   lots: cloneLots(WEEDON_LOTS),
   rowCount: 3,
   beliefCount: 5,
@@ -57,6 +60,9 @@ export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
   const merged = { ...DEFAULT_LAYOUT, ...partial }
   merged.lots = normaliseLots(partial?.lots ?? merged.lots)
   merged.stageStates = [...(partial?.stageStates ?? DEFAULT_LAYOUT.stageStates)]
+  merged.litParts = [...(partial?.litParts ?? merged.litParts ?? DEFAULT_LAYOUT.litParts)]
+  merged.buildingStyle = normaliseBuildingStyle(merged.buildingStyle)
+  merged.lotStyle = merged.lotStyle === 'flat' ? 'flat' : 'angled'
   merged.figureCount = clamp(merged.figureCount, 1, 8)
   merged.columns = clamp(merged.columns, 1, 4)
   merged.stages = clamp(merged.stages, 2, 7)
@@ -97,4 +103,17 @@ export function scaleFactor(scale: LayoutState['typeScale']): number {
 function clamp(n: number, min: number, max: number): number {
   if (!Number.isFinite(n)) return min
   return Math.min(max, Math.max(min, Math.round(n)))
+}
+
+const BUILDING_STYLES: BuildingStyle[] = [
+  'full',
+  'outline',
+  'cropped',
+  'single-wing',
+  'twin-towers',
+  'stacked',
+]
+
+function normaliseBuildingStyle(value: BuildingStyle | undefined): BuildingStyle {
+  return value && BUILDING_STYLES.includes(value) ? value : 'full'
 }

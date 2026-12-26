@@ -16,6 +16,7 @@ export type CanvasEdit = {
   onSelectCopy?: (key: string) => void
   onAccentTarget?: (target: LayoutState['accentTarget'], index: number) => void
   onLotClick?: (index: number) => void
+  onLitPart?: (index: number) => void
 }
 
 const CanvasContext = createContext<CanvasEdit | null>(null)

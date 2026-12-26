@@ -25,6 +25,14 @@ export type AccentChoice = 'off' | 'coral' | 'lamp' | 'cobalt'
 export type AccentTarget = 'auto' | 'window' | 'lot' | 'stage' | 'stat' | 'frame' | 'datum' | 'rule'
 export type TypeScale = 'compact' | 'standard' | 'large' | 'hero'
 export type LotColour = 'default' | 'cobalt' | 'accent' | 'basalt' | 'mist'
+export type LotStyle = 'angled' | 'flat'
+export type BuildingStyle =
+  | 'full'
+  | 'outline'
+  | 'cropped'
+  | 'single-wing'
+  | 'twin-towers'
+  | 'stacked'
 export type ArchElement =
   | 'none'
   | 'skewed-window'
@@ -108,6 +116,9 @@ export type LayoutState = {
   accentIndex: number
   buildingFloors: number
   buildingBays: number
+  buildingStyle: BuildingStyle
+  litParts: number[]
+  lotStyle: LotStyle
   lots: LandLot[]
   rowCount: number
   beliefCount: number

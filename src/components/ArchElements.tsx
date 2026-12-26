@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { PhotoFrame } from './PhotoFrame'
-import { LotGrid, ProgressLot, WindowBuilding } from './Marks'
+import { LotGrid, ProgressLot } from './Marks'
+import { BuildingGraphic } from './BuildingGraphic'
 import { EditableText, useCanvas } from '../lib/canvas'
 import { accentColour, COLOUR, ground, ink, isLight, windowClip } from '../lib/brand'
 import type {
@@ -12,6 +13,7 @@ import type {
   StageState,
   Surface,
 } from '../types'
+import type { BuildingStyle } from '../types'
 
 export const ARCH_ELEMENTS: { id: ArchElement; label: string }[] = [
   { id: 'none', label: 'None' },
@@ -46,7 +48,7 @@ export function graphicCornerStyle(
     position: 'absolute',
     width: Math.min(w, canvasW - pad * 2),
     height: Math.min(h, canvasH - pad * 2),
-    zIndex: 2,
+    zIndex: 5,
     ...map[corner],
   }
 }
@@ -65,6 +67,7 @@ export function cornerSafeArea(
   canvasH: number,
   pad: number,
   share = 0.3,
+  bleed = false,
 ): CornerSafeArea {
   if (corner === 'off') {
     return {
@@ -77,8 +80,9 @@ export function cornerSafeArea(
   }
 
   const gap = Math.max(18, Math.round(pad * 0.4))
-  const maxW = Math.min(canvasW * share, canvasW - pad * 2)
-  const maxH = Math.min(canvasH * 0.4, canvasH - pad * 2)
+  const inset = bleed ? 0 : pad
+  const maxW = Math.min(canvasW * (bleed ? Math.max(share, 0.32) : share), canvasW - inset * 2)
+  const maxH = Math.min(canvasH * (bleed ? 0.46 : 0.4), canvasH - inset * 2)
   let graphicWidth = maxW
   let graphicHeight = graphicWidth * 1.22
   if (graphicHeight > maxH) {
@@ -86,7 +90,7 @@ export function cornerSafeArea(
     graphicWidth = graphicHeight / 1.22
   }
 
-  const graphic = graphicCornerStyle(corner, graphicWidth, canvasW, canvasH, pad)
+  const graphic = graphicCornerStyle(corner, graphicWidth, canvasW, canvasH, inset)
   graphic.width = graphicWidth
   graphic.height = graphicHeight
 
@@ -99,6 +103,7 @@ export function cornerSafeArea(
     text: {
       position: 'relative',
       zIndex: 3,
+      pointerEvents: 'none',
       width: textWidth,
       maxWidth: textWidth,
       marginLeft: onLeft ? reserve : 0,
@@ -124,6 +129,7 @@ export function ArchGraphic({
   floors,
   bays,
   style,
+  corner,
 }: {
   element: ArchElement
   surface: Surface
@@ -137,6 +143,7 @@ export function ArchGraphic({
   floors: number
   bays: number
   style?: CSSProperties
+  corner?: GraphicCorner
 }) {
   const canvas = useCanvas()
   const accentHex = accentColour(surface, choice)
@@ -194,20 +201,36 @@ export function ArchGraphic({
   }
 
   if (element === 'building') {
+    const buildingStyle = (canvas?.layout.buildingStyle ?? 'full') as BuildingStyle
     return (
-      <WindowBuilding
+      <BuildingGraphic
         surface={surface}
         accent={accent}
         choice={choice}
         floors={floors}
         bays={bays}
-        style={{ ...style, height: 'auto' }}
+        mode={buildingStyle}
+        corner={corner ?? canvas?.layout.graphicCorner}
+        style={
+          (canvas?.layout.buildingStyle ?? 'full') === 'cropped'
+            ? style
+            : { ...style, height: 'auto' }
+        }
       />
     )
   }
 
   if (element === 'lot-grid') {
-    return <LotGrid surface={surface} lots={lots} accent={accent} choice={choice} style={style} />
+    return (
+      <LotGrid
+        surface={surface}
+        lots={lots}
+        accent={accent}
+        choice={choice}
+        lotStyle={canvas?.layout.lotStyle}
+        style={style}
+      />
+    )
   }
 
   if (element === 'l-frame') {

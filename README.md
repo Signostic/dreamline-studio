@@ -15,7 +15,7 @@ Local development serves the studio at `http://127.0.0.1:5173/`.
 
 The studio loads local Red Hat Display and Hanken Grotesk, official logos, evening Sky Gardens photographs, and the logo-derived window mask.
 
-The production build is an installable app. After the first visit, the service worker keeps the studio, fonts, logos, masks and evening photographs available offline.
+The production build is an installable app. After the first visit, the service worker keeps the studio, fonts, logos, masks and evening photographs available offline. HTML is fetched network-first, so a new GitHub Pages deploy appears without a hard refresh. Hashed assets stay cache-first for offline use.
 
 ```bash
 npm run build

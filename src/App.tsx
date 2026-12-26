@@ -16,6 +16,12 @@ import { copyDefaultsFor, moveItem, reindexCopy, slotsFor } from './lib/copySlot
 import { cloneLots, formatM2, LOT_PRESETS, makeLots, totalSqm } from './lib/lots'
 import { deleteCopyPreset, loadCopyPresets, upsertCopyPreset } from './lib/presets'
 import { ARCH_ELEMENTS } from './components/ArchElements'
+import {
+  BUILDING_STYLE_OPTIONS,
+  buildingParts,
+  presetLitParts,
+  usesBuildingGraphic,
+} from './lib/building'
 import { deleteDraft, duplicateDraft, loadDrafts, upsertDraft } from './lib/drafts'
 import { exportPdf, exportPdfPages, exportPng } from './lib/export'
 import type {
@@ -23,15 +29,17 @@ import type {
   Category,
   CopyPreset,
   Draft,
+  BuildingStyle,
   LayoutState,
   LibraryPhoto,
   LotColour,
+  LotStyle,
   PhotoState,
   StudioDoc,
   Surface,
   TemplateDef,
 } from './types'
-import { isStandaloneDisplay, type BeforeInstallPromptEvent } from './pwa'
+import { isStandaloneDisplay, registerStudioWorker, type BeforeInstallPromptEvent } from './pwa'
 
 type Tab = 'photo' | 'layout' | 'copy' | 'export'
 type Cat = Category | 'all'
@@ -119,6 +127,7 @@ export default function App() {
   const [installed, setInstalled] = useState(() => isStandaloneDisplay())
   const [offlineReady, setOfflineReady] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
+  const [updateReady, setUpdateReady] = useState(false)
 
   useEffect(() => {
     if (!focusKey || tab !== 'copy') return
@@ -143,6 +152,17 @@ export default function App() {
     template.id === 'R13' ||
     doc.layout.archElement === 'lot-grid' ||
     doc.layout.drawing
+  const buildingTemplate = usesBuildingGraphic(
+    template.id,
+    template.recipe?.family,
+    doc.layout.archElement,
+    doc.layout.graphic && doc.layout.graphicCorner !== 'off',
+  )
+  const litPartOptions = buildingParts(
+    doc.layout.buildingStyle,
+    doc.layout.buildingFloors,
+    doc.layout.buildingBays,
+  )
 
   const needle = query.trim().toLowerCase()
   const visible = TEMPLATES.filter((t) => {
@@ -201,6 +221,9 @@ export default function App() {
     window.addEventListener('offline', onOffline)
 
     let cancelled = false
+    const onUpdate = () => setUpdateReady(true)
+    window.addEventListener('dreamline-sw-update', onUpdate)
+    registerStudioWorker()
     if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       void navigator.serviceWorker.ready.then(async () => {
         const cacheNames = await caches.keys()
@@ -218,6 +241,7 @@ export default function App() {
       window.removeEventListener('appinstalled', onInstalled)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
+      window.removeEventListener('dreamline-sw-update', onUpdate)
     }
   }, [])
 
@@ -365,6 +389,14 @@ export default function App() {
       </aside>
 
       <main className="workspace">
+        {updateReady ? (
+          <div className="update-bar" role="status">
+            <span>New version ready — Refresh</span>
+            <button type="button" className="solid" onClick={() => window.location.reload()}>
+              Refresh
+            </button>
+          </div>
+        ) : null}
         <div className="workspace-bar">
           <div>
             <h2>
@@ -437,6 +469,29 @@ export default function App() {
                     const next = recommendedAccent(doc.surface)
                     patch({ accent: true, accentChoice: next })
                   }
+                }}
+                onLitPart={(index) => {
+                  setDoc((current) => {
+                    const has = current.layout.litParts.includes(index)
+                    const litParts = has
+                      ? current.layout.litParts.filter((part) => part !== index)
+                      : [...current.layout.litParts, index]
+                    const accentChoice =
+                      current.accentChoice === 'off'
+                        ? recommendedAccent(current.surface)
+                        : current.accentChoice
+                    return {
+                      ...current,
+                      accent: accentChoice !== 'off',
+                      accentChoice,
+                      layout: {
+                        ...current.layout,
+                        litParts,
+                        accentTarget: 'window',
+                        accentIndex: index,
+                      },
+                    }
+                  })
                 }}
               />
             </div>
@@ -732,8 +787,24 @@ export default function App() {
                   ))}
                 </div>
               </div>
-              {doc.layout.archElement === 'building' ? (
+              {buildingTemplate ? (
                 <>
+                  <Choice
+                    label="Building style"
+                    value={doc.layout.buildingStyle}
+                    options={BUILDING_STYLE_OPTIONS.map((item) => [item.id, item.label])}
+                    onChange={(v) =>
+                      patchLayout({
+                        buildingStyle: v as BuildingStyle,
+                        litParts: presetLitParts(
+                          'single',
+                          v as BuildingStyle,
+                          doc.layout.buildingFloors,
+                          doc.layout.buildingBays,
+                        ),
+                      })
+                    }
+                  />
                   <Range
                     label={`Building floors ${doc.layout.buildingFloors}`}
                     min={2}
@@ -741,13 +812,106 @@ export default function App() {
                     value={doc.layout.buildingFloors}
                     onChange={(n) => patchLayout({ buildingFloors: n })}
                   />
-                  <Range
-                    label={`Building bays ${doc.layout.buildingBays}`}
-                    min={1}
-                    max={2}
-                    value={doc.layout.buildingBays}
-                    onChange={(n) => patchLayout({ buildingBays: n })}
-                  />
+                  {doc.layout.buildingStyle === 'full' ||
+                  doc.layout.buildingStyle === 'outline' ||
+                  doc.layout.buildingStyle === 'cropped' ? (
+                    <Range
+                      label={`Building bays ${doc.layout.buildingBays}`}
+                      min={1}
+                      max={2}
+                      value={doc.layout.buildingBays}
+                      onChange={(n) => patchLayout({ buildingBays: n })}
+                    />
+                  ) : null}
+                  <div className="field">
+                    <span className="label">Light up</span>
+                    <div className="choice-row">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patchLayout({
+                            litParts: presetLitParts(
+                              'top',
+                              doc.layout.buildingStyle,
+                              doc.layout.buildingFloors,
+                              doc.layout.buildingBays,
+                            ),
+                          })
+                        }
+                      >
+                        Top storey
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patchLayout({
+                            litParts: presetLitParts(
+                              'single',
+                              doc.layout.buildingStyle,
+                              doc.layout.buildingFloors,
+                              doc.layout.buildingBays,
+                            ),
+                          })
+                        }
+                      >
+                        Single window
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patchLayout({
+                            litParts: presetLitParts(
+                              'alternating',
+                              doc.layout.buildingStyle,
+                              doc.layout.buildingFloors,
+                              doc.layout.buildingBays,
+                            ),
+                          })
+                        }
+                      >
+                        Alternating
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => patchLayout({ litParts: [] })}
+                      >
+                        Clear lit parts
+                      </button>
+                    </div>
+                    <label className="label" htmlFor="lit-part-select">
+                      Select part
+                    </label>
+                    <select
+                      id="lit-part-select"
+                      value={String(doc.layout.accentIndex)}
+                      onChange={(e) => {
+                        const index = Number(e.target.value)
+                        const has = doc.layout.litParts.includes(index)
+                        patchLayout({
+                          accentTarget: 'window',
+                          accentIndex: index,
+                          litParts: has
+                            ? doc.layout.litParts
+                            : [...doc.layout.litParts, index],
+                        })
+                        if (doc.accentChoice === 'off') {
+                          const next = recommendedAccent(doc.surface)
+                          patch({ accent: true, accentChoice: next })
+                        }
+                      }}
+                    >
+                      {litPartOptions.map((part) => (
+                        <option key={part.id} value={part.id}>
+                          {part.label}
+                          {doc.layout.litParts.includes(part.id) ? ' · lit' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="hint">
+                      Click a window, storey or wing on the artboard to toggle whether it lights up.
+                      The official logo lockup stays unchanged.
+                    </p>
+                  </div>
                 </>
               ) : null}
 
@@ -771,34 +935,56 @@ export default function App() {
 
               {lotTemplate ? (
                 <div className="field">
+                  <Choice
+                    label="Lot style"
+                    value={doc.layout.lotStyle}
+                    options={[
+                      ['angled', 'Angled'],
+                      ['flat', 'Flat plan'],
+                    ]}
+                    onChange={(v) => patchLayout({ lotStyle: v as LotStyle, drawing: true })}
+                  />
                   <span className="label">Smart land lots</span>
                   <div className="choice-row" style={{ marginBottom: 8 }}>
                     {LOT_PRESETS.map((preset) => (
                       <button
                         key={preset.id}
                         type="button"
-                        onClick={() => patchLayout({ lots: cloneLots(preset.lots), drawing: true })}
+                        onClick={() => {
+                          const lots = cloneLots(preset.lots)
+                          patchLayout({ lots, drawing: true })
+                          if (template.id === 'S03') {
+                            patchCopy('figure', String(lots.length))
+                            patchCopy('finding', `1 block into ${lots.length} lots`)
+                          }
+                        }}
                       >
                         {preset.label}
                       </button>
                     ))}
                     <button
                       type="button"
-                      onClick={() =>
-                        patchLayout({
-                          lots: makeLots(doc.layout.lots.length + 1, doc.layout.lots),
-                        })
-                      }
+                      onClick={() => {
+                        const lots = makeLots(doc.layout.lots.length + 1, doc.layout.lots)
+                        patchLayout({ lots })
+                        if (template.id === 'S03') {
+                          patchCopy('figure', String(lots.length))
+                          patchCopy('finding', `1 block into ${lots.length} lots`)
+                        }
+                      }}
                     >
                       Add lot
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        patchLayout({
-                          lots: doc.layout.lots.slice(0, Math.max(1, doc.layout.lots.length - 1)),
-                        })
-                      }
+                      onClick={() => {
+                        const lots = doc.layout.lots.slice(0, Math.max(1, doc.layout.lots.length - 1))
+                        patchLayout({ lots })
+                        if (template.id === 'S03') {
+                          patchCopy('figure', String(lots.length))
+                          patchCopy('finding', `1 block into ${lots.length} lots`)
+                        }
+                      }}
                     >
                       Remove lot
                     </button>

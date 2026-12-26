@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { activePage, emptyDocument, replaceActive } from './document'
 import { makeDoc } from './pages'
+import { settlePages } from './report'
 import { loadOpen, saveOpen } from './store'
 import type { LayoutState, StudioDoc, StudioDocument } from '../types'
 
@@ -22,7 +23,7 @@ export function useStudio() {
   const change = useCallback((update: (current: StudioDocument) => StudioDocument, options: { quiet?: boolean; step?: boolean } = {}) => {
     touched.current = true
     setHistory((current) => {
-      const present = update(current.present)
+      const present = settlePages(update(current.present))
       if (present === current.present) return current
       if (options.quiet) return { ...current, present }
       const now = Date.now()
@@ -60,7 +61,7 @@ export function useStudio() {
     loadOpen()
       .then((document) => {
         if (live && document && !touched.current) {
-          setHistory({ past: [], present: document, future: [], at: 0 })
+          setHistory({ past: [], present: settlePages(document), future: [], at: 0 })
           setRecovered(true)
         }
       })

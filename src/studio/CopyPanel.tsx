@@ -2,14 +2,16 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { CopyPlacement } from '../components/CopyPlacement'
 import { Accordion } from '../components/ui'
 import { DATE_LINE, FINAL_LINES, PROJECTS } from '../data/copy'
-import { BELIEF_LINES, BELIEFS, stripTitleStop } from '../lib/brand'
+import { BELIEF_LINES, BELIEFS, ground, stripTitleStop } from '../lib/brand'
 import { copyFlags } from '../lib/checks'
-import { slotsFor } from '../lib/copySlots'
+import { addedSlots, slotsFor } from '../lib/copySlots'
 import { deleteCopyPreset, loadCopyPresets, upsertCopyPreset } from '../lib/presets'
-import type { CopyStyle, SizeSpec, StudioDoc, TemplateDef, TextSlot } from '../types'
+import { replaceWords } from '../lib/replace'
+import type { CopyStyle, SizeSpec, StudioDoc, StudioDocument, TemplateDef, TextSlot } from '../types'
 
-export function CopyPanel({ doc, template, size, selected, board, onSelect, onStyles, onCopy, onReplaceAll, onFillContents, onStatus }: {
+export function CopyPanel({ doc, file, template, size, selected, board, onSelect, onStyles, onCopy, onReplaceAll, onFillContents, onStatus }: {
   doc: StudioDoc
+  file: StudioDocument
   template: TemplateDef
   size: SizeSpec
   selected: string[]
@@ -17,7 +19,7 @@ export function CopyPanel({ doc, template, size, selected, board, onSelect, onSt
   onSelect: (ids: string[]) => void
   onStyles: (styles: Record<string, CopyStyle>) => void
   onCopy: (copy: Record<string, string>) => void
-  onReplaceAll: (find: string, replace: string) => void
+  onReplaceAll: (find: string, replace: string, options: { capitals: boolean; page?: number }) => void
   onFillContents: () => void
   onStatus: (message: string) => void
 }) {
@@ -26,9 +28,15 @@ export function CopyPanel({ doc, template, size, selected, board, onSelect, onSt
   const [presetName, setPresetName] = useState('My Dreamline copy')
   const [find, setFind] = useState('')
   const [replace, setReplace] = useState('')
+  const [capitals, setCapitals] = useState(false)
+  const [onlyThis, setOnlyThis] = useState(false)
+  const many = file.pages.length
+  const options = { capitals, page: onlyThis && many > 1 ? file.activeIndex : undefined }
+  const found = open.find && find.trim() ? replaceWords(file, find, '', options) : null
   const slots = slotsFor(template, doc.layout)
-  const main = template.slots
-  const more = slots.slice(main.length)
+  const added = addedSlots(doc.layout)
+  const main = [...template.slots, ...added]
+  const more = slots.slice(template.slots.length, slots.length - added.length)
   const flags = copyFlags(template, doc.copy, slots)
   const picked = selected.length === 1 ? selected[0].split('~')[0] : ''
   const pickedInMore = more.some((s) => s.key === picked)
@@ -72,6 +80,7 @@ export function CopyPanel({ doc, template, size, selected, board, onSelect, onSt
         styles={doc.layout.copyStyles}
         selected={selected}
         page={size}
+        on={ground(doc.surface)}
         board={board}
         labelFor={(id) => slots.find((s) => s.key === id.split('~')[0])?.label ?? 'Text'}
         onSelect={onSelect}
@@ -94,7 +103,7 @@ export function CopyPanel({ doc, template, size, selected, board, onSelect, onSt
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            onReplaceAll(find, replace)
+            onReplaceAll(find, replace, options)
           }}
         >
           <div className="field">
@@ -105,8 +114,21 @@ export function CopyPanel({ doc, template, size, selected, board, onSelect, onSt
             <label htmlFor="replace-text">Replace with</label>
             <input id="replace-text" type="text" value={replace} onChange={(e) => setReplace(e.target.value)} />
           </div>
-          <button type="submit" className="ghost wide" disabled={!find}>
-            Replace on every page
+          {many > 1 ? (
+            <div className="field">
+              <label htmlFor="find-where">Look on</label>
+              <select id="find-where" value={onlyThis ? 'one' : 'all'} onChange={(e) => setOnlyThis(e.target.value === 'one')}>
+                <option value="all">All {many} pages of this document</option>
+                <option value="one">Only page {file.activeIndex + 1}</option>
+              </select>
+            </div>
+          ) : null}
+          <label className="check-row"><input type="checkbox" checked={capitals} onChange={(e) => setCapitals(e.target.checked)} /> Match capitals</label>
+          <p className="hint" role="status">
+            {found ? (found.matches ? `${found.matches} ${found.matches === 1 ? 'match' : 'matches'} on ${found.pages} ${found.pages === 1 ? 'page' : 'pages'}.` : 'No matches on these pages.') : 'Only the pages open now change. Other documents and your saved layouts stay as they are.'}
+          </p>
+          <button type="submit" className="ghost wide" disabled={!found?.matches}>
+            Replace {found?.matches ? found.matches : 'all'}
           </button>
         </form>
       ))}

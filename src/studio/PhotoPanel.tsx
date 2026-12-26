@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { Range } from '../components/ui'
 import { isMostlyGrey } from '../data/photos'
 import { readFile } from '../lib/file'
-import type { LibraryPhoto, PhotoState, TemplateDef } from '../types'
+import type { LibraryPhoto, PhotoState } from '../types'
 
-export function PhotoPanel({ template, photo, slot, library, onSlot, onLibrary, onPick, onRemove, onPhoto }: {
-  template: TemplateDef
+export function PhotoPanel({ spaces, photo, slot, library, onSlot, onLibrary, onPick, onRemove, onPhoto, onAdd }: {
+  /** The photo spaces on this page, as places in the page's photo list. */
+  spaces: number[]
+  onAdd: () => void
   photo: PhotoState
   slot: number
   library: LibraryPhoto[]
@@ -52,18 +54,19 @@ export function PhotoPanel({ template, photo, slot, library, onSlot, onLibrary, 
   return (
             <div className="panel-block">
               <h3>Photo</h3>
-              {template.photoSlots === 0 ? (
-                <p className="hint">This template uses type, drawing or colour. No photo slot.</p>
+              <button type="button" className="ghost wide" onClick={onAdd}>Add another photo to this page</button>
+              {spaces.length === 0 ? (
+                <p className="hint">This layout has no photo of its own.</p>
               ) : (
                 <>
-                  {template.photoSlots > 1 ? (
+                  {spaces.length > 1 ? (
                     <div className="choice-row" style={{ marginBottom: 12 }}>
-                      {Array.from({ length: template.photoSlots }, (_, i) => (
+                      {spaces.map((space, i) => (
                         <button
-                          key={i}
+                          key={space}
                           type="button"
-                          className={slot === i ? 'is-on' : ''}
-                          onClick={() => onSlot(i)}
+                          className={slot === space ? 'is-on' : ''}
+                          onClick={() => onSlot(space)}
                         >
                           Photo {i + 1}
                         </button>

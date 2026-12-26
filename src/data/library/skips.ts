@@ -1,0 +1,22 @@
+/** Sizes where a layout runs out of room for its words, found by measuring every layout at every size. They are not offered. */
+export const SIZE_SKIPS: Record<string, string[]> = {
+  B127: ['a4-landscape'],
+  B136: ['a5'],
+  B145: ['a4-landscape', 'a5'],
+  B184: ['dl'],
+  B185: ['dl'],
+  L103: ['dl'],
+  L110: ['dl'],
+  L116: ['dl'],
+  L131: ['dl'],
+  L136: ['a5'],
+  R101: ['a4-landscape'],
+  R184: ['a4-landscape'],
+  S104: ['linkedin'],
+  S125: ['linkedin', 'square'],
+  S167: ['square'],
+  S176: ['linkedin'],
+  S182: ['linkedin'],
+  S214: ['square'],
+  S238: ['linkedin'],
+}

@@ -125,7 +125,21 @@ export function extraSlotsFor(template: TemplateDef, layout: LayoutState): TextS
 }
 
 export function slotsFor(template: TemplateDef, layout: LayoutState): TextSlot[] {
-  return [...template.slots, ...extraSlotsFor(template, layout)]
+  return [...template.slots, ...extraSlotsFor(template, layout), ...addedSlots(layout)]
+}
+
+/** Copy boxes and data the user has added to the page. */
+export function addedSlots(layout: LayoutState): TextSlot[] {
+  let copy = 0
+  let data = 0
+  return Object.values(layout.blocks ?? {}).flatMap((edit) => {
+    if (!edit.added || edit.gone || !edit.key) return []
+    if (edit.kind === 'text') {
+      const title = /^(h-|fig|giant)/.test(edit.style ?? '')
+      return [slot(edit.key, `Added copy ${(copy += 1)}`, title ? 'title' : 'body', title ? 60 : 400, true)]
+    }
+    return edit.kind === 'data' ? [slot(edit.key, `Added data ${(data += 1)}`, 'body', 800, true)] : [slot(edit.key, 'QR code link', 'caption', 200)]
+  })
 }
 
 export function copyDefaultsFor(template: TemplateDef, layout: LayoutState): Record<string, string> {

@@ -1,0 +1,191 @@
+import { ColourPicker, TypePicker } from '../components/BrandPickers'
+import { Motif, MOTIFS, motifById, PHOTO_SHAPES, photoClip } from '../components/Motif'
+import { NumberControl } from '../components/NumberControl'
+import { Segmented } from '../components/ui'
+import { WIDGETS, widgetById } from '../components/Widgets'
+import { BRAND_ICONS } from '../data/brandIcons'
+import { colourHex, isHeadingFont, typeStyle } from '../data/brandKit'
+import { KIND_LABELS, panelHex } from '../lib/blocks'
+import type { Order, Side } from '../lib/blockActions'
+import { ground } from '../lib/brand'
+import type { Block, SizeSpec, StudioDoc } from '../types'
+
+const PANELS: [string, string][] = [['quiet', 'Quiet'], ['soft', 'Soft cobalt'], ['plain', 'White'], ['lead', 'Lead'], ['dark', 'Dark'], ['urgent', 'Accent']]
+const SIDES: [Side, string][] = [['left', 'Left'], ['centre', 'Centre'], ['right', 'Right'], ['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']]
+
+export type BlockActions = {
+  patch: (partial: Partial<Block>) => void
+  copy: (key: string, value: string) => void
+  duplicate: () => void
+  remove: () => void
+  reset: () => void
+  order: (order: Order) => void
+  align: (side: Side) => void
+  note: () => void
+}
+
+/** Settings for whatever is selected on the page. */
+export function BlockInspector({ blocks, doc, size, actions }: { blocks: Block[]; doc: StudioDoc; size: SizeSpec; actions: BlockActions }) {
+  const block = blocks[0]
+  if (!block) return null
+  const one = blocks.length === 1
+  const same = blocks.every((item) => item.kind === block.kind)
+  const behind = panelHex(block.fill, doc.surface) || block.on || ground(doc.surface)
+  const { patch } = actions
+  const style = typeStyle(block.style)
+  const px = (n: number, of: number) => Math.round((n / 100) * of)
+  return (
+    <section className="panel-block block-inspector">
+      <div className="panel-title">
+        <h3>{one ? KIND_LABELS[block.kind] : `${blocks.length} parts selected`}</h3>
+        <button type="button" className="text-button" onClick={() => patch({ locked: !block.locked })}>{block.locked ? 'Unlock' : 'Lock'}</button>
+      </div>
+
+      {same && block.kind === 'text' ? (
+        <>
+          {one && block.key ? (
+            <div className="field">
+              <label htmlFor="block-text">Words</label>
+              <textarea id="block-text" value={doc.copy[block.key] ?? ''} rows={3} onChange={(e) => actions.copy(block.key!, e.target.value)} />
+            </div>
+          ) : null}
+          <TypePicker value={block.style} size={size} onChange={(id) => patch({ style: id })} />
+          <Segmented
+            label="Weight"
+            value={String(block.weight ?? style?.weight ?? 400)}
+            options={isHeadingFont(style?.family ?? 'reading') ? [['500', 'Medium'], ['700', 'Bold']] : [['400', 'Regular'], ['600', 'Semibold'], ['700', 'Bold']]}
+            onChange={(v) => patch({ weight: Number(v) })}
+          />
+          <Segmented label="Line up words" value={block.align ?? 'left'} options={[['left', 'Left'], ['centre', 'Centre'], ['right', 'Right']]} onChange={(v) => patch({ align: v as Block['align'] })} />
+          <Segmented label="Sit in the box" value={block.valign ?? 'top'} options={[['top', 'Top'], ['centre', 'Middle'], ['bottom', 'Bottom']]} onChange={(v) => patch({ valign: v as Block['valign'] })} />
+          <ColourPicker label="Colour" words on={behind} value={block.colour === 'auto-lead' ? undefined : block.colour} onChange={(colour) => patch({ colour })} />
+          <ColourPicker label="Ground behind the words" auto="None" value={block.fill} onChange={(fill) => patch({ fill })} />
+        </>
+      ) : null}
+
+      {same && block.kind === 'photo' ? (
+        <>
+          <div className="field">
+            <span className="label">Frame</span>
+            <div className="shape-tiles">
+              {PHOTO_SHAPES.map((shape) => (
+                <button key={shape.id} type="button" title={shape.label} aria-label={shape.label} aria-pressed={(block.shape ?? 'square') === shape.id} className={(block.shape ?? 'square') === shape.id ? 'is-on' : ''} onClick={() => patch({ shape: shape.id })}>
+                  <i style={{ width: 44, height: 40, clipPath: photoClip(shape.id, 44, 40) }} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <Segmented label="Look" value={block.treatment ?? 'original'} options={[['original', 'Full colour'], ['duotone', 'Cobalt'], ['monochrome', 'Grey']]} onChange={(v) => patch({ treatment: v as Block['treatment'] })} />
+          <Segmented label="Facing" value={block.mirror ? 'on' : 'off'} options={[['off', 'As taken'], ['on', 'Turned']]} onChange={(v) => patch({ mirror: v === 'on' })} />
+          <p className="hint">Double-click the photo on the page to move the crop. Turn photos with care: signs and real buildings should read the right way.</p>
+        </>
+      ) : null}
+
+      {same && block.kind === 'panel' ? (
+        <>
+          <Segmented label="Job" value={block.fill ?? ''} options={PANELS} onChange={(fill) => patch({ fill })} />
+          <ColourPicker label="Exact colour" auto="By job" value={colourHex(block.fill) ? block.fill : undefined} onChange={(fill) => patch({ fill: fill ?? 'quiet' })} />
+        </>
+      ) : null}
+
+      {same && block.kind === 'motif' ? (
+        <>
+          <div className="field">
+            <span className="label">Shape</span>
+            <div className="shape-tiles">
+              {MOTIFS.map((motif) => (
+                <button key={motif.id} type="button" title={`${motif.label}. ${motif.about}`} aria-label={motif.label} aria-pressed={block.motif === motif.id} className={block.motif === motif.id ? 'is-on' : ''} onClick={() => patch({ motif: motif.id, count: undefined, lead: 0 })}>
+                  <Motif id={motif.id} w={44} h={40} main="#A9BDFF" rest="#C6CCD4" accent="#2450E0" />
+                </button>
+              ))}
+            </div>
+          </div>
+          {motifById(block.motif).count ? (
+            <NumberControl label="How many" min={motifById(block.motif).count![0]} max={motifById(block.motif).count![2]} value={block.count ?? motifById(block.motif).count![1]} base={motifById(block.motif).count![1]} onChange={(count) => patch({ count })} />
+          ) : null}
+          <NumberControl label="Which one leads" min={0} max={16} value={block.lead ?? 0} base={0} onChange={(lead) => patch({ lead })} />
+          <Segmented label="Facing" value={block.mirror ? 'on' : 'off'} options={[['off', 'Right'], ['on', 'Left']]} onChange={(v) => patch({ mirror: v === 'on' })} />
+          <ColourPicker label="Main colour" value={block.colour} onChange={(colour) => patch({ colour })} />
+          <ColourPicker label="Second colour" value={block.second} onChange={(second) => patch({ second })} />
+          <ColourPicker label="Lead colour" value={block.third} onChange={(third) => patch({ third })} />
+        </>
+      ) : null}
+
+      {same && block.kind === 'icon' ? (
+        <>
+          <div className="field">
+            <span className="label">Icon</span>
+            <div className="shape-tiles">
+              {BRAND_ICONS.map((icon) => (
+                <button key={icon.id} type="button" title={icon.label} aria-label={icon.label} aria-pressed={block.icon === icon.id} className={block.icon === icon.id ? 'is-on' : ''} onClick={() => patch({ icon: icon.id })}>
+                  <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d={icon.d} /></svg>
+                </button>
+              ))}
+            </div>
+          </div>
+          <ColourPicker label="Colour" words on={behind} value={block.colour} onChange={(colour) => patch({ colour })} />
+        </>
+      ) : null}
+
+      {same && block.kind === 'data' ? (
+        <>
+          <div className="field">
+            <label htmlFor="block-data">Show it as</label>
+            <select id="block-data" value={block.data} onChange={(e) => patch({ data: e.target.value })}>
+              {(['Charts', 'Time', 'Lists and tables'] as const).map((group) => (
+                <optgroup key={group} label={group}>
+                  {WIDGETS.filter((item) => item.group === group).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+          {one && block.key ? (
+            <div className="field">
+              <label htmlFor="block-rows">Data</label>
+              <textarea id="block-rows" rows={5} value={doc.copy[block.key] ?? ''} onChange={(e) => actions.copy(block.key!, e.target.value)} />
+              <p className="hint">{widgetById(block.data).hint}.</p>
+              <button type="button" className="text-button" onClick={() => actions.copy(block.key!, widgetById(block.data).sample)}>Use the sample for this kind</button>
+            </div>
+          ) : null}
+          <NumberControl label="Which one leads" min={0} max={12} value={block.lead ?? 0} base={0} onChange={(lead) => patch({ lead })} />
+          <ColourPicker label="Lead colour" value={block.colour} onChange={(colour) => patch({ colour })} />
+          <ColourPicker label="Quiet colour" value={block.second} onChange={(second) => patch({ second })} />
+        </>
+      ) : null}
+
+      {same && block.kind === 'line' ? <ColourPicker label="Colour" value={block.colour} onChange={(colour) => patch({ colour })} /> : null}
+
+      {same && block.kind === 'qr' && one && block.key ? (
+        <div className="field">
+          <label htmlFor="block-link">Link</label>
+          <input id="block-link" type="text" value={doc.copy[block.key] ?? ''} onChange={(e) => actions.copy(block.key!, e.target.value)} />
+          <p className="hint">Scan it with a phone before you print it. Keep it at least 20 mm wide.</p>
+        </div>
+      ) : null}
+
+      <div className="field">
+        <span className="label">{one ? 'Line up with the page' : 'Line up with each other'}</span>
+        <div className="segmented">{SIDES.map(([side, label]) => <button key={side} type="button" onClick={() => actions.align(side)}>{label}</button>)}</div>
+      </div>
+      {one ? (
+        <div className="box-grid">
+          {([['Across', 'x', size.width], ['Down', 'y', size.height], ['Width', 'w', size.width], ['Height', 'h', size.height]] as const).map(([label, key, of]) => (
+            <label key={key} className="field">
+              <span className="label">{label}, px</span>
+              <input type="number" aria-label={label} value={px(block[key], of)} onChange={(e) => { if (e.target.value !== '') patch({ [key]: (Number(e.target.value) / of) * 100 }) }} />
+            </label>
+          ))}
+        </div>
+      ) : null}
+      <div className="reset-group">
+        <button type="button" onClick={() => actions.order('front')}>Bring to front</button>
+        <button type="button" onClick={() => actions.order('back')}>Send to back</button>
+        <button type="button" onClick={actions.duplicate}>Duplicate</button>
+        <button type="button" onClick={() => patch({ hidden: !block.hidden })}>{block.hidden ? 'Show' : 'Hide'}</button>
+        <button type="button" onClick={actions.note}>Leave a note</button>
+        <button type="button" disabled={block.added} onClick={actions.reset}>Reset</button>
+      </div>
+      <button type="button" className="text-button is-danger" onClick={actions.remove}>Remove from the page</button>
+    </section>
+  )
+}

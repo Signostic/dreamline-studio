@@ -1,5 +1,5 @@
 export type Category = 'social' | 'brochure' | 'report' | 'landowner'
-export type Surface = 'paper' | 'mist' | 'basalt' | 'cobalt' | 'white'
+export type Surface = 'paper' | 'mist' | 'basalt' | 'cobalt' | 'white' | 'sky' | 'deep' | 'slate'
 export type PhotoSide = 'left' | 'right' | 'top' | 'bottom' | 'side'
 export type MaskAnchor =
   | 'upper-left'
@@ -245,6 +245,47 @@ export type LayerSnapshot = {
   partMirrors: Record<string, boolean>
 }
 
+export type BlockKind = 'text' | 'photo' | 'panel' | 'motif' | 'icon' | 'data' | 'logo' | 'line' | 'qr'
+
+/** Position on the page, as percentages of its width and height. */
+export type BlockBox = { x: number; y: number; w: number; h: number }
+
+/** One movable part of a page: some copy, a photo, a shape, an icon or some data. */
+export type Block = BlockBox & {
+  id: string
+  kind: BlockKind
+  added?: boolean
+  locked?: boolean
+  hidden?: boolean
+  z?: number
+  /** The copy field that holds the words or the data. */
+  key?: string
+  /** An approved type size. */
+  style?: string
+  /** The size the layout starts from when the words are fitted again. */
+  from?: string
+  weight?: number
+  align?: Align
+  valign?: TextPos
+  colour?: string
+  second?: string
+  third?: string
+  fill?: string
+  /** The colour behind this part, so its words stay readable. */
+  on?: string
+  slot?: number
+  shape?: string
+  treatment?: PhotoTreatment
+  motif?: string
+  icon?: string
+  data?: string
+  lead?: number
+  count?: number
+  mirror?: boolean
+}
+
+export type BlockEdit = Partial<Block> & { gone?: boolean; at?: Record<string, BlockBox> }
+
 /** Placement of one piece of copy, relative to where the template sets it. */
 export type CopyStyle = {
   /** Shift across, as a percentage of the page width. */
@@ -253,6 +294,11 @@ export type CopyStyle = {
   dy: number
   /** Type size, as a percentage of the template size. */
   size: number
+  /** An approved type size, which takes over from the percentage. */
+  type?: string
+  colour?: string
+  weight?: number
+  align?: Align
 }
 
 export type SizeSpec = {
@@ -340,6 +386,8 @@ export type LayoutState = {
   partStyles: Record<string, PartStyle>
   partMirrors: Record<string, boolean>
   copyStyles: Record<string, CopyStyle>
+  /** Changes to the parts of the page, and any parts added to it. */
+  blocks: Record<string, BlockEdit>
   selectedPart: string
   giantColour: GiantColour
   lots: LandLot[]
@@ -449,6 +497,24 @@ export type Family =
   | 'slide-point'
   | 'slide-close'
 
+export type Topic =
+  | 'cover'
+  | 'photo'
+  | 'figure'
+  | 'quote'
+  | 'words'
+  | 'list'
+  | 'chart'
+  | 'table'
+  | 'timeline'
+  | 'place'
+  | 'people'
+  | 'compare'
+  | 'news'
+  | 'questions'
+  | 'contact'
+  | 'blank'
+
 export type Recipe = {
   family: Family
   photoShare?: number
@@ -489,11 +555,16 @@ export type TemplateDef = {
   logo: 'none' | 'name' | 'svg'
   controls?: ControlId[]
   recipe?: Recipe
+  /** A page written as a layout recipe. Every part of it can be moved and changed. */
+  blocks?: string
+  topic?: Topic
   defaultPhotoIds?: string[]
   tags?: StyleTag[]
 }
 
 export type StudioDoc = {
+  /** The user's own layout this page came from. */
+  mine?: string
   templateId: string
   sizeId: string
   surface: Surface
@@ -513,6 +584,34 @@ export type StudioDocument = {
   name: string
   pages: DocumentPage[]
   activeIndex: number
+  notes?: ReviewNote[]
+}
+
+/** A review note pinned to a spot on a page. */
+export type ReviewNote = {
+  id: string
+  pageId: string
+  /** Percentages of the page. */
+  x: number
+  y: number
+  about: string
+  author: string
+  text: string
+  at: string
+  done?: boolean
+  changed: string
+  replies: { id: string; author: string; text: string; at: string }[]
+}
+
+/** A page kept as a layout of its own. */
+export type MyTemplate = {
+  id: string
+  name: string
+  category: Category
+  savedAt: string
+  /** Used in place of this approved layout whenever it is chosen. */
+  replaces?: string
+  doc: StudioDoc
 }
 
 export type Draft = {

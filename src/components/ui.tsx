@@ -48,7 +48,7 @@ export function IconButton({ icon, label, onClick, disabled, on, className = '' 
 
 export type MenuItem = { label: string; hint?: string; run: () => void } | { heading: string }
 
-export function Menu({ label, icon, items, className = '' }: { label: string; icon?: IconName; items: MenuItem[]; className?: string }) {
+export function Menu({ label, icon, items, className = '', quiet }: { label: string; icon?: IconName; items: MenuItem[]; className?: string; quiet?: boolean }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -76,7 +76,7 @@ export function Menu({ label, icon, items, className = '' }: { label: string; ic
   }, [open])
   return (
     <div className={`menu ${className}`} ref={ref}>
-      <button type="button" className="solid" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className={quiet ? 'ghost' : 'solid'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         {icon ? <Icon name={icon} /> : null}
         <span>{label}</span>
         <Icon name="chevron" size={14} />

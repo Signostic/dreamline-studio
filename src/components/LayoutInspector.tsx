@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import { Accordion, Range, Segmented } from './ui'
 import { cloneLots, formatM2, makeLots, totalSqm } from '../lib/lots'
 import { SLOT_LABELS, SLOT_LAYOUT_KEY, slotsPresent } from '../lib/slots'
 import type {
@@ -12,74 +13,6 @@ import type {
   Surface,
   TemplateDef,
 } from '../types'
-
-function Accordion({
-  title,
-  open,
-  onToggle,
-  children,
-}: {
-  title: string
-  open: boolean
-  onToggle: () => void
-  children: ReactNode
-}) {
-  return (
-    <section className={`accordion${open ? ' is-open' : ''}`}>
-      <button type="button" className="accordion-head" onClick={onToggle}>
-        <span>{title}</span>
-        <span aria-hidden="true">{open ? '–' : '+'}</span>
-      </button>
-      {open ? <div className="accordion-body">{children}</div> : null}
-    </section>
-  )
-}
-
-function Segmented({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string
-  value: string
-  options: [string, string][]
-  onChange: (v: string) => void
-}) {
-  return (
-    <div className="field">
-      <span className="label">{label}</span>
-      <div className="segmented">
-        {options.map(([id, text]) => (
-          <button key={id} type="button" className={value === id ? 'is-on' : ''} onClick={() => onChange(id)}>
-            {text}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function Range({
-  label,
-  min,
-  max,
-  value,
-  onChange,
-}: {
-  label: string
-  min: number
-  max: number
-  value: number
-  onChange: (n: number) => void
-}) {
-  return (
-    <div className="field">
-      <label>{label}</label>
-      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-    </div>
-  )
-}
 
 export function LayoutInspector({
   doc,
@@ -120,7 +53,7 @@ export function LayoutInspector({
     <div className="panel-block inspector-accordions">
       <h3>Layout</h3>
 
-      <Accordion title="Canvas & Surface" open={open.canvas} onToggle={() => toggle('canvas')}>
+      <Accordion title="Size and surface" open={open.canvas} onToggle={() => toggle('canvas')}>
         <Segmented
           label="Size"
           value={doc.sizeId}
@@ -149,9 +82,18 @@ export function LayoutInspector({
             onChange={(v) => onPatch({ accentChoice: v as AccentChoice, accent: v !== 'off' })}
           />
         ) : null}
+        {controls.includes('leadMark') ? (
+          <Range
+            label={doc.layout.accentIndex > 0 ? `Highlight entry ${doc.layout.accentIndex}` : 'Highlight chosen for you'}
+            min={0}
+            max={8}
+            value={doc.layout.accentIndex}
+            onChange={(n) => onLayout({ accentIndex: n })}
+          />
+        ) : null}
       </Accordion>
 
-      <Accordion title="Typography & Visible Slots" open={open.type} onToggle={() => toggle('type')}>
+      <Accordion title="Type and visible parts" open={open.type} onToggle={() => toggle('type')}>
         <Segmented
           label="Type scale"
           value={doc.layout.typeScale}
@@ -191,7 +133,7 @@ export function LayoutInspector({
           onChange={(v) => onLayout({ textAlign: v as LayoutState['textAlign'], align: v as LayoutState['align'] })}
         />
         <div className="field">
-          <span className="label">Visible slots</span>
+          <span className="label">Visible parts</span>
           <div className="segmented">
             {slotsPresent(template).map((slot) => {
               const key = SLOT_LAYOUT_KEY[slot]

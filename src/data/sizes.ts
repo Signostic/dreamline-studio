@@ -25,6 +25,7 @@ const print = (
 
 export const SQ = social('square', 'Square 1080 × 1080', 1080, 1080)
 export const PT = social('portrait', 'Portrait 1080 × 1350', 1080, 1350)
+export const PT34 = social('portrait-34', 'Tall post 1080 × 1440', 1080, 1440)
 export const STORY = social('story', 'Story 1080 × 1920', 1080, 1920)
 export const LI = social('linkedin', 'LinkedIn 1200 × 627', 1200, 627)
 export const LI_COVER = social('linkedin-cover', 'LinkedIn cover 1584 × 396', 1584, 396)

@@ -2,11 +2,14 @@ import type { CSSProperties, MouseEvent } from 'react'
 import { LotGrid, ProgressLot, WindowBuilding } from './Marks'
 import { TreatedPhoto, photoFromRef } from './TreatedPhoto'
 import { EditableText, useCanvas } from '../lib/canvas'
-import { apertureCells } from '../lib/apertures'
 import { COLOUR, ink, isLight, windowClip } from '../lib/brand'
 import { colourForPart, defaultPartFill, defaultPartStyle, mirrorForPart, partFill, styleForPart } from '../lib/parts'
 import { htmlPartPaint, stripeAngle, stripePatternId } from '../lib/partPaint'
-import { ELEMENT_KINDS, layerPartId } from '../lib/elements'
+import { BarRows, LineChart } from './Charts'
+import { parseSeries } from '../lib/series'
+import { fitLines, lineWidth } from '../lib/fit'
+import { apertureCells, elementBase } from '../lib/apertures'
+import { layerPartId } from '../lib/elements'
 import { edgeStart, fyLabel, fyList, settingsOf } from '../lib/elementSettings'
 import type {
   AccentSide,
@@ -21,11 +24,6 @@ import type {
   StageState,
   Surface,
 } from '../types'
-
-export const ARCH_ELEMENTS: { id: ArchElement; label: string }[] = [
-  { id: 'none', label: 'None' },
-  ...ELEMENT_KINDS,
-]
 
 export const BUILDING_MODES: { id: BuildingMode; label: string }[] = [
   { id: 'full', label: 'Full isometric' },
@@ -147,7 +145,7 @@ function clickPrefixed(
 const LABEL_FONT = 'Hanken Grotesk, Arial, sans-serif'
 
 /** Long labels wrap onto more lines and never widen the shape they belong to. */
-const WRAP: CSSProperties = { hyphens: 'auto', overflowWrap: 'break-word', whiteSpace: 'pre-line', lineHeight: 1.25, minWidth: 0 }
+const WRAP: CSSProperties = { hyphens: 'manual', overflowWrap: 'break-word', whiteSpace: 'pre-line', lineHeight: 1.25, minWidth: 0 }
 
 function linePaint(style: PartStyle, colour: string, horizontal: boolean): CSSProperties {
   if (style === 'solid') return { background: colour }
@@ -185,6 +183,7 @@ export function ArchGraphic({
   style,
   partPrefix,
   layer,
+  base = elementBase(1080),
 }: {
   element: ArchElement
   surface: Surface
@@ -205,6 +204,8 @@ export function ArchGraphic({
   metric?: string
   metricUnit?: string
   layer?: ArchElementLayer
+  /** The size the element is drawn at before it is scaled. */
+  base?: { w: number; h: number }
 }) {
   const canvas = useCanvas()
   const layout = canvas?.layout
@@ -434,6 +435,7 @@ export function ArchGraphic({
   if (element === 'massing-bars') {
     const bars = settings.bars
     const maxHeight = Math.max(...bars.map((bar) => bar.height), 1)
+    const barLabel = (bars.length > 8 ? 11 : 15) * labelScale
     const columns: CSSProperties = {
       display: 'grid',
       // Bars share the width instead of spilling past it, so the first and last keep their outer edge.
@@ -443,7 +445,7 @@ export function ArchGraphic({
     }
     return (
       <div style={style}>
-        <div style={{ ...columns, gridTemplateRows: '100%', alignItems: 'end', height: 'calc(100% - 22px)' }}>
+        <div style={{ ...columns, gridTemplateRows: '100%', alignItems: 'end', height: `calc(100% - ${barLabel * 1.8}px)`, borderBottom: `1px solid ${hair}` }}>
           {bars.map((bar, i) => {
             const id = `bar-${i}`
             const colour = partFill(surface, colourOf(id), i === Math.min(2, bars.length - 1) ? COLOUR.cobalt : fill)
@@ -451,7 +453,7 @@ export function ArchGraphic({
             return <div key={id} {...pick(id)} style={{ height: `${Math.max(8, ratio * 100)}%`, ...htmlPaint(id, colour) }} />
           })}
         </div>
-        <div style={{ ...columns, marginTop: 6, height: 16 }}>
+        <div style={{ ...columns, marginTop: barLabel * 0.45, minHeight: barLabel * 1.35 }}>
           {bars.map((bar, i) => (
             <span
               key={i}
@@ -460,7 +462,8 @@ export function ArchGraphic({
                 ...WRAP,
                 textAlign: 'center',
                 fontFamily: LABEL_FONT,
-                fontSize: 10 * labelScale,
+                fontSize: barLabel,
+                fontVariantNumeric: 'tabular-nums',
                 color: settings.barNumberMatchAccent
                   ? accentFallback(surface)
                   : partFill(surface, settings.barNumberColour, inkColour),
@@ -497,7 +500,7 @@ export function ArchGraphic({
               )}
               <div style={{ width: major ? 22 : 10, height: matched ? 2 : 1, background: matched ? colour : inkColour }} />
               {major ? (
-                <span style={{ color: matched ? colour : plain, fontSize: 10 * labelScale, fontFamily: LABEL_FONT }}>{(8 - i) * 3}</span>
+                <span style={{ color: matched ? colour : plain, fontSize: 14 * labelScale, fontVariantNumeric: 'tabular-nums', fontFamily: LABEL_FONT }}>{(8 - i) * 3}</span>
               ) : null}
             </div>
           )
@@ -510,13 +513,13 @@ export function ArchGraphic({
     const n = Math.max(2, Math.min(10, settings.stages || stages))
     const labelColour = settings.stageLabelMatchAccent ? accentFallback(surface) : inkColour
     return (
-      <div style={{ ...style, display: 'flex', alignItems: 'center', gap: 0 }}>
+      <div style={{ ...style, display: 'flex', alignItems: 'flex-start', gap: 0, height: 'auto' }}>
         {Array.from({ length: n }, (_, i) => {
           const label = settings.stageLabels[i]
           return (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', flex: 1, minWidth: 0 }}>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 }}>
-                <div style={{ width: '100%', maxWidth: 54 }}>
+            <div key={i} style={{ display: 'flex', alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+                <div style={{ width: n > 6 ? '100%' : '88%' }}>
                   <ProgressLot
                     state={stageStates[i] ?? 'to-come'}
                     surface={surface}
@@ -528,7 +531,7 @@ export function ArchGraphic({
                 <span
                   style={{
                     fontFamily: 'Hanken Grotesk, Arial, sans-serif',
-                    fontSize: 11 * labelScale,
+                    fontSize: (n > 6 ? 11 : 15) * labelScale,
                     fontWeight: 600,
                     color: labelColour,
                     textAlign: 'center',
@@ -542,7 +545,7 @@ export function ArchGraphic({
                   <span
                     style={{
                       fontFamily: 'Hanken Grotesk, Arial, sans-serif',
-                      fontSize: 9 * labelScale,
+                      fontSize: (n > 6 ? 10 : n > 4 ? 11 : 12) * labelScale,
                       color: labelColour,
                       textAlign: 'center',
                       ...WRAP,
@@ -553,7 +556,7 @@ export function ArchGraphic({
                   </span>
                 ) : null}
               </div>
-              {i < n - 1 ? <div style={{ width: 12, height: 1, background: hair, flex: '0 0 auto' }} /> : null}
+              {i < n - 1 ? <div style={{ width: n > 6 ? 4 : 10, height: 1, background: hair, flex: '0 0 auto' }} /> : null}
             </div>
           )
         })}
@@ -608,7 +611,7 @@ export function ArchGraphic({
             dy="0.35em"
             textAnchor="middle"
             fill={partFill(surface, colourOf('north-label'), inkColour)}
-            fontSize={11 * labelScale}
+            fontSize={16 * labelScale}
             fontFamily={LABEL_FONT}
           >
             N
@@ -625,7 +628,7 @@ export function ArchGraphic({
     const start = `${edgeStart(settings.barLength, settings.barPosition)}%`
     // The track runs corner to corner, and the bar can sit anywhere along it.
     const barNode = (
-      <div style={{ position: 'relative', flex: '0 0 auto', width: row ? settings.barThickness : '100%', height: row ? '100%' : settings.barThickness }}>
+      <div style={{ position: 'relative', flex: '0 0 auto', width: row ? settings.barThickness : '100%', height: row ? 'auto' : settings.barThickness }}>
         <div
           {...pick('quote-bar')}
           style={{
@@ -642,7 +645,7 @@ export function ArchGraphic({
     const textNode = (
       <div
         className="t-title"
-        style={{ fontSize: settings.quoteSize, lineHeight: 1.15, color: quoteColour, padding: row ? '10px 0' : 0, flex: 1, minWidth: 0 }}
+        style={{ fontSize: settings.quoteSize, lineHeight: 1.15, color: quoteColour, padding: row ? '2px 0' : 0, flex: 1, minWidth: 0 }}
       >
         {layer ? settings.quote : <EditableText value={settings.quote || quote || 'Life, better placed'} copyKey="pull" />}
       </div>
@@ -655,6 +658,7 @@ export function ArchGraphic({
           flexDirection: row ? 'row' : 'column',
           gap: settings.barGap,
           alignItems: 'stretch',
+          height: 'auto',
           background: 'transparent',
         }}
       >
@@ -700,7 +704,7 @@ export function ArchGraphic({
     const labelColour = settings.ratioMatchAccent ? accentFallback(surface) : inkColour
     return (
       <div style={{ ...style, position: 'relative' }}>
-        <div style={{ position: 'absolute', left: 0, top: 'calc(50% - 27px)', display: 'flex', height: 28, width: '100%' }}>
+        <div style={{ position: 'absolute', left: 0, top: 'calc(50% - 46px)', display: 'flex', height: 44, width: '100%' }}>
           {segments.map((segment, i) => {
             const id = `ratio-${i}`
             const colour = partFill(surface, colourOf(id), i === 0 ? COLOUR.cobalt : fill)
@@ -728,7 +732,8 @@ export function ArchGraphic({
             width: '100%',
             display: 'flex',
             color: labelColour,
-            fontSize: 11 * labelScale,
+            fontSize: (segments.length > 5 ? 12 : 15) * labelScale,
+            fontVariantNumeric: 'tabular-nums',
             fontFamily: LABEL_FONT,
           }}
         >
@@ -762,6 +767,9 @@ export function ArchGraphic({
     const reach = at(years.length - 1) - at(0)
     const cross = across ? '50%' : '18%'
     const labelColour = partFill(surface, settings.axisLabelColour, inkColour)
+    // Labels shrink before they touch, so a long run of years still reads.
+    const gapPx = (step / 100) * base.w
+    const axisType = Math.max(7, Math.min(15, across ? gapPx / 2.75 : gapPx / 1.2)) * labelScale
     return (
       <div style={{ ...style, position: 'relative' }}>
         {settings.axisLineOn ? (
@@ -791,12 +799,12 @@ export function ArchGraphic({
                 style={{
                   position: 'absolute',
                   left: across ? 0 : 16,
-                  top: across ? 12 : 0,
+                  top: across ? 14 : 0,
                   transform: across ? 'translateX(-50%)' : 'translateY(-50%)',
                   whiteSpace: 'nowrap',
                   color: follows ? marker : labelColour,
                   fontWeight: highlighted ? 700 : 400,
-                  fontSize: (years.length > 8 ? 9 : 11) * labelScale,
+                  fontSize: axisType,
                   fontFamily: LABEL_FONT,
                 }}
               >
@@ -855,6 +863,8 @@ export function ArchGraphic({
     const thick = styleOf('fact-rule') === 'outlined' ? 8 : 6
     const start = `${edgeStart(settings.factRuleLength, settings.factRulePosition)}%`
     const spread = settings.factGap === 0
+    const cell = base.w / Math.max(facts.length, 1) - 12
+    const factSize = fitLines(facts.map((fact) => fact.value), cell, 34)
     const ruleNode = (
       <div style={{ position: 'relative', flex: '0 0 auto', width: upright ? thick : '100%', height: upright ? 'auto' : thick }}>
         <div
@@ -903,10 +913,10 @@ export function ArchGraphic({
                   flex: spread ? '1 1 0' : '0 0 auto',
                 }}
               >
-                <span className="t-title" style={{ fontSize: (compact ? 14 : 20) * labelScale, lineHeight: 1, flex: '0 0 auto' }}>
+                <span className="t-title" style={{ fontSize: (compact ? 17 : row ? factSize : 38) * labelScale, lineHeight: 1, flex: '0 0 auto', fontVariantNumeric: 'tabular-nums' }}>
                   {fact.value}
                 </span>
-                <span style={{ ...WRAP, fontFamily: LABEL_FONT, fontSize: (compact ? 10 : 12) * labelScale, textAlign: row ? 'left' : 'right' }}>
+                <span style={{ ...WRAP, fontFamily: LABEL_FONT, fontSize: (compact ? 12 : 15) * labelScale, textAlign: row ? 'left' : 'right' }}>
                   {fact.label}
                 </span>
               </div>
@@ -914,6 +924,85 @@ export function ArchGraphic({
           })}
         </div>
         {first ? null : ruleNode}
+      </div>
+    )
+  }
+
+  if (element === 'bar-chart' || element === 'trend-line') {
+    const points = parseSeries(settings.data)
+    const type = 13 * labelScale
+    const shared = {
+      points,
+      surface,
+      type,
+      lead: settings.dataLead > 0 ? Math.min(settings.dataLead, points.length) - 1 : undefined,
+      leadColour: partFill(surface, colourOf('chart-lead'), isLight(surface) ? COLOUR.cobalt : COLOUR.lamp),
+      restColour: partFill(surface, colourOf('chart-rest'), fill),
+      onPart: interactive ? (id: string, event: MouseEvent) => clickPrefixed(event, id, canvas, partPrefix) : undefined,
+    }
+    const head = settings.dataUnit ? type * 2 : 0
+    return (
+      <div style={{ ...style, display: 'flex', flexDirection: 'column', height: element === 'bar-chart' ? Math.max(base.h, points.length * type * 4 + head) : base.h }}>
+        {head ? <div style={{ height: head, fontFamily: LABEL_FONT, fontSize: type, fontWeight: 600, color: inkColour }}>{settings.dataUnit}</div> : null}
+        {element === 'bar-chart' ? (
+          <BarRows {...shared} style={{ flex: 1 }} />
+        ) : (
+          <LineChart {...shared} width={base.w} height={base.h - head} />
+        )}
+      </div>
+    )
+  }
+
+  if (element === 'callout') {
+    const line = partFill(surface, colourOf('callout-line'), inkColour)
+    const row = settings.barSide === 'left' || settings.barSide === 'right'
+    const first = settings.barSide === 'left' || settings.barSide === 'top'
+    const reach = ((row ? base.w : base.h) * settings.barLength) / 100
+    const dot = settings.barThickness + 7
+    const leader = (
+      <div
+        {...pick('callout-line')}
+        style={{ position: 'relative', flex: '0 0 auto', width: row ? reach : dot, height: row ? dot : reach }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            ...(row ? { left: 0, right: 0, top: (dot - settings.barThickness) / 2, height: settings.barThickness } : { top: 0, bottom: 0, left: (dot - settings.barThickness) / 2, width: settings.barThickness }),
+            ...linePaint(styleOf('callout-line'), line, row),
+          }}
+        />
+        <div style={{ position: 'absolute', width: dot, height: dot, background: line, ...(row ? { [settings.barSide]: 0, top: 0 } : { [settings.barSide]: 0, left: 0 }) }} />
+      </div>
+    )
+    return (
+      <div style={{ ...style, width: 'max-content', maxWidth: base.w * 2, height: 'auto', display: 'flex', flexDirection: row ? 'row' : 'column', alignItems: row ? 'center' : 'flex-start', gap: 10 }}>
+        {first ? leader : null}
+        <span style={{ ...WRAP, fontFamily: LABEL_FONT, fontWeight: 600, fontSize: settings.quoteSize * labelScale, color: partFill(surface, settings.quoteColour, inkColour), maxWidth: base.w }}>
+          {settings.quote}
+        </span>
+        {first ? null : leader}
+      </div>
+    )
+  }
+
+  if (element === 'scale-bar') {
+    const mark = partFill(surface, colourOf('scale-mark'), inkColour)
+    const type = 14 * labelScale
+    const steps = [0, settings.scaleLength / 4, settings.scaleLength / 2, settings.scaleLength]
+    return (
+      <div style={{ ...style, height: 'auto', paddingRight: lineWidth(`${settings.scaleLength} m`) * type * 0.5, boxSizing: 'border-box' }}>
+        <div {...pick('scale-mark')} style={{ position: 'relative', height: 10, border: `1.5px solid ${mark}`, boxSizing: 'border-box' }}>
+          <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '25%', ...htmlPaint('scale-mark', mark) }} />
+          <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, right: 0, ...htmlPaint('scale-mark', mark) }} />
+        </div>
+        <div style={{ position: 'relative', height: type * 1.5, marginTop: 6, fontFamily: LABEL_FONT, fontSize: type, color: inkColour, fontVariantNumeric: 'tabular-nums' }}>
+          {steps.map((step, i) => (
+            <span key={i} style={{ position: 'absolute', left: `${(step / settings.scaleLength) * 100}%`, transform: i === 0 ? undefined : 'translateX(-50%)', whiteSpace: 'nowrap' }}>
+              {Number(step.toFixed(2))}
+              {i === steps.length - 1 ? ' m' : ''}
+            </span>
+          ))}
+        </div>
       </div>
     )
   }

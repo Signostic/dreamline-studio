@@ -1,5 +1,4 @@
 import { COLOUR, isLight } from './brand'
-import { layerPartId } from './elements'
 import { withoutElement } from './partMaps'
 import { fyLabel, fyList, settingsOf } from './elementSettings'
 import type {
@@ -9,7 +8,6 @@ import type {
   PartStyle,
   StageState,
   Surface,
-  TemplateDef,
 } from '../types'
 
 export const PART_COLOURS: { id: PartColour; label: string; hex: string }[] = [
@@ -209,6 +207,14 @@ export function partsForKind(kind: string, layout: LayoutState, layer?: ArchElem
       ...facts.map((_, i) => ({ id: `fact-${i}`, label: `Fact ${i + 1}` })),
     ]
   }
+  if (kind === 'bar-chart' || kind === 'trend-line') {
+    return [
+      { id: 'chart-lead', label: 'Leading mark' },
+      { id: 'chart-rest', label: 'Other marks' },
+    ]
+  }
+  if (kind === 'callout') return [{ id: 'callout-line', label: 'Leader line' }]
+  if (kind === 'scale-bar') return [{ id: 'scale-mark', label: 'Scale marks' }]
   if (kind === 'registration-grid') {
     return [
       { id: 'reg-accent', label: 'Accent bar' },
@@ -217,47 +223,6 @@ export function partsForKind(kind: string, layout: LayoutState, layer?: ArchElem
     ]
   }
   return []
-}
-
-export function listArchParts(layout: LayoutState, template?: TemplateDef): ArchPart[] {
-  const parts: ArchPart[] = []
-  const seen = new Set<string>()
-  const add = (item: ArchPart) => {
-    if (seen.has(item.id)) return
-    seen.add(item.id)
-    parts.push(item)
-  }
-
-  const family = template?.recipe?.family
-  const nativeBuilding =
-    layout.graphic ||
-    layout.archElement === 'building' ||
-    template?.id === 'S06' ||
-    template?.id === 'B06' ||
-    family === 'lockup'
-  if (nativeBuilding) buildingParts(layout).forEach(add)
-
-  if (layout.drawing || layout.archElement === 'lot-grid' || family === 'lot-bars' || family === 'lot-divider') {
-    layout.lots.forEach((lot, i) => add({ id: `lot-${i}`, label: lot.label || `Lot ${i + 1}` }))
-  }
-
-  if (family === 'progress' || family === 'process' || template?.id === 'R05' || layout.archElement === 'stage-strip') {
-    Array.from({ length: layout.stages }, (_, i) =>
-      add({ id: `stage-${i}`, label: `Shape ${i + 1}` }),
-    )
-  }
-
-  for (const layer of layout.elements ?? []) {
-    if (layer.hidden) continue
-    for (const part of partsForKind(layer.kind, layout, layer)) {
-      add({
-        id: layerPartId(layer.id, part.id),
-        label: `${part.label}`,
-      })
-    }
-  }
-
-  return parts
 }
 
 export function colourForPart(layout: LayoutState, id: string): PartColour {
@@ -283,10 +248,6 @@ export function defaultPartStyle(id: string): PartStyle {
 
 export function mirrorForPart(layout: LayoutState | undefined, id: string): boolean {
   return Boolean(layout?.partMirrors?.[id])
-}
-
-export function isStyleablePart(_partId: string): boolean {
-  return true
 }
 
 export function purgeElementParts(

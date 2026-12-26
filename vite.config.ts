@@ -53,7 +53,10 @@ function dreamlinePwa(): Plugin {
         .sort()
       const indexUrl = `${base}index.html`
       const precache = [base, indexUrl, ...urls.filter((url) => url !== indexUrl)]
-      const version = createHash('sha256').update(precache.join('\n')).digest('hex').slice(0, 12)
+      // From the contents, so a changed photo or font under the same name also reaches installed copies.
+      const hash = createHash('sha256').update(precache.join('\n'))
+      for (const file of walk(dist).sort()) if (!file.endsWith('sw.js')) hash.update(readFileSync(file))
+      const version = hash.digest('hex').slice(0, 12)
       const source = readFileSync(resolve('src/sw/sw.js'), 'utf8')
         .replace('__CACHE_VERSION__', version)
         .replace('__PRECACHE__', JSON.stringify(precache, null, 2))

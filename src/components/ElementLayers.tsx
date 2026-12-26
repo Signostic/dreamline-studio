@@ -31,6 +31,10 @@ export function ElementLayers({
     const py = ((event.clientY - rect.top) / rect.height) * 100
     drag.current = { id, dx: px - layer.x, dy: py - layer.y, moved: false }
     canvas.onSelectElement?.(id)
+    if (layer.locked) {
+      drag.current = null
+      return
+    }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
@@ -74,7 +78,7 @@ export function ElementLayers({
               height,
               transform: `translate(-50%, -50%) rotate(${layer.angle}deg) scale(${layer.scale / 100})`,
               zIndex: 6,
-              cursor: canvas?.interactive ? 'grab' : 'default',
+              cursor: canvas?.interactive && !layer.locked ? 'grab' : 'default',
             }}
           >
             <ArchGraphic
@@ -93,6 +97,7 @@ export function ElementLayers({
               metric={doc.copy.figure || '112'}
               metricUnit={doc.copy.figureUnit || 'apartments'}
               layer={layer}
+              base={elementBase(size.width)}
               style={{ width: '100%', height: '100%' }}
             />
           </div>

@@ -81,11 +81,6 @@ export function slotsPresent(template: TemplateDef): SlotId[] {
   return order.filter((id) => found.has(id))
 }
 
-export function slotIsVisible(layout: LayoutState, slot: SlotId): boolean {
-  const key = SLOT_LAYOUT_KEY[slot]
-  return layout[key] !== false
-}
-
 export function artboardSlotClass(layout: LayoutState): string {
   return [
     layout.showHeadline === false ? 'hide-headline' : '',

@@ -56,7 +56,7 @@ export function extraSlotsFor(template: TemplateDef, layout: LayoutState): TextS
   add(slot('folio', 'Running folio', 'caption', 40))
   add(slot('section', 'Section header', 'caption', 40))
 
-  if (template.id === 'S04' || family === 'belief-stack') {
+  if (template.id === 'S04') {
     for (let i = 1; i <= layout.beliefCount; i += 1) {
       add(slot(`belief${i}`, `Belief ${i}`, 'title', 36))
       add(slot(`beliefLine${i}`, `Belief ${i} line`, 'body', 90, true))
@@ -148,23 +148,5 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
   const next = [...list]
   const [item] = next.splice(from, 1)
   next.splice(to, 0, item)
-  return next
-}
-
-export function reindexCopy(
-  copy: Record<string, string>,
-  prefixes: string[],
-  from: number,
-  to: number,
-  count: number,
-): Record<string, string> {
-  const next = { ...copy }
-  for (const prefix of prefixes) {
-    const values = Array.from({ length: count }, (_, i) => copy[`${prefix}${i + 1}`] ?? '')
-    const moved = moveItem(values, from, to)
-    moved.forEach((value, i) => {
-      next[`${prefix}${i + 1}`] = value
-    })
-  }
   return next
 }

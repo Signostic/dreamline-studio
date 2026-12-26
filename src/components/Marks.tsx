@@ -1,8 +1,6 @@
-import type { CSSProperties, MouseEvent, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent } from 'react'
 import {
   COLOUR,
-  ground,
-  ink,
   isLight,
   logoSrc,
 } from '../lib/brand'
@@ -53,24 +51,6 @@ export function Logo({
   )
 }
 
-export function AccentMark({
-  surface,
-  on,
-  label,
-}: {
-  surface: Surface
-  on: boolean
-  label?: string
-  choice?: AccentChoice
-}) {
-  if (!on) return null
-  return (
-    <div className="accent-mark" style={{ background: isLight(surface) ? COLOUR.coral : COLOUR.lamp, color: COLOUR.white }}>
-      {label ?? ''}
-    </div>
-  )
-}
-
 function lotFill(surface: Surface, colour: LotColour, partColour: ReturnType<typeof colourForPart>): string {
   const chosen = colour !== 'default' ? colour : partColour
   if (chosen === 'cobalt') return COLOUR.cobalt
@@ -114,10 +94,7 @@ export function LotDrawing({
   choice?: AccentChoice
   lotStyle?: LotStyle
 }) {
-  if (lots && lots.length > 0) {
-    return <LotGrid surface={surface} lots={lots} style={style} lotStyle={lotStyle} />
-  }
-  return <LotGrid surface={surface} lots={[]} style={style} lotStyle={lotStyle} />
+  return <LotGrid surface={surface} lots={lots ?? []} style={style} lotStyle={lotStyle} tight />
 }
 
 export function LotGrid({
@@ -126,6 +103,7 @@ export function LotGrid({
   style,
   lotStyle,
   partPrefix,
+  tight,
 }: {
   surface: Surface
   lots: LandLot[]
@@ -135,6 +113,8 @@ export function LotGrid({
   showLabels?: boolean
   lotStyle?: LotStyle
   partPrefix?: string
+  /** Crops the drawing to the lots, so it fills the space a layout gives it. */
+  tight?: boolean
 }) {
   const canvas = useCanvas()
   const layout = canvas?.layout
@@ -146,13 +126,14 @@ export function LotGrid({
   const height = 400
   const boxes = parcelLayout(lots, width, height, 8)
   const parcels = angledParcelLayout(lots, width, height, 10)
+  const view = tight && angled ? boundsOf(parcels.map((parcel) => parcel.points)) : `0 0 ${width} ${height}`
   const interactive = Boolean(canvas?.interactive)
   const hairline = isLight(surface) ? COLOUR.basalt : COLOUR.paper
 
   return (
     <svg
       className="lot-grid"
-      viewBox={`0 0 ${width} ${height}`}
+      viewBox={view}
       style={{ width: '100%', height: 'auto', ...style }}
       role="img"
       aria-label={`${lots.length} land lots, ${formatM2(totalSqm(lots))} in all`}
@@ -311,6 +292,15 @@ export function LotGrid({
       })}
     </svg>
   )
+}
+
+function boundsOf(shapes: string[]): string {
+  const numbers = shapes.flatMap((points) => points.trim().split(/[\s,]+/).map(Number))
+  const xs = numbers.filter((_, i) => i % 2 === 0)
+  const ys = numbers.filter((_, i) => i % 2 === 1)
+  if (xs.length === 0) return '0 0 640 400'
+  const [left, top] = [Math.min(...xs) - 2, Math.min(...ys) - 2]
+  return `${left} ${top} ${Math.max(...xs) + 2 - left} ${Math.max(...ys) + 2 - top}`
 }
 
 function isoWindow(
@@ -597,21 +587,5 @@ export function ProgressLot({
         <path d={LOT_PATH} fill="none" stroke={stroke} strokeWidth="2.25" />
       )}
     </svg>
-  )
-}
-
-export function Panel({
-  surface,
-  children,
-  style,
-}: {
-  surface: Surface
-  children: ReactNode
-  style?: CSSProperties
-}) {
-  return (
-    <div className="solid-panel" style={{ background: ground(surface), color: ink(surface), ...style }}>
-      {children}
-    </div>
   )
 }

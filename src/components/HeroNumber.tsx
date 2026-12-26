@@ -1,66 +1,68 @@
 import type { CSSProperties } from 'react'
 import { EditableText, useCanvas } from '../lib/canvas'
 import { COLOUR, isLight } from '../lib/brand'
+import { fitLines } from '../lib/fit'
 import type { GiantColour, Surface } from '../types'
 
-export function giantInk(surface: Surface, choice: GiantColour | undefined): string {
-  if (choice === 'white') return COLOUR.white
-  if (choice === 'basalt') return COLOUR.basalt
-  if (choice === 'cobalt') return COLOUR.cobalt
-  if (choice === 'lamp') return COLOUR.lamp
-  if (choice === 'coral') return COLOUR.coral
-  return isLight(surface) ? COLOUR.basalt : COLOUR.white
+const INKS: Partial<Record<GiantColour, string>> = {
+  white: COLOUR.white,
+  basalt: COLOUR.basalt,
+  cobalt: COLOUR.cobalt,
+  lamp: COLOUR.lamp,
+  coral: COLOUR.coral,
 }
 
+export function giantInk(surface: Surface, choice: GiantColour | undefined, lead = false): string {
+  const chosen = choice && INKS[choice]
+  if (chosen) return chosen
+  if (isLight(surface)) return lead ? COLOUR.cobalt : COLOUR.basalt
+  return COLOUR.white
+}
+
+/** A figure on one line. It shrinks to `width`, so it never runs into what sits beside it. */
 export function HeroNumber({
   value,
   unit,
+  unitSize,
   surface,
   size,
+  width,
   colour,
+  lead,
   copyKey = 'figure',
   unitKey = 'figureUnit',
   style,
 }: {
   value: string
   unit?: string
+  unitSize?: number
   surface: Surface
   size: number
+  width: number
   colour?: GiantColour
+  lead?: boolean
   copyKey?: string
   unitKey?: string
   style?: CSSProperties
 }) {
   const canvas = useCanvas()
-  const ink = giantInk(surface, colour ?? canvas?.layout.giantColour)
-  const px = Math.max(140, Math.min(220, size))
+  const px = fitLines([value], width, size)
   return (
     <div className="hero-number" data-slot="hero" style={style}>
       <div
         className="t-title"
         style={{
           fontSize: px,
-          lineHeight: 0.9,
-          letterSpacing: 0,
-          color: ink,
+          lineHeight: 0.95,
+          color: giantInk(surface, colour ?? canvas?.layout.giantColour, lead),
           fontVariantNumeric: 'tabular-nums',
-          fontFeatureSettings: '"tnum" 1',
           whiteSpace: 'nowrap',
         }}
       >
         <EditableText value={value} copyKey={copyKey} />
       </div>
       {unit ? (
-        <div
-          className="t-body"
-          data-slot="subhead"
-          style={{
-            marginTop: 10,
-            fontSize: Math.max(16, px * 0.12),
-            color: ink,
-            fontWeight: 500,
-          }}
-        >
+        <div className="t-body" data-slot="subhead" style={{ marginTop: px * (/[[\](),;gjpqy]/.test(value) ? 0.26 : 0.12), fontSize: unitSize ?? Math.max(16, px * 0.13), color: canvas ? (isLight(surface) ? COLOUR.basalt : COLOUR.white) : undefined, fontWeight: 500, lineHeight: 1.3 }}>
           <EditableText value={unit} copyKey={unitKey} />
         </div>
       ) : null}

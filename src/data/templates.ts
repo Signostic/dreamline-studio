@@ -1,5 +1,5 @@
 import { COMPANY, DATE_LINE, PROJECTS, STORY_LONG, STORY_SHORT } from './copy'
-import { A3, A4L, A4P, A5, DL, LI, LI_COVER, PT, SQ, SPREAD, STORY } from './sizes'
+import { A3, A4L, A4P, A5, DL, LI, LI_COVER, PT, PT34, SQ, SPREAD, STORY } from './sizes'
 import { EXTRA_TEMPLATES } from './templates-extra'
 import { slotsPresent } from '../lib/slots'
 import type { StyleTag } from '../types'
@@ -661,6 +661,11 @@ function inferTags(template: TemplateDef): StyleTag[] {
   return [...tags]
 }
 
+/** Every portrait post also comes in the taller 3:4 size that fills the profile grid. */
+function withTallPost(sizes: SizeSpec[]): SizeSpec[] {
+  return sizes.flatMap((size) => (size.id === 'portrait' ? [size, PT34] : [size]))
+}
+
 function enrich(template: TemplateDef): TemplateDef {
   const layout = mergeLayout({
     ...template.defaultLayout,
@@ -669,13 +674,14 @@ function enrich(template: TemplateDef): TemplateDef {
       template.recipe?.figures ??
       (template.id === 'R01' ? 3 : 4),
     columns: template.defaultLayout.columns ?? template.recipe?.columns ?? 3,
-    projectCount: template.id === 'B05' ? 4 : template.defaultLayout.projectCount,
-    beliefCount: template.id === 'S04' || template.recipe?.family === 'belief-stack' ? 5 : 5,
+    projectCount: template.defaultLayout.projectCount ?? 4,
+    beliefCount: 5,
     archElement: template.defaultLayout.archElement ?? 'none',
     elements: template.defaultLayout.elements,
   } as Partial<LayoutState>)
   const withSlots = {
     ...template,
+    sizes: withTallPost(template.sizes),
     accentAllowed: template.accentAllowed || isLotTemplate(template),
     tags: inferTags(template),
     useFor: template.useFor ?? `Use for: ${template.job}`,
@@ -699,16 +705,9 @@ function enrich(template: TemplateDef): TemplateDef {
   return withSlots
 }
 
-const KEEP_EXTRA = new Set([
-  'S07', 'S08', 'S09', 'S10', 'S12', 'S13', 'S14', 'S15', 'S16', 'S17', 'S19', 'S20', 'S21', 'S23',
-  'B07', 'B08', 'B09', 'B10', 'B11', 'B12', 'B13', 'B14', 'B15', 'B16', 'B17', 'B18', 'B19', 'B20', 'B21', 'B23', 'B24',
-  'R06', 'R07', 'R08', 'R09', 'R10', 'R11', 'R12', 'R13', 'R14', 'R15', 'R16', 'R17', 'R18', 'R19', 'R20', 'R25',
-  'L04', 'L05', 'L06', 'L07', 'L08', 'L10', 'L11', 'L13', 'L14', 'L16', 'L23',
-])
-
 export const TEMPLATES: TemplateDef[] = [
   ...BASE_TEMPLATES,
-  ...EXTRA_TEMPLATES.filter((template) => KEEP_EXTRA.has(template.id)),
+  ...EXTRA_TEMPLATES,
 ].map(enrich)
 
 const COUNT = {
@@ -755,7 +754,7 @@ export const FORMATS: { id: FormatId | 'all'; label: string }[] = [
 
 export function sizeFormat(size: SizeSpec): FormatId {
   if (size.id === 'square') return 'square'
-  if (size.id === 'portrait') return 'portrait'
+  if (size.id.startsWith('portrait')) return 'portrait'
   if (size.id === 'story') return 'story'
   if (size.id.startsWith('linkedin')) return 'linkedin'
   if (size.id === 'a4-portrait') return 'a4-portrait'

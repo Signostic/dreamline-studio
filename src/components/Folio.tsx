@@ -15,7 +15,7 @@ export function Folio({
 }) {
   const canvas = useCanvas()
   if (canvas?.layout.showFolio === false) return null
-  const folio = canvas?.copy.folio || 'Dreamline Developments'
+  const folio = canvas?.copy.folio || canvas?.brand?.companyName || 'Dreamline Developments'
   const section = canvas?.copy.section || ''
   const colour = mutedInk(surface)
   return (

@@ -30,6 +30,30 @@ export async function exportPng(node: HTMLElement, filename: string): Promise<vo
   downloadDataUrl(dataUrl, filename)
 }
 
+export async function captureWebp(node: HTMLElement, pixelRatio = 2, quality = 0.92): Promise<Blob> {
+  const dataUrl = await capturePng(node, pixelRatio)
+  const image = new Image()
+  image.src = dataUrl
+  await image.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = image.naturalWidth
+  canvas.height = image.naturalHeight
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Could not prepare the WebP canvas.')
+  ctx.drawImage(image, 0, 0)
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality))
+  if (!blob) throw new Error('This browser could not write a WebP file.')
+  return blob
+}
+
+export async function exportWebp(node: HTMLElement, filename: string): Promise<Blob> {
+  const blob = await captureWebp(node, 2, 0.92)
+  const url = URL.createObjectURL(blob)
+  downloadDataUrl(url, filename)
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500)
+  return blob
+}
+
 function pageMm(size: SizeSpec): { w: number; h: number } {
   if (size.widthMm && size.heightMm) return { w: size.widthMm, h: size.heightMm }
   return { w: (size.width / 96) * 25.4, h: (size.height / 96) * 25.4 }

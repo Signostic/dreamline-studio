@@ -17,6 +17,8 @@ import { cloneLots } from './lib/lots'
 import { deleteCopyPreset, loadCopyPresets, upsertCopyPreset } from './lib/presets'
 import { colourForPart, isStyleablePart, PART_COLOURS, PART_STYLES, styleForPart } from './lib/parts'
 import { LayoutInspector } from './components/LayoutInspector'
+import { ElementsInspector } from './components/ElementsInspector'
+import { BrandInspector } from './components/BrandInspector'
 import { splitPartId } from './lib/elements'
 import { composeDocument, SAMPLE_PASTES, type ComposeFormat, type ComposePage } from './lib/compose'
 import {
@@ -32,7 +34,13 @@ import {
   replaceActive,
 } from './lib/document'
 import { deleteDraft, duplicateDraft, loadDrafts, upsertDraft } from './lib/drafts'
-import { exportPdf, exportPdfPages, exportPng } from './lib/export'
+import { exportPdf, exportPdfPages, exportPng, exportWebp } from './lib/export'
+import {
+  applyBrandToCopy,
+  loadActiveBrand,
+  saveActiveBrand,
+} from './lib/brandProfile'
+import type { BrandProfile } from './types'
 import type {
   Category,
   CopyPreset,
@@ -48,7 +56,7 @@ import type {
 } from './types'
 import { isStandaloneDisplay, registerStudioWorker, type BeforeInstallPromptEvent } from './pwa'
 
-type Tab = 'photo' | 'layout' | 'copy' | 'export'
+type Tab = 'photo' | 'elements' | 'layout' | 'copy' | 'export'
 type Cat = Category | 'all'
 type FormatFilter = FormatId | 'all'
 type StyleFilter = StyleTag | 'all'
@@ -99,7 +107,7 @@ function makeDoc(templateId: string): StudioDoc {
       }
       return layout
     })(),
-    copy: copyDefaultsFor(template, mergeLayout(template.defaultLayout)),
+    copy: applyBrandToCopy(copyDefaultsFor(template, mergeLayout(template.defaultLayout)), loadActiveBrand()),
   }
 }
 
@@ -151,6 +159,7 @@ export default function App() {
   const [offlineReady, setOfflineReady] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
   const [updateReady, setUpdateReady] = useState(false)
+  const [brand, setBrand] = useState<BrandProfile>(() => loadActiveBrand())
 
   useEffect(() => {
     if (!partPopover) return
@@ -200,7 +209,7 @@ export default function App() {
     if (format !== 'all' && !t.sizes.some((size) => sizeFormat(size) === format)) return false
     if (styleFilter !== 'all' && !(t.tags ?? []).includes(styleFilter)) return false
     if (!needle) return true
-    return `${t.code} ${t.name} ${t.job} ${t.category} ${(t.tags ?? []).join(' ')}`.toLowerCase().includes(needle)
+    return `${t.code} ${t.name} ${t.job} ${t.useFor ?? ''} ${t.category} ${(t.tags ?? []).join(' ')}`.toLowerCase().includes(needle)
   })
   const controls = controlsFor(template.id, template.controls)
   const canInstall = Boolean(installEvent) && !installed
@@ -335,7 +344,17 @@ export default function App() {
   }
 
   async function ingestFiles(files: FileList | File[]) {
-    const list = Array.from(files).filter((f) => f.type.startsWith('image/'))
+    const list = Array.from(files).filter((f) => {
+      const name = f.name.toLowerCase()
+      return (
+        f.type.startsWith('image/') ||
+        name.endsWith('.webp') ||
+        name.endsWith('.png') ||
+        name.endsWith('.jpg') ||
+        name.endsWith('.jpeg') ||
+        name.endsWith('.avif')
+      )
+    })
     for (const file of list) {
       const src = await readFile(file)
       const item: LibraryPhoto = {
@@ -364,22 +383,63 @@ export default function App() {
     setTab('copy')
   }
 
-  async function doExport(kind: 'png' | 'pdf') {
+  async function doExport(kind: 'png' | 'pdf' | 'webp') {
     const node = exportRef.current?.querySelector('.artboard') as HTMLElement | null
     if (!node) return
     const base = `${template.code}-${template.name.replace(/\s+/g, '-').toLowerCase()}`
     try {
-      setStatus(kind === 'png' ? 'Exporting PNG…' : 'Exporting PDF…')
+      setStatus(kind === 'png' ? 'Exporting PNG…' : kind === 'webp' ? 'Exporting WebP…' : 'Exporting PDF…')
       if (kind === 'png') await exportPng(node, `${base}.png`)
+      else if (kind === 'webp') await exportWebp(node, `${base}.webp`)
       else if ((doc.templateId === 'L01' || doc.templateId === 'L22') && doc.layout.cardView === 'both') {
         const faces = Array.from(node.querySelectorAll('.card-face')) as HTMLElement[]
         if (faces.length === 2) await exportPdfPages(faces, exportSize, `${base}.pdf`)
         else await exportPdf(node, exportSize, `${base}.pdf`)
       } else await exportPdf(node, exportSize, `${base}.pdf`)
-      setStatus(kind === 'png' ? 'PNG saved at 2× resolution.' : 'PDF saved at the template page size.')
+      setStatus(
+        kind === 'png'
+          ? 'PNG saved at 2× resolution.'
+          : kind === 'webp'
+            ? 'WebP saved at 2× resolution.'
+            : 'PDF saved at the template page size.',
+      )
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Export failed.')
     }
+  }
+
+  function applyBrand(next: BrandProfile) {
+    setBrand(next)
+    saveActiveBrand(next)
+    setDocumentState((current) => ({
+      ...current,
+      pages: current.pages.map((page) => ({
+        ...page,
+        copy: applyBrandToCopy(
+          {
+            ...page.copy,
+            folio: next.companyName,
+            name: page.copy.name ? next.companyName : page.copy.name,
+            web: next.website || page.copy.web,
+          },
+          next,
+        ),
+      })),
+    }))
+  }
+
+  function hideOrClearPhoto(item: LibraryPhoto) {
+    if (item.custom) {
+      setLibrary((prev) => prev.filter((photoItem) => photoItem.id !== item.id))
+    }
+    setDoc((current) => ({
+      ...current,
+      photos: current.photos.map((photoItem, index) =>
+        photoItem.src === item.src || index === slot
+          ? { ...photoItem, src: '', name: 'No photo' }
+          : photoItem,
+      ),
+    }))
   }
 
   async function exportDocumentPdf() {
@@ -479,6 +539,7 @@ export default function App() {
               template={t}
               active={t.id === doc.templateId}
               doc={t.id === doc.templateId ? doc : makeDoc(t.id)}
+              brand={brand}
               onChoose={() => chooseTemplate(t.id)}
             />
           ))}
@@ -499,6 +560,9 @@ export default function App() {
             <h2>
               {template.code} {template.name}
             </h2>
+            <p>
+              {template.useFor ?? template.job}
+            </p>
             <p>
               {exportSize.label} · {Math.round(fit * 100)}% zoom to fit
             </p>
@@ -530,6 +594,9 @@ export default function App() {
             </button>
             <button type="button" className="ghost" onClick={() => void doExport('png')}>
               Export PNG
+            </button>
+            <button type="button" className="ghost" onClick={() => void doExport('webp')}>
+              Export WebP
             </button>
             <button type="button" className="ghost" onClick={() => void doExport('pdf')}>
               Export PDF
@@ -569,6 +636,11 @@ export default function App() {
                     ),
                   })
                 }
+                onSelectPhoto={(index) => {
+                  setSlot(index)
+                  setTab('photo')
+                }}
+                brand={brand}
               />
             </div>
           </div>
@@ -654,7 +726,7 @@ export default function App() {
                 >
                   <div className="page-thumb">
                     <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left', width: pageSize.width, height: pageSize.height }}>
-                      <TemplateCanvas template={pageTemplate} size={pageSize} doc={page} pageNumber={i + 1} pageCount={documentState.pages.length} />
+                      <TemplateCanvas template={pageTemplate} size={pageSize} doc={page} pageNumber={i + 1} pageCount={documentState.pages.length} brand={brand} />
                     </div>
                   </div>
                   <span>
@@ -674,14 +746,22 @@ export default function App() {
 
       <aside className="rail rail-right">
         <div className="tabs">
-          {(['photo', 'layout', 'copy', 'export'] as Tab[]).map((id) => (
+          {(['photo', 'elements', 'layout', 'copy', 'export'] as Tab[]).map((id) => (
             <button
               key={id}
               type="button"
               className={tab === id ? 'is-on' : ''}
               onClick={() => setTab(id)}
             >
-              {id === 'photo' ? 'Photo' : id === 'layout' ? 'Layout' : id === 'copy' ? 'Copy' : 'Export'}
+              {id === 'photo'
+                ? 'Photo'
+                : id === 'elements'
+                  ? 'Elements'
+                  : id === 'layout'
+                    ? 'Layout'
+                    : id === 'copy'
+                      ? 'Copy'
+                      : 'Export'}
             </button>
           ))}
         </div>
@@ -702,7 +782,7 @@ export default function App() {
                           className={slot === i ? 'is-on' : ''}
                           onClick={() => setSlot(i)}
                         >
-                          Slot {i + 1}
+                          Photo {i + 1}
                         </button>
                       ))}
                     </div>
@@ -720,13 +800,14 @@ export default function App() {
                       void ingestFiles(e.dataTransfer.files)
                     }}
                   >
-                    Drop a photo here, or
+                    Drop photos here, including WebP, or
                     <div style={{ marginTop: 8 }}>
                       <label className="ghost" style={{ display: 'inline-block' }}>
                         Choose a file
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/webp,image/png,image/jpeg,image/avif,.webp,.png,.jpg,.jpeg"
+                          multiple
                           hidden
                           onChange={(e) => {
                             if (e.target.files) void ingestFiles(e.target.files)
@@ -738,15 +819,23 @@ export default function App() {
                   {greyWarn ? <p className="warn">{greyWarn}</p> : null}
                   <div className="photo-grid">
                     {library.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={photo?.src === item.src ? 'is-on' : ''}
-                        onClick={() => applyPhoto(item)}
-                      >
-                        <img src={item.src} alt="" />
-                        <span>{item.name}</span>
-                      </button>
+                      <div key={item.id} className={`photo-thumb${photo?.src === item.src ? ' is-on' : ''}`}>
+                        <button type="button" className="photo-pick" onClick={() => applyPhoto(item)}>
+                          <img src={item.src} alt="" />
+                          <span>{item.name}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="photo-delete"
+                          aria-label={`Delete ${item.name}`}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            hideOrClearPhoto(item)
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
                     ))}
                   </div>
                   <div className="field" style={{ marginTop: 14 }}>
@@ -785,8 +874,13 @@ export default function App() {
             </div>
           )}
 
+          {tab === 'elements' && (
+            <ElementsInspector doc={doc} template={template} onLayout={patchLayout} />
+          )}
+
           {tab === 'layout' && (
             <>
+              <BrandInspector brand={brand} onBrand={applyBrand} />
               <LayoutInspector
                 doc={doc}
                 template={template}
@@ -950,6 +1044,9 @@ export default function App() {
                 <button type="button" className="solid" onClick={() => void doExport('png')}>
                   Export PNG
                 </button>
+                <button type="button" className="ghost" onClick={() => void doExport('webp')}>
+                  Export WebP
+                </button>
                 <button type="button" className="ghost" onClick={() => void doExport('pdf')}>
                   Export PDF
                 </button>
@@ -1007,7 +1104,7 @@ export default function App() {
       </aside>
 
       <div className="export-hidden" ref={exportRef} aria-hidden="true">
-        <TemplateCanvas template={template} size={size} doc={doc} exportId="export-artboard" />
+              <TemplateCanvas template={template} size={size} doc={doc} exportId="export-artboard" brand={brand} />
       </div>
       <div className="export-hidden" aria-hidden="true">
         {documentState.pages.map((page, i) => {
@@ -1021,6 +1118,7 @@ export default function App() {
                 doc={page}
                 pageNumber={i + 1}
                 pageCount={documentState.pages.length}
+                brand={brand}
               />
             </div>
           )
@@ -1129,11 +1227,13 @@ function GalleryThumb({
   template,
   active,
   doc,
+  brand,
   onChoose,
 }: {
   template: TemplateDef
   active: boolean
   doc: StudioDoc
+  brand: BrandProfile
   onChoose: () => void
 }) {
   const ref = useRef<HTMLButtonElement>(null)
@@ -1168,7 +1268,7 @@ function GalleryThumb({
             className="thumb-scale"
             style={{ transform: `scale(${scale})`, width: previewSize.width, height: previewSize.height }}
           >
-            <TemplateCanvas template={template} size={previewSize} doc={doc} />
+            <TemplateCanvas template={template} size={previewSize} doc={doc} brand={brand} />
           </div>
         ) : null}
       </div>
@@ -1176,7 +1276,7 @@ function GalleryThumb({
         <strong>
           {template.code} {template.name}
         </strong>
-        <span>{template.job}</span>
+        <span>{template.useFor ?? template.job}</span>
       </div>
     </button>
   )

@@ -236,6 +236,21 @@ export function styleForPart(
   return 'outlined'
 }
 
-export function isStyleablePart(partId: string): boolean {
-  return partId.includes('stage-') || partId.includes('window-') || partId.includes('facade-')
+export function isStyleablePart(_partId: string): boolean {
+  return true
+}
+
+export function purgeElementParts(
+  layout: LayoutState,
+  elementId: string,
+): Pick<LayoutState, 'partColours' | 'partStyles' | 'selectedPart'> {
+  const prefix = `${elementId}::`
+  const partColours = Object.fromEntries(
+    Object.entries(layout.partColours ?? {}).filter(([key]) => !key.startsWith(prefix)),
+  )
+  const partStyles = Object.fromEntries(
+    Object.entries(layout.partStyles ?? {}).filter(([key]) => !key.startsWith(prefix)),
+  )
+  const selectedPart = layout.selectedPart?.startsWith(prefix) ? '' : layout.selectedPart
+  return { partColours, partStyles, selectedPart }
 }

@@ -28,6 +28,8 @@ type Props = {
   onSelectPart?: (partId: string, x: number, y: number) => void
   onSelectElement?: (layerId: string) => void
   onMoveElement?: (layerId: string, x: number, y: number) => void
+  onSelectPhoto?: (slot: number) => void
+  brand?: import('../types').BrandProfile
   pageNumber?: number
   pageCount?: number
 }
@@ -166,6 +168,8 @@ export function TemplateCanvas({
   onSelectPart,
   onSelectElement,
   onMoveElement,
+  onSelectPhoto,
+  brand,
   pageNumber,
   pageCount,
 }: Props) {
@@ -197,13 +201,17 @@ export function TemplateCanvas({
 
   return (
     <CanvasProvider
-      value={canvasValue(doc, interactive, { onCopy, onSelectCopy, onSelectPart, onSelectElement, onMoveElement })}
+      value={canvasValue(doc, interactive, { onCopy, onSelectCopy, onSelectPart, onSelectElement, onMoveElement, onSelectPhoto, brand })}
     >
     <div
       className={`artboard ${artboardSlotClass(doc.layout)}`}
       id={exportId}
       data-template={template.id}
-      style={canvasStyle}
+      style={{
+        ...canvasStyle,
+        ['--copy-x' as string]: `${doc.layout.copyOffsetX ?? 0}%`,
+        ['--copy-y' as string]: `${doc.layout.copyOffsetY ?? 0}%`,
+      }}
     >
       {template.category === 'report' ? (
         <Folio surface={surface} page={pageNumber} pages={pageCount} pad={pad(size)} />
@@ -323,10 +331,11 @@ function S01({ size, doc, s = 1, photo, interactive, pan }: Inner) {
   const titleTop = layout.maskAnchor.startsWith('lower')
   return (
     <>
-      <PhotoFrame photo={photo!} treated style={{ position: 'absolute', inset: 0 }} />
+      <PhotoFrame photo={photo!} treated slot={0} style={{ position: 'absolute', inset: 0 }} />
       <div style={maskBox(layout.maskAnchor, layout.maskWidth, size.width, size.height)}>
         <PhotoFrame
           photo={photo!}
+        slot={0}
           clipPath={windowClip(layout.maskMirror)}
           interactive={interactive}
           onPan={pan}
@@ -392,6 +401,7 @@ function S02({ size, doc, s = 1, photo, interactive, pan }: Inner) {
       >
         <PhotoFrame
           photo={photo!}
+        slot={0}
           interactive={interactive}
           onPan={pan}
           style={{ width: '100%', height: '100%' }}
@@ -596,6 +606,7 @@ function S05({ size, doc, s = 1, photo, interactive, pan }: Inner) {
       >
         <PhotoFrame
           photo={photo!}
+        slot={0}
           interactive={interactive}
           onPan={pan}
           style={{ width: '100%', height: '100%' }}
@@ -723,55 +734,64 @@ function B01({ size, doc, photo, interactive, pan }: Inner) {
   const surface = doc.surface
   const layout = doc.layout
   const p = pad(size)
+  const band = Math.min(48, Math.max(34, layout.maskWidth || 38))
   return (
     <>
       <PhotoFrame
         photo={photo!}
+        slot={0}
         interactive={interactive}
         onPan={pan}
         style={{ position: 'absolute', inset: 0 }}
       />
-      <div style={maskBox(layout.maskAnchor, layout.maskWidth, size.width, size.height)}>
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: ground(surface),
-            clipPath: windowClip(layout.maskMirror),
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            left: '18%',
-            right: '16%',
-            top: '28%',
-            bottom: '22%',
-            display: 'flex',
-            alignItems: 'center',
-          }}
-        >
-          <Title size={pt(36)} color={ink(surface)} style={{ whiteSpace: 'pre-line' }}>
-            {doc.copy.mainLine}
-          </Title>
-        </div>
-      </div>
       <div
+        data-band="vertical"
         style={{
           position: 'absolute',
-          left: 0,
-          right: 0,
+          top: 0,
           bottom: 0,
-          background: '#14171C',
-          padding: `${p * 0.45}px ${p}px`,
+          left: 0,
+          width: `${band}%`,
+          background: ground(surface),
+          padding: `${p * 0.9}px ${p * 0.72}px`,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'flex-end',
+          boxSizing: 'border-box',
+          overflow: 'hidden',
         }}
       >
-        <Body size={pt(15)} color="#F4F6F8" weight={500}>
-          {doc.copy.name}
-        </Body>
-        <Body size={pt(13.5)} color="#F4F6F8">
-          {doc.copy.descriptor}
-        </Body>
+        <div
+          className="copy-stack"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+            maxWidth: '100%',
+            overflowWrap: 'anywhere',
+          }}
+        >
+          {layout.showHeadline !== false ? (
+            <Title
+              size={pt(34)}
+              color={ink(surface)}
+              copyKey="mainLine"
+              style={{ whiteSpace: 'pre-line', maxWidth: '100%', overflowWrap: 'anywhere' }}
+            >
+              {doc.copy.mainLine}
+            </Title>
+          ) : null}
+          {layout.showSubtitle !== false ? (
+            <Body size={pt(14)} color={mutedInk(surface)} copyKey="descriptor" slot="subhead">
+              {doc.copy.descriptor}
+            </Body>
+          ) : null}
+          {layout.showFooter !== false ? (
+            <Body size={pt(13)} color={ink(surface)} weight={600} copyKey="name" slot="footer">
+              {doc.copy.name}
+            </Body>
+          ) : null}
+        </div>
       </div>
     </>
   )
@@ -795,6 +815,7 @@ function B02({ size, doc, photo, interactive, pan }: Inner) {
       <div style={photoStyle}>
         <PhotoFrame
           photo={photo!}
+        slot={0}
           interactive={interactive}
           onPan={pan}
           style={{ width: '100%', height: '100%' }}
@@ -883,6 +904,7 @@ function B03({ size, doc, photoA, photoB, interactive, panA, panB }: Inner) {
         <div style={{ width: maskW, transform: `translateY(${raise}px)` }}>
           <PhotoFrame
             photo={photoA!}
+            slot={0}
             clipPath={windowClip(false)}
             interactive={interactive}
             onPan={panA}
@@ -895,6 +917,7 @@ function B03({ size, doc, photoA, photoB, interactive, panA, panB }: Inner) {
         <div style={{ width: maskW, transform: `translateY(${-raise}px)` }}>
           <PhotoFrame
             photo={photoB!}
+            slot={1}
             clipPath={windowClip(true)}
             interactive={interactive}
             onPan={panB}
@@ -930,6 +953,7 @@ function B04({ size, doc, photo, interactive, pan }: Inner) {
       >
         <PhotoFrame
           photo={photo!}
+        slot={0}
           clipPath={layout.photoEdge === 'window' ? windowClip(!photoLeft) : undefined}
           interactive={interactive}
           onPan={pan}
@@ -998,6 +1022,7 @@ function B05({ size, doc, photo, interactive, pan }: Inner) {
               {n === 1 && doc.layout.photoOn ? (
                 <PhotoFrame
                   photo={photo!}
+            slot={0}
                   clipPath={windowClip(false)}
                   interactive={interactive}
                   onPan={pan}
@@ -1116,7 +1141,7 @@ function B06({ size, doc }: Inner) {
 function R01({ size, doc, photo, interactive, pan }: Inner) {
   const surface = doc.surface
   const layout = doc.layout
-  const p = pad(size)
+  const p = pad(size) + 22
   const count = layout.figureCount
   const figures = (
     <div
@@ -1160,6 +1185,7 @@ function R01({ size, doc, photo, interactive, pan }: Inner) {
       {layout.photoOn ? (
         <PhotoFrame
           photo={photo!}
+        slot={0}
           clipPath={windowClip(false)}
           interactive={interactive}
           onPan={pan}
@@ -1241,7 +1267,7 @@ function R02({ size, doc }: Inner) {
 function R03({ size, doc, photo, interactive, pan }: Inner) {
   const layout = doc.layout
   const surface = doc.surface
-  const p = pad(size)
+  const p = pad(size) + 22
   const photoRight = layout.photoSide !== 'left'
   const photoW = size.width * (layout.maskWidth / 100)
   const paras = leadIns(doc.copy.body)
@@ -1280,6 +1306,7 @@ function R03({ size, doc, photo, interactive, pan }: Inner) {
         <div style={{ width: photoW, display: 'flex', flexDirection: 'column' }}>
           <PhotoFrame
             photo={photo!}
+            slot={0}
             clipPath={windowClip(layout.maskMirror)}
             interactive={interactive}
             onPan={pan}
@@ -1300,7 +1327,7 @@ function R04({ size, doc }: Inner) {
   const n = layout.columns
   const panels: Surface[] = n === 2 ? ['mist', 'cobalt'] : ['mist', 'paper', 'cobalt']
   return (
-    <div style={{ position: 'absolute', inset: 0, background: '#F4F6F8', padding: p }}>
+    <div style={{ position: 'absolute', inset: 0, background: '#F4F6F8', padding: p, paddingTop: p + 22 }}>
       <Title size={pt(36)} color="#14171C">
         {doc.copy.heading}
       </Title>
@@ -1500,6 +1527,7 @@ function L02({ size, doc, photo, interactive, pan }: Inner) {
       {layout.photoOn ? (
         <PhotoFrame
           photo={photo!}
+        slot={0}
           clipPath={layout.photoSide === 'side' ? windowClip(false) : undefined}
           interactive={interactive}
           onPan={pan}
@@ -1569,6 +1597,7 @@ function L03({ size, doc, photo, interactive, pan }: Inner) {
       >
         <PhotoFrame
           photo={photo!}
+        slot={0}
           clipPath={layout.join === 'window' ? windowClip(false) : undefined}
           interactive={interactive}
           onPan={pan}

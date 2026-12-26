@@ -162,6 +162,7 @@ function Photo({
       photo={photoAt(doc, slot)}
       clipPath={clip}
       interactive={interactive}
+      slot={slot}
       onPan={interactive && onPan ? (x, y) => onPan(slot, x, y) : undefined}
       style={style}
     />
@@ -242,6 +243,7 @@ function JoinBite({
 }
 
 function Mark({ template, doc, size }: { template: TemplateDef; doc: StudioDoc; size: SizeSpec }) {
+  const canvas = useCanvas()
   if (!doc.layout.showLogo) return null
   if (template.logo === 'svg') {
     return <Logo surface={doc.surface} height={size.medium === 'social' ? 32 * unit(size) : 28} />
@@ -249,7 +251,7 @@ function Mark({ template, doc, size }: { template: TemplateDef; doc: StudioDoc; 
   if (template.logo === 'name') {
     return (
       <Body size={bodySize(size, 28, 11)} color={ink(doc.surface)} weight={600}>
-        {copy(doc, 'name', 'Dreamline Developments')}
+        {copy(doc, 'name', canvas?.brand?.companyName || 'Dreamline Developments')}
       </Body>
     )
   }
@@ -261,6 +263,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
   const surface = doc.surface
   const layout = doc.layout
   const p = pad(size)
+  const topPad = template.category === 'report' ? p + 28 : p
   const inkColour = ink(surface)
   const canvas = useCanvas()
 
@@ -434,7 +437,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
       ? Math.min(innerW * 0.92, maxPhotoH / WINDOW_RATIO)
       : Math.min((innerW - gapPx) / 2, maxPhotoH / WINDOW_RATIO)
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Title size={titleSize(size, 52, 24)} color={inkColour}>
           {copy(doc, 'title', copy(doc, 'heading'))}
         </Title>
@@ -494,7 +497,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
     const align = layout.figurePos === 'centre' ? 'center' : layout.figurePos === 'right' ? 'flex-end' : 'flex-start'
     return (
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ flex: 1, padding: p, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ flex: 1, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column' }}>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: align }}>
             <HeroNumber
               value={copy(doc, 'figure')}
@@ -568,7 +571,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
   if (family === 'lot-divider') {
     const photoLeft = layout.photoSide !== 'right'
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Title size={titleSize(size, 52, 26)} color={inkColour}>
           {copy(doc, 'title', copy(doc, 'heading'))}
         </Title>
@@ -616,7 +619,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
       'to-come': copy(doc, 'stateToCome', 'To come'),
     }
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column' }}>
         <Title size={titleSize(size, 48, 24)} color={inkColour}>
           {copy(doc, 'title', copy(doc, 'heading'))}
         </Title>
@@ -746,7 +749,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
         style={{
           position: 'absolute',
           inset: 0,
-          padding: p,
+          padding: p, paddingTop: topPad,
           display: 'flex',
           flexDirection: 'column',
           justifyContent: justify,
@@ -821,7 +824,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
   if (family === 'photo-band' || family === 'materials' || family === 'stepped-strip') {
     const stepped = family === 'stepped-strip'
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column' }}>
         <Title size={titleSize(size, 44, 24)} color={inkColour}>
           {copy(doc, 'title', copy(doc, 'heading'))}
         </Title>
@@ -862,7 +865,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
     if (family === 'suburb-lockup' || photoBottom) {
       return (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ padding: p, flex: 1 }}>
+          <div style={{ padding: p, paddingTop: topPad, flex: 1 }}>
             <Title size={titleSize(size, 72, 32)} color={inkColour}>
               {copy(doc, 'title', copy(doc, 'heading'))}
             </Title>
@@ -918,7 +921,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
             />
           ) : null}
         </div>
-        <div style={{ flex: 1, padding: p, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+        <div style={{ flex: 1, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           <div>
             <Title size={titleSize(size, 48, 26)} color={inkColour}>
               {copy(doc, 'title', copy(doc, 'heading'))}
@@ -945,7 +948,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
     const n = layout.columns || template.recipe?.columns || 3
     const stacked = size.height > size.width && n >= 3
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column' }}>
         {template.photoSlots > 0 && layout.photoOn ? (
           <Photo
             doc={doc}
@@ -999,7 +1002,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
     const photoOn = template.photoSlots > 0 && layout.photoOn !== false
     const textWidth = photoOn ? '52%' : '80%'
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column' }}>
         <Title size={titleSize(size, 48, 28)} color={inkColour} style={{ maxWidth: textWidth }}>
           {copy(doc, 'heading', copy(doc, 'title'))}
         </Title>
@@ -1038,7 +1041,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
   if (family === 'facts-stack' || family === 'pipeline') {
     const row = template.recipe?.grid === '1x4'
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column' }}>
         <Title size={titleSize(size, 40, 24)} color={inkColour}>
           {copy(doc, 'heading')}
         </Title>
@@ -1103,7 +1106,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
         style={{
           position: 'absolute',
           inset: 0,
-          padding: p,
+          padding: p, paddingTop: topPad,
           display: 'flex',
           flexDirection: 'column',
           justifyContent: layout.textPos === 'centre' ? 'center' : 'space-between',
@@ -1169,7 +1172,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
     const count = layout.figureCount || template.recipe?.figures || 4
     const cols = template.recipe?.grid === '1x4' ? 4 : 2
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', gap: 24 }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', gap: 24 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <Title size={titleSize(size, 40, 26)} color={inkColour}>
             {copy(doc, 'heading')}
@@ -1220,7 +1223,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
   if (family === 'marginalia') {
     const noteRight = layout.photoSide !== 'left'
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', flexDirection: noteRight ? 'row' : 'row-reverse', gap: 28 }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: noteRight ? 'row' : 'row-reverse', gap: 28 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <Title size={titleSize(size, 40, 24)} color={inkColour}>
             {copy(doc, 'heading')}
@@ -1238,7 +1241,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
 
   if (family === 'compare-rows') {
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad }}>
         <Title size={titleSize(size, 40, 26)} color={inkColour}>
           {copy(doc, 'heading')}
         </Title>
@@ -1263,7 +1266,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
     const max = Math.max(...lots.map((lot) => lot.sqm), 1)
     const total = totalSqm(lots)
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: p + 16, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad + 16, display: 'flex', flexDirection: 'column' }}>
         <Title size={titleSize(size, 40, 28)} color={inkColour} copyKey="heading">
           {copy(doc, 'heading')}
         </Title>
@@ -1348,7 +1351,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
 
   if (family === 'letter') {
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', gap: 24 }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', gap: 24 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <Title size={titleSize(size, 40, 24)} color={inkColour}>
             {copy(doc, 'heading')}
@@ -1395,7 +1398,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
     const grounds: Surface[] = ['mist', 'paper', 'cobalt', 'basalt', 'paper', 'mist']
     return (
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ padding: p }}>
+        <div style={{ padding: p, paddingTop: topPad }}>
           <Title size={titleSize(size, 40, 24)} color={inkColour}>
             {copy(doc, 'heading')}
           </Title>
@@ -1432,7 +1435,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
           style={{
             flex: 1,
             background: ground(surface),
-            padding: p,
+            padding: p, paddingTop: topPad,
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
@@ -1497,7 +1500,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
             flexDirection: photoRight ? 'row' : 'row-reverse',
           }}
         >
-          <div style={{ flex: 1, padding: p, display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+          <div style={{ flex: 1, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
             {copyBlock}
           </div>
           <Photo
@@ -1511,7 +1514,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
       )
     }
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column', gap: 14 }}>
         {template.photoSlots > 0 && layout.photoOn !== false ? (
           <Photo
             doc={doc}
@@ -1580,7 +1583,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
   }
 
   return (
-    <div style={{ position: 'absolute', inset: 0, padding: p }}>
+    <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad }}>
       <Title size={titleSize(size, 48, 24)} color={inkColour}>
         {template.name}
       </Title>

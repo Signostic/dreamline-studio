@@ -67,6 +67,8 @@ export const DEFAULT_LAYOUT: LayoutState = {
   projectCount: 4,
   qaCount: 3,
   bulletCount: 3,
+  copyOffsetX: 0,
+  copyOffsetY: 0,
 }
 
 export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
@@ -97,6 +99,8 @@ export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
   merged.buildingFloors = clamp(merged.buildingFloors, 2, 12)
   merged.buildingBays = clamp(merged.buildingBays, 1, 6)
   merged.accentIndex = Math.max(0, merged.accentIndex)
+  merged.copyOffsetX = clamp(merged.copyOffsetX ?? 0, -25, 25)
+  merged.copyOffsetY = clamp(merged.copyOffsetY ?? 0, -25, 25)
   merged.elements = cloneLayers(
     normaliseLayers(partial?.elements ?? merged.elements, merged.archElement, merged.graphicCorner),
   )

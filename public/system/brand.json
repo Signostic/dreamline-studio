@@ -1,0 +1,566 @@
+{
+  "id": "cobalt",
+  "name": "Dreamline Developments \u2014 Cobalt",
+  "version": "6.0.0",
+  "date": "2026-12-26",
+  "locale": "en-AU",
+  "whoWeAre": "Dreamline Developments is a Brisbane property developer. We find land, secure approval and turn it into addresses.",
+  "whoWeAreMore": "Founded in 2016, we developed Sky Gardens, 112 apartments in Upper Mount Gravatt, and turned one Mansfield block into six lots.",
+  "entity": {
+    "legalName": "Dreamline Development Corporation Pty Ltd",
+    "tradingName": "Dreamline Developments",
+    "abn": "38 619 574 202",
+    "director": "Ben Ferris",
+    "foundedYear": 2016,
+    "email": "hello@dreamlinedevelopments.com.au",
+    "website": "dreamlinedevelopments.com.au",
+    "phone": "",
+    "address": "",
+    "magazine": "Placed"
+  },
+  "beliefs": [
+    {
+      "belief": "People first.",
+      "line": "We know who a home is for before we draw it.",
+      "lineStatus": "draft"
+    },
+    {
+      "belief": "Let the land lead.",
+      "line": "We walk every site before we plan it.",
+      "lineStatus": "draft"
+    },
+    {
+      "belief": "We'd live here.",
+      "line": "If we wouldn't, we draw it again.",
+      "lineStatus": "draft"
+    },
+    {
+      "belief": "Say it. Do it.",
+      "line": "You get a date. If it moves, you hear it from us first.",
+      "lineStatus": "approved"
+    },
+    {
+      "belief": "Think in generations.",
+      "line": "We choose what lasts and what can be fixed.",
+      "lineStatus": "draft"
+    }
+  ],
+  "messaging": {
+    "mainLine": "Life, better placed",
+    "mainLineTwoLines": "Life,\nbetter placed",
+    "mainLineBreakRule": "Break after the comma when set on two lines. No full stop in titles.",
+    "audienceHeadlines": {
+      "everyone": "Life, better placed",
+      "buyers": "We'd live here",
+      "landowners": "Land into addresses",
+      "institutions": "Made to outlast us"
+    },
+    "voiceTraits": [
+      {
+        "trait": "Plain, not dull",
+        "rule": "Short words, with a picture in them."
+      },
+      {
+        "trait": "Exact, not cold",
+        "rule": "A number, a date and a name."
+      },
+      {
+        "trait": "Warm, not chummy",
+        "rule": "Like a good neighbour, not a mate."
+      },
+      {
+        "trait": "Sure, not loud",
+        "rule": "Show the proof. Skip the big claim."
+      }
+    ],
+    "voice": "Company voice ('we'). No team or new people claims. Ben's name only as contact. Always say 'developed', never 'built'. Australian English."
+  },
+  "projects": [
+    {
+      "name": "Sky Gardens",
+      "address": "1 to 5 Cremin Street, Upper Mount Gravatt",
+      "scale": "112 apartments",
+      "credit": "Developed by Dreamline Developments",
+      "rules": [
+        "'112' lines only on Sky Gardens pieces.",
+        "No completion dates.",
+        "Evening photographs require photographer or agent written permission before public use, and full-size originals before print."
+      ]
+    },
+    {
+      "name": "Weedon Street",
+      "address": "62 Weedon Street, Mansfield",
+      "scale": "Land subdivision, 1 block into 6 lots (13,930 sqm total)",
+      "lotsSqm": [
+        760,
+        1735,
+        2112,
+        2206,
+        2113,
+        5004
+      ],
+      "credit": "Developed by Dreamline Developments",
+      "rules": [
+        "NEVER call it homes or a residential development.",
+        "Drawings carry 'Drawing, not a survey plan.'"
+      ]
+    },
+    {
+      "name": "58 Menser Street",
+      "address": "58 Menser Street, Calamvale",
+      "scale": "Approval secured for 23 lots",
+      "credit": "Approval secured for 23 lots by Menser Projects, led by our director, site then sold",
+      "rules": [
+        "NEVER say 'Gemview Estate', '24 lots' or 'developed'.",
+        "No photographs of the finished estate.",
+        "Drawings carry 'Drawing, not a survey plan.'"
+      ]
+    },
+    {
+      "name": "1 Trudgian Street",
+      "address": "1 Trudgian Street, Sunnybank",
+      "scale": "42 homes (24 townhouses, 18 apartments), 8,910 sqm",
+      "credit": "Approval secured by Dreamline Developments, site then sold",
+      "rules": [
+        "NEVER say developed or completed."
+      ]
+    }
+  ],
+  "restrictions": [
+    "Never show Evvien, BlueCHP, AVJennings or Covecorp work as Dreamline's; written consent required.",
+    "Do not offer development management, superintendency or paid services to not-for-profits in public pieces. No licence talk.",
+    "Phone and street address stay blank; leave them out where a gap would look odd.",
+    "No invented facts, figures, quotes or awards. Example figures say so.",
+    "Leave out: tags and pills, a lot of italics, serif fonts, negative letter spacing, over-detailed diagrams, too many dividers, outlined containers, wordy or repeated text, numbered sections, small headings above headings, dithering, rounded corners, capitals for effect, gradients, full stops in titles."
+  ],
+  "colours": {
+    "core": {
+      "white": {
+        "hex": "#FFFFFF",
+        "rgb": "255, 255, 255",
+        "cmyk": "0, 0, 0, 0",
+        "share": "48% (with Paper)",
+        "role": "Room to breathe"
+      },
+      "paper": {
+        "hex": "#F4F6F8",
+        "rgb": "244, 246, 248",
+        "cmyk": "3, 2, 1, 0",
+        "share": "48% (with White)",
+        "role": "Room to breathe, Ground 2"
+      },
+      "cobalt": {
+        "hex": "#2450E0",
+        "rgb": "36, 80, 224",
+        "cmyk": "88, 70, 0, 0",
+        "share": "25%",
+        "role": "Loud lines, charts, choices, logo building on light and dark"
+      },
+      "basalt": {
+        "hex": "#14171C",
+        "rgb": "20, 23, 28",
+        "cmyk": "70, 60, 50, 85",
+        "share": "19%",
+        "role": "Questions, captions, text, dark ground"
+      },
+      "mist": {
+        "hex": "#DFE3E8",
+        "rgb": "223, 227, 232",
+        "cmyk": "11, 7, 5, 0",
+        "share": "5%",
+        "role": "Panels"
+      },
+      "steel": {
+        "hex": "#8D949D",
+        "rgb": "141, 148, 157",
+        "cmyk": "45, 35, 30, 5",
+        "share": "lines only",
+        "role": "Lines only"
+      }
+    },
+    "accents": {
+      "deepCoral": {
+        "hex": "#C93312",
+        "rgb": "201, 51, 18",
+        "cmyk": "15, 92, 100, 5",
+        "ground": "white/light",
+        "textOnIt": "#FFFFFF",
+        "contrast": 5.3,
+        "rule": "1% to 4% of a piece, one message a page, never in logo or headings, never beside Lamp"
+      },
+      "lamp": {
+        "hex": "#FFB81C",
+        "rgb": "255, 184, 28",
+        "cmyk": "0, 31, 95, 0",
+        "ground": "Cobalt or Basalt",
+        "textOnIt": "#14171C",
+        "contrast": 10.4,
+        "rule": "1% to 4% of a piece, one message a page, never in logo or headings, never beside Deep coral"
+      },
+      "smallDarkTextAccent": {
+        "hex": "#7D9BFF",
+        "role": "Small text accents on dark only, never the logo"
+      }
+    },
+    "stepJobs": {
+      "1": "Resting ground \u2014 A quiet panel",
+      "2": "Pointed-at ground \u2014 The same panel under a mouse",
+      "3": "Pressed ground \u2014 The same panel, chosen or pressed",
+      "4": "Divider \u2014 A line, only when space is not enough",
+      "5": "Divider, pointed at \u2014 The same line under a mouse",
+      "6": "Edge \u2014 The outline of a box people must find",
+      "7": "High contrast ground \u2014 A solid button, block or whole page",
+      "8": "High contrast, pointed at \u2014 The same block under a mouse",
+      "9": "Second text \u2014 Hints, dates and captions",
+      "10": "Main text \u2014 Everything people read"
+    },
+    "tenStepsLight": {
+      "stone": [
+        "#F4F6F8",
+        "#EAEDF1",
+        "#DFE3E8",
+        "#C6CCD4",
+        "#A6ADB7",
+        "#8D949D",
+        "#14171C",
+        "#323943",
+        "#4A525E",
+        "#14171C"
+      ],
+      "cobalt": [
+        "#F1F4FF",
+        "#E3EAFF",
+        "#C9D6FF",
+        "#A9BDFF",
+        "#7D9BFF",
+        "#5478EC",
+        "#2450E0",
+        "#14278A",
+        "#1A3BB0",
+        "#0C1A5C"
+      ],
+      "alert": [
+        "#FFF4F0",
+        "#FFE5DD",
+        "#FFD0C3",
+        "#F8B09C",
+        "#EE8A6E",
+        "#DE5A38",
+        "#C93312",
+        "#A32409",
+        "#9A2208",
+        "#4F1203"
+      ]
+    },
+    "tenStepsDark": {
+      "stone": [
+        "#20252D",
+        "#29303A",
+        "#323943",
+        "#3D4550",
+        "#5F6874",
+        "#8D949D",
+        "#DFE3E8",
+        "#FFFFFF",
+        "#C6CCD4",
+        "#FFFFFF"
+      ],
+      "cobalt": [
+        "#1A2340",
+        "#1F2B52",
+        "#26345F",
+        "#34498C",
+        "#4A65C2",
+        "#7D9BFF",
+        "#2450E0",
+        "#3B63E6",
+        "#A9BDFF",
+        "#E3EAFF"
+      ],
+      "alert": [
+        "#2B2415",
+        "#382D13",
+        "#493A12",
+        "#6A5214",
+        "#A8842C",
+        "#D49A1E",
+        "#FFB81C",
+        "#FFD06A",
+        "#FFC94D",
+        "#FFF0CC"
+      ]
+    },
+    "charts": {
+      "allowed": [
+        "#E3EAFF",
+        "#C9D6FF",
+        "#A9BDFF",
+        "#7D9BFF",
+        "#2450E0",
+        "#14278A",
+        "#14171C",
+        "#DFE3E8",
+        "#FFFFFF",
+        "#C93312",
+        "#FFB81C"
+      ],
+      "kinds": [
+        "solid (done)",
+        "wide solid stripes (under way \u2014 never CSS gradient)",
+        "empty outlined (to come)"
+      ]
+    }
+  },
+  "typography": {
+    "headingFont": "Red Hat Display",
+    "headingWeight": 700,
+    "bodyFont": "Hanken Grotesk",
+    "fallbacks": {
+      "office": "Aptos",
+      "system": "Arial"
+    },
+    "letterSpacing": "0em",
+    "titleLineHeight": 1.05,
+    "bodyLineHeight": 1.45,
+    "minimumPrintPt": 12,
+    "minimumReportTablePt": 10.5,
+    "styles": {
+      "titles": [
+        {
+          "name": "Title 72",
+          "printPt": 54,
+          "screenPx": 72,
+          "screenLhPx": 72,
+          "phonePx": 44,
+          "job": "One loud line on a page"
+        },
+        {
+          "name": "Title 64",
+          "printPt": 48,
+          "screenPx": 64,
+          "screenLhPx": 66,
+          "phonePx": 42,
+          "job": "The title of a main page"
+        },
+        {
+          "name": "Title 56",
+          "printPt": 42,
+          "screenPx": 56,
+          "screenLhPx": 58,
+          "phonePx": 38,
+          "job": "The title of an inside page"
+        },
+        {
+          "name": "Title 48",
+          "printPt": 36,
+          "screenPx": 48,
+          "screenLhPx": 52,
+          "phonePx": 36,
+          "job": "The start of a new part"
+        },
+        {
+          "name": "Title 40",
+          "printPt": 30,
+          "screenPx": 40,
+          "screenLhPx": 44,
+          "phonePx": 32,
+          "job": "A heading inside a part"
+        },
+        {
+          "name": "Title 32",
+          "printPt": 24,
+          "screenPx": 32,
+          "screenLhPx": 37,
+          "phonePx": 28,
+          "job": "A quiet line in open space"
+        },
+        {
+          "name": "Title 25",
+          "printPt": 19,
+          "screenPx": 25,
+          "screenLhPx": 29,
+          "phonePx": 23,
+          "job": "The name of a card or panel"
+        },
+        {
+          "name": "Title 21",
+          "printPt": 16,
+          "screenPx": 21,
+          "screenLhPx": 26,
+          "phonePx": 20,
+          "job": "The smallest title"
+        }
+      ],
+      "reading": [
+        {
+          "name": "Reading 24",
+          "printPt": 18,
+          "screenPx": 24,
+          "screenLhPx": 36,
+          "job": "The opening line of a page"
+        },
+        {
+          "name": "Reading 20",
+          "printPt": 15,
+          "screenPx": 20,
+          "screenLhPx": 30,
+          "job": "Short marketing copy, a quote"
+        },
+        {
+          "name": "Reading 18",
+          "printPt": 13.5,
+          "screenPx": 18,
+          "screenLhPx": 28,
+          "job": "Everyday reading. Use this first"
+        },
+        {
+          "name": "Reading 16",
+          "printPt": 12,
+          "screenPx": 16,
+          "screenLhPx": 24,
+          "job": "Notes, hints and tight panels"
+        }
+      ],
+      "labels": [
+        {
+          "name": "Label 20",
+          "printPt": 15,
+          "screenPx": 20,
+          "screenLhPx": 28,
+          "job": "The name of a group of boxes"
+        },
+        {
+          "name": "Label 18",
+          "printPt": 13.5,
+          "screenPx": 18,
+          "screenLhPx": 24,
+          "job": "Above a box, on a menu, in a tab"
+        },
+        {
+          "name": "Label 17",
+          "printPt": 13,
+          "screenPx": 17,
+          "screenLhPx": 22,
+          "job": "Table headings and rows"
+        },
+        {
+          "name": "Label 16",
+          "printPt": 12,
+          "screenPx": 16,
+          "screenLhPx": 20,
+          "job": "Dates and small print"
+        }
+      ],
+      "figures": [
+        {
+          "name": "Figure 96",
+          "printPt": 72,
+          "screenPx": 96,
+          "screenLhPx": 92,
+          "job": "One true figure, alone"
+        },
+        {
+          "name": "Figure 56",
+          "printPt": 42,
+          "screenPx": 56,
+          "screenLhPx": 56,
+          "job": "A figure in a panel"
+        },
+        {
+          "name": "Figure 32",
+          "printPt": 24,
+          "screenPx": 32,
+          "screenLhPx": 36,
+          "job": "A figure beside its name"
+        },
+        {
+          "name": "Figure 18",
+          "printPt": 13.5,
+          "screenPx": 18,
+          "screenLhPx": 24,
+          "job": "Figures in a table"
+        }
+      ],
+      "buttons": {
+        "heightsPx": [
+          44,
+          52,
+          64
+        ],
+        "corners": "0px (square)"
+      }
+    }
+  },
+  "logo": {
+    "placement": "Once, on the last page beside the contact details, in brochures, statements, reports and slides. Cover has the name in plain type. No logo at the top of inside pages. Always on cards, letterhead, invoices, signs, email signatures and website header.",
+    "onBasalt": "True Cobalt #2450E0 with white. Never #6E95FF or #7D9BFF in the logo.",
+    "clearSpace": "Height of the small building on every side.",
+    "minimumSize": {
+      "fullLogo": "30 mm or 120 px",
+      "tallBuildingAlone": "5 mm or 16 px"
+    },
+    "files": {
+      "onLight": [
+        "logo/horizontal.svg",
+        "logo/stacked.svg",
+        "logo/mark-only.svg",
+        "logo/with-tagline-horizontal.svg"
+      ],
+      "onCobalt": [
+        "logo/on-cobalt-horizontal.svg",
+        "logo/on-cobalt-stacked.svg",
+        "logo/avatar-cobalt.svg"
+      ],
+      "onBasalt": [
+        "logo/reversed-horizontal.svg",
+        "logo/reversed-stacked.svg",
+        "logo/reversed-mark.svg",
+        "logo/with-tagline-reversed.svg",
+        "logo/avatar-basalt.svg"
+      ],
+      "mono": [
+        "logo/mono-black-horizontal.svg",
+        "logo/mono-black-stacked.svg",
+        "logo/mono-black-mark.svg",
+        "logo/mono-white-horizontal.svg",
+        "logo/mono-white-stacked.svg",
+        "logo/mono-white-mark.svg"
+      ],
+      "small": [
+        "logo/small-size.svg",
+        "logo/small-size-mark.svg",
+        "logo/favicon.svg"
+      ]
+    }
+  },
+  "oneShape": {
+    "description": "Four-sided lot or window taken point for point from the logo. Never rounded, tilted, a pitched roof or beside the logo. Large, can run off the page.",
+    "jobs": [
+      "lot",
+      "window",
+      "frame",
+      "progress"
+    ],
+    "assets": [
+      "graphics/shape-lot-six.svg",
+      "graphics/shape-lot-six-on-basalt.svg",
+      "graphics/shape-window-building.svg",
+      "graphics/shape-window-building-on-cobalt.svg",
+      "graphics/shape-frame-mask.svg",
+      "graphics/shape-progress.svg"
+    ]
+  },
+  "photos": {
+    "eveningDir": "photos/evening/",
+    "permissionRequired": "Written permission from the photographer or agent is required before public use, and full-size originals are required before print."
+  },
+  "elevationAndMotion": {
+    "shadow": "One soft shadow is allowed on lifted or floating surfaces, replacing stacked lines underneath.",
+    "springs": [
+      "0.2s no bounce",
+      "0.32s bounce 0.08",
+      "0.42s no bounce"
+    ],
+    "reducedMotion": "Everything stops when prefers-reduced-motion is set; the still state must work without movement."
+  }
+}

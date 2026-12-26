@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 217.51 533.33" width="217.51" height="533.33" role="img" aria-label="Dreamline progress shape: solid done, wide-striped under way, empty to come">
+  <defs>
+    <clipPath id="prog-stripe-clip"><path d="M201.51 416.60 L16.00 378.00 L16.00 294.73 L201.51 356.41 L201.51 416.60"/></clipPath>
+  </defs>
+  <path d="M201.51 215.19 L16.00 99.27 L16.00 16.00 L201.51 154.94 L201.51 215.19" fill="none" stroke="#2450E0" stroke-width="5"/>
+  <path d="M201.51 315.92 L16.00 238.67 L16.00 155.40 L201.51 255.68 L201.51 315.92" fill="none" stroke="#2450E0" stroke-width="5"/>
+  <g clip-path="url(#prog-stripe-clip)">
+    <polygon points="-533,0 -517,0 16,533 0,533" fill="#2450E0"/>
+    <polygon points="-497,0 -481,0 52,533 36,533" fill="#2450E0"/>
+    <polygon points="-461,0 -445,0 88,533 72,533" fill="#2450E0"/>
+    <polygon points="-425,0 -409,0 124,533 108,533" fill="#2450E0"/>
+    <polygon points="-389,0 -373,0 160,533 144,533" fill="#2450E0"/>
+    <polygon points="-353,0 -337,0 196,533 180,533" fill="#2450E0"/>
+    <polygon points="-317,0 -301,0 232,533 216,533" fill="#2450E0"/>
+    <polygon points="-281,0 -265,0 268,533 252,533" fill="#2450E0"/>
+    <polygon points="-245,0 -229,0 304,533 288,533" fill="#2450E0"/>
+    <polygon points="-209,0 -193,0 340,533 324,533" fill="#2450E0"/>
+    <polygon points="-173,0 -157,0 376,533 360,533" fill="#2450E0"/>
+    <polygon points="-137,0 -121,0 412,533 396,533" fill="#2450E0"/>
+    <polygon points="-101,0 -85,0 448,533 432,533" fill="#2450E0"/>
+    <polygon points="-65,0 -49,0 484,533 468,533" fill="#2450E0"/>
+    <polygon points="-29,0 -13,0 520,533 504,533" fill="#2450E0"/>
+    <polygon points="7,0 23,0 556,533 540,533" fill="#2450E0"/>
+    <polygon points="43,0 59,0 592,533 576,533" fill="#2450E0"/>
+    <polygon points="79,0 95,0 628,533 612,533" fill="#2450E0"/>
+    <polygon points="115,0 131,0 664,533 648,533" fill="#2450E0"/>
+    <polygon points="151,0 167,0 700,533 684,533" fill="#2450E0"/>
+    <polygon points="187,0 203,0 736,533 720,533" fill="#2450E0"/>
+    <polygon points="223,0 239,0 772,533 756,533" fill="#2450E0"/>
+    <polygon points="259,0 275,0 808,533 792,533" fill="#2450E0"/>
+    <polygon points="295,0 311,0 844,533 828,533" fill="#2450E0"/>
+    <polygon points="331,0 347,0 880,533 864,533" fill="#2450E0"/>
+    <polygon points="367,0 383,0 916,533 900,533" fill="#2450E0"/>
+    <polygon points="403,0 419,0 952,533 936,533" fill="#2450E0"/>
+    <polygon points="439,0 455,0 988,533 972,533" fill="#2450E0"/>
+    <polygon points="475,0 491,0 1024,533 1008,533" fill="#2450E0"/>
+    <polygon points="511,0 527,0 1060,533 1044,533" fill="#2450E0"/>
+    <polygon points="547,0 563,0 1096,533 1080,533" fill="#2450E0"/>
+    <polygon points="583,0 599,0 1132,533 1116,533" fill="#2450E0"/>
+    <polygon points="619,0 635,0 1168,533 1152,533" fill="#2450E0"/>
+    <polygon points="655,0 671,0 1204,533 1188,533" fill="#2450E0"/>
+    <polygon points="691,0 707,0 1240,533 1224,533" fill="#2450E0"/>
+    <polygon points="727,0 743,0 1276,533 1260,533" fill="#2450E0"/>
+  </g>
+  <path d="M201.51 416.60 L16.00 378.00 L16.00 294.73 L201.51 356.41 L201.51 416.60" fill="none" stroke="#2450E0" stroke-width="5"/>
+  <path d="M201.51 517.33 L16.00 517.33 L16.00 434.06 L201.51 457.15 L201.51 517.33" fill="#2450E0"/>
+</svg>

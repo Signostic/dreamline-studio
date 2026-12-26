@@ -1,0 +1,215 @@
+/* Dreamline Developments — Cobalt Brand System Tokens (v6.0.0, 26 December 2026) */
+@font-face {
+  font-family: 'Red Hat Display';
+  src: url('./fonts/RedHatDisplay-VariableFont_wght.ttf') format('truetype');
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Red Hat Display';
+  src: url('./fonts/RedHatDisplay-Italic-VariableFont_wght.ttf') format('truetype');
+  font-weight: 300 900;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Hanken Grotesk';
+  src: url('./fonts/HankenGrotesk-VariableFont_wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Hanken Grotesk';
+  src: url('./fonts/HankenGrotesk-Italic-VariableFont_wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  /* Brand metadata */
+  --brand-id: "cobalt";
+  --brand-name: "Dreamline Developments — Cobalt";
+  --brand-version: "6.0.0";
+
+  /* Core brand palette */
+  --color-cobalt: #2450E0;
+  --color-basalt: #14171C;
+  --color-paper: #F4F6F8;
+  --color-white: #FFFFFF;
+  --color-mist: #DFE3E8;     /* panels */
+  --color-steel: #8D949D;    /* lines only */
+
+  /* Accents (1% to 4% of a piece, one message a page, never in logo or headings, never side by side) */
+  --color-deep-coral: #C93312;  /* on white/light (white text on it) */
+  --color-lamp: #FFB81C;        /* on Cobalt or Basalt (Basalt text on it) */
+  --color-cobalt-accent-dark: #7D9BFF; /* small text accents on dark only, never the logo */
+
+  /* Ten-step scales — Light mode (Guide pp. 10–11)
+     1–3 quiet grounds | 4–6 lines & edges | 7–8 high-contrast grounds | 9 second text | 10 main text */
+  --stone-1: #F4F6F8;
+  --stone-2: #EAEDF1;
+  --stone-3: #DFE3E8;
+  --stone-4: #C6CCD4;
+  --stone-5: #A6ADB7;
+  --stone-6: #8D949D;
+  --stone-7: #14171C;
+  --stone-8: #323943;
+  --stone-9: #4A525E;
+  --stone-10: #14171C;
+
+  --cobalt-1: #F1F4FF;
+  --cobalt-2: #E3EAFF;
+  --cobalt-3: #C9D6FF;
+  --cobalt-4: #A9BDFF;
+  --cobalt-5: #7D9BFF;
+  --cobalt-6: #5478EC;
+  --cobalt-7: #2450E0;
+  --cobalt-8: #14278A;
+  --cobalt-9: #1A3BB0;
+  --cobalt-10: #0C1A5C;
+
+  --alert-1: #FFF4F0;
+  --alert-2: #FFE5DD;
+  --alert-3: #FFD0C3;
+  --alert-4: #F8B09C;
+  --alert-5: #EE8A6E;
+  --alert-6: #DE5A38;
+  --alert-7: #C93312;
+  --alert-8: #A32409;
+  --alert-9: #9A2208;
+  --alert-10: #4F1203;
+
+  /* Semantic grounds & ink (light default) */
+  --ground-1: #FFFFFF;
+  --ground-2: #F4F6F8;
+  --color-surface: var(--ground-1);
+  --color-surface-alt: var(--ground-2);
+  --color-text: var(--stone-10);
+  --color-text-muted: var(--stone-9);
+  --color-text-on-dark: var(--color-white);
+  --color-line: var(--stone-4);
+  --color-accent: var(--alert-7);
+  --color-accent-text: var(--color-white);
+
+  /* Chart series tokens (Cobalt + tints, Basalt, Mist, white, accent only; kinds = solid, wide solid stripes, empty) */
+  --chart-cobalt-1: #E3EAFF;
+  --chart-cobalt-2: #C9D6FF;
+  --chart-cobalt-3: #A9BDFF;
+  --chart-cobalt-4: #7D9BFF;
+  --chart-cobalt-5: #2450E0;
+  --chart-cobalt-6: #14278A;
+  --chart-basalt: #14171C;
+  --chart-mist: #DFE3E8;
+  --chart-white: #FFFFFF;
+  --chart-action: #C93312;
+  --chart-action-dark: #FFB81C;
+
+  /* Typography — normal letter spacing (0) everywhere */
+  --font-heading: 'Red Hat Display', 'Aptos Display', Arial, sans-serif;
+  --font-body: 'Hanken Grotesk', 'Aptos', Arial, sans-serif;
+  --font-heading-fallback: 'Aptos Display', Arial, sans-serif;
+  --font-body-fallback: 'Aptos', Arial, sans-serif;
+  --letter-spacing: 0em;
+  --leading-title: 1.05;
+  --leading-body: 1.45;
+
+  /* Named text styles — Screen (px) & line-height (Guide pp. 15–17) */
+  /* Titles (Red Hat Display Bold 700) */
+  --title-72-size: 72px;  --title-72-lh: 72px;  --title-72-phone: 44px;  --title-72-print: 54pt;
+  --title-64-size: 64px;  --title-64-lh: 66px;  --title-64-phone: 42px;  --title-64-print: 48pt;
+  --title-56-size: 56px;  --title-56-lh: 58px;  --title-56-phone: 38px;  --title-56-print: 42pt;
+  --title-48-size: 48px;  --title-48-lh: 52px;  --title-48-phone: 36px;  --title-48-print: 36pt;
+  --title-40-size: 40px;  --title-40-lh: 44px;  --title-40-phone: 32px;  --title-40-print: 30pt;
+  --title-32-size: 32px;  --title-32-lh: 37px;  --title-32-phone: 28px;  --title-32-print: 24pt;
+  --title-25-size: 25px;  --title-25-lh: 29px;  --title-25-phone: 23px;  --title-25-print: 19pt;
+  --title-21-size: 21px;  --title-21-lh: 26px;  --title-21-phone: 20px;  --title-21-print: 16pt;
+
+  /* Reading (Hanken Grotesk Regular 400) */
+  --reading-24-size: 24px;  --reading-24-lh: 36px;  --reading-24-print: 18pt;
+  --reading-20-size: 20px;  --reading-20-lh: 30px;  --reading-20-print: 15pt;
+  --reading-18-size: 18px;  --reading-18-lh: 28px;  --reading-18-print: 13.5pt;
+  --reading-16-size: 16px;  --reading-16-lh: 24px;  --reading-16-print: 12pt;
+
+  /* Labels (Hanken Grotesk Medium/SemiBold) */
+  --label-20-size: 20px;  --label-20-lh: 28px;  --label-20-print: 15pt;
+  --label-18-size: 18px;  --label-18-lh: 24px;  --label-18-print: 13.5pt;
+  --label-17-size: 17px;  --label-17-lh: 22px;  --label-17-print: 13pt;
+  --label-16-size: 16px;  --label-16-lh: 20px;  --label-16-print: 12pt;
+
+  /* Figures (Red Hat Display Bold / Hanken Grotesk tabular-nums) */
+  --figure-96-size: 96px;  --figure-96-lh: 92px;  --figure-96-print: 72pt;
+  --figure-56-size: 56px;  --figure-56-lh: 56px;  --figure-56-print: 42pt;
+  --figure-32-size: 32px;  --figure-32-lh: 36px;  --figure-32-print: 24pt;
+  --figure-18-size: 18px;  --figure-18-lh: 24px;  --figure-18-print: 13.5pt;
+
+  /* Buttons (square corners, three heights) */
+  --button-height-sm: 44px;
+  --button-height-md: 52px;
+  --button-height-lg: 64px;
+
+  /* Shape, elevation & motion */
+  --radius: 0px;
+  --shadow-lifted: 0 12px 32px rgba(20, 23, 28, 0.14); /* one soft shadow for lifted/floating things */
+  --motion-quick: 0.2s;
+  --motion-spring-fast: 0.2s;   /* no bounce */
+  --motion-spring-mid: 0.32s;   /* bounce 0.08 */
+  --motion-spring-slow: 0.42s;  /* no bounce */
+  --motion-divide: 0.7s;
+  --motion-window-step: 0.14s;
+
+  /* Spacing */
+  --space-unit: 8px;
+  --space-card-pad: 24px;
+  --space-section-gap: 64px;
+  --space-grid-gutter: 24px;
+}
+
+/* Ten-step scales — Dark mode (Guide p. 12) */
+[data-theme="dark"], .theme-dark {
+  --stone-1: #20252D;
+  --stone-2: #29303A;
+  --stone-3: #323943;
+  --stone-4: #3D4550;
+  --stone-5: #5F6874;
+  --stone-6: #8D949D;
+  --stone-7: #DFE3E8;
+  --stone-8: #FFFFFF;
+  --stone-9: #C6CCD4;
+  --stone-10: #FFFFFF;
+
+  --cobalt-1: #1A2340;
+  --cobalt-2: #1F2B52;
+  --cobalt-3: #26345F;
+  --cobalt-4: #34498C;
+  --cobalt-5: #4A65C2;
+  --cobalt-6: #7D9BFF;
+  --cobalt-7: #2450E0;
+  --cobalt-8: #3B63E6;
+  --cobalt-9: #A9BDFF;
+  --cobalt-10: #E3EAFF;
+
+  --alert-1: #2B2415;
+  --alert-2: #382D13;
+  --alert-3: #493A12;
+  --alert-4: #6A5214;
+  --alert-5: #A8842C;
+  --alert-6: #D49A1E;
+  --alert-7: #FFB81C;
+  --alert-8: #FFD06A;
+  --alert-9: #FFC94D;
+  --alert-10: #FFF0CC;
+
+  --ground-1: #14171C;
+  --ground-2: #20252D;
+  --color-surface: var(--ground-1);
+  --color-surface-alt: var(--ground-2);
+  --color-text: var(--stone-10);
+  --color-text-muted: var(--stone-9);
+  --color-line: var(--stone-4);
+  --color-accent: var(--alert-7);
+  --color-accent-text: #14171C;
+  --shadow-lifted: 0 16px 40px rgba(0, 0, 0, 0.42);
+}

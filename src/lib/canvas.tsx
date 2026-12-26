@@ -6,7 +6,8 @@ import {
 } from 'react'
 import { resolveCopyKey } from './copySlots'
 import { scaleFactor } from './layout'
-import type { LayoutState, StudioDoc } from '../types'
+import { slotForKey } from './slots'
+import type { LayoutState, PartColour, StudioDoc } from '../types'
 
 export type CanvasEdit = {
   interactive: boolean
@@ -14,8 +15,8 @@ export type CanvasEdit = {
   layout: LayoutState
   onCopy?: (key: string, value: string) => void
   onSelectCopy?: (key: string) => void
-  onAccentTarget?: (target: LayoutState['accentTarget'], index: number) => void
-  onLotClick?: (index: number) => void
+  onSelectPart?: (partId: string, x: number, y: number) => void
+  onPartColour?: (partId: string, colour: PartColour) => void
 }
 
 const CanvasContext = createContext<CanvasEdit | null>(null)
@@ -97,4 +98,9 @@ export function canvasValue(
     layout: doc.layout,
     ...handlers,
   }
+}
+
+export function slotAttr(copyKey?: string, fallback?: string): { 'data-slot'?: string } {
+  const slot = slotForKey(copyKey) ?? fallback
+  return slot ? { 'data-slot': slot } : {}
 }

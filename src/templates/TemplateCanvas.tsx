@@ -8,8 +8,11 @@ import {
   LotMark,
   ProgressLot,
 } from '../components/Marks'
-import { CanvasProvider, EditableText, canvasValue, useTextAlign, useTypeScale } from '../lib/canvas'
+import { CanvasProvider, EditableText, canvasValue, slotAttr, useTextAlign, useTypeScale } from '../lib/canvas'
 import { accentIsOn, ground, ink, mutedInk, pt, windowClip } from '../lib/brand'
+import { artboardSlotClass } from '../lib/slots'
+import { Folio } from '../components/Folio'
+import { HeroNumber } from '../components/HeroNumber'
 import type { LayoutState, PhotoState, SizeSpec, StudioDoc, Surface, TemplateDef } from '../types'
 
 type Props = {
@@ -21,8 +24,9 @@ type Props = {
   onPan?: (slot: number, x: number, y: number) => void
   onCopy?: (key: string, value: string) => void
   onSelectCopy?: (key: string) => void
-  onAccentTarget?: (target: LayoutState['accentTarget'], index: number) => void
-  onLotClick?: (index: number) => void
+  onSelectPart?: (partId: string, x: number, y: number) => void
+  pageNumber?: number
+  pageCount?: number
 }
 
 function socialScale(size: SizeSpec): number {
@@ -40,18 +44,21 @@ function Title({
   color,
   style,
   copyKey,
+  slot,
 }: {
   children: ReactNode
   size: number
   color: string
   style?: CSSProperties
   copyKey?: string
+  slot?: string
 }) {
   const scale = useTypeScale()
   const align = useTextAlign()
   return (
     <div
       className="t-title"
+      {...slotAttr(copyKey, slot ?? 'headline')}
       style={{ fontSize: size * scale, color, lineHeight: 1.05, textAlign: align, ...style }}
     >
       {typeof children === 'string' ? (
@@ -70,6 +77,7 @@ function Body({
   weight = 400,
   style,
   copyKey,
+  slot,
 }: {
   children: ReactNode
   size: number
@@ -77,12 +85,14 @@ function Body({
   weight?: number
   style?: CSSProperties
   copyKey?: string
+  slot?: string
 }) {
   const scale = useTypeScale()
   const align = useTextAlign()
   return (
     <div
       className="t-body"
+      {...slotAttr(copyKey, slot ?? 'body')}
       style={{
         fontSize: size * scale,
         color,
@@ -159,8 +169,9 @@ export function TemplateCanvas({
   onPan,
   onCopy,
   onSelectCopy,
-  onAccentTarget,
-  onLotClick,
+  onSelectPart,
+  pageNumber,
+  pageCount,
 }: Props) {
   const surface = doc.surface
   const s = socialScale(size)
@@ -187,14 +198,17 @@ export function TemplateCanvas({
 
   return (
     <CanvasProvider
-      value={canvasValue(doc, interactive, { onCopy, onSelectCopy, onAccentTarget, onLotClick })}
+      value={canvasValue(doc, interactive, { onCopy, onSelectCopy, onSelectPart })}
     >
     <div
-      className="artboard"
+      className={`artboard ${artboardSlotClass(doc.layout)}`}
       id={exportId}
       data-template={template.id}
       style={canvasStyle}
     >
+      {template.category === 'report' ? (
+        <Folio surface={surface} page={pageNumber} pages={pageCount} pad={pad(size)} />
+      ) : null}
       {template.id === 'S01' && (
         <S01
           size={size}
@@ -267,8 +281,6 @@ export function TemplateCanvas({
         <ArchGraphic
           element={doc.layout.archElement}
           surface={surface}
-          accent={accentIsOn(doc.accentChoice, doc.accent) && template.accentAllowed}
-          choice={doc.accentChoice}
           lots={doc.layout.lots}
           photo={photo}
           stages={doc.layout.stages}
@@ -276,6 +288,7 @@ export function TemplateCanvas({
           quote={doc.copy.pull || doc.copy.finding || doc.copy.title}
           floors={doc.layout.buildingFloors}
           bays={doc.layout.buildingBays}
+          mode={doc.layout.buildingMode}
           style={graphicCornerStyle(
             doc.layout.graphicCorner,
             size.width * 0.26,
@@ -283,16 +296,6 @@ export function TemplateCanvas({
             size.height,
             pad(size),
           )}
-        />
-      ) : null}
-      {accentIsOn(doc.accentChoice, doc.accent) &&
-      template.accentAllowed &&
-      doc.layout.accentTarget === 'rule' ? (
-        <div
-          className="accent-rule"
-          style={{
-            background: doc.accentChoice === 'lamp' ? '#FFB81C' : doc.accentChoice === 'cobalt' ? '#2450E0' : '#C93312',
-          }}
         />
       ) : null}
     </div>
@@ -343,10 +346,10 @@ function S01({ size, doc, s = 1, photo, interactive, pan }: Inner) {
           padding: 28 * s,
         }}
       >
-        <Title size={104 * s} color={ink(surface)}>
+        <Title size={104 * s} color={ink(surface)} copyKey="title">
           {doc.copy.title}
         </Title>
-        <Body size={34 * s} color={ink(surface)} style={{ marginTop: 16 * s }}>
+        <Body size={34 * s} color={ink(surface)} style={{ marginTop: 16 * s }} copyKey="caption" slot="caption">
           {doc.copy.caption}
         </Body>
         <div style={{ marginTop: 22 * s }}>
@@ -468,13 +471,18 @@ function S03({ size, doc, s = 1 }: Inner) {
         />
       ) : null}
       <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: align }}>
-        <Title size={Math.min(360 * s, size.height * 0.38)} color={ink(surface)} style={{ textAlign, lineHeight: 1 }}>
-          {doc.copy.figure}
-        </Title>
-        <Title size={Math.min(96 * s, size.width * 0.09)} color={ink(surface)} style={{ textAlign, marginTop: 12 * s, maxWidth: layout.drawing ? '58%' : '80%' }}>
+        <HeroNumber
+          value={doc.copy.figure}
+          unit={doc.copy.figureUnit}
+          surface={surface}
+          size={Math.min(220, Math.max(140, size.height * 0.22))}
+          colour={layout.giantColour}
+          style={{ textAlign }}
+        />
+        <Title size={Math.min(96 * s, size.width * 0.09)} color={ink(surface)} copyKey="finding" slot="subhead" style={{ textAlign, marginTop: 12 * s, maxWidth: layout.drawing ? '58%' : '80%' }}>
           {doc.copy.finding}
         </Title>
-        <Body size={36 * s} color={ink(surface)} style={{ textAlign, marginTop: 20 * s, maxWidth: layout.drawing ? '58%' : '78%' }}>
+        <Body size={36 * s} color={ink(surface)} copyKey="credit" style={{ textAlign, marginTop: 20 * s, maxWidth: layout.drawing ? '58%' : '78%' }}>
           {doc.copy.credit}
         </Body>
         {layout.drawing && layout.showCaption ? (
@@ -669,12 +677,12 @@ function S06({ size, doc, s = 1 }: Inner) {
           {doc.copy.line}
         </Title>
         {layout.showSubtitle ? (
-          <Body size={44 * s} color={ink(surface)} style={{ marginTop: 24 * s }}>
+          <Body size={44 * s} color={ink(surface)} style={{ marginTop: 24 * s }} copyKey="supporting" slot="subhead">
             {doc.copy.supporting}
           </Body>
         ) : null}
         {layout.showFooter ? (
-          <Body size={36 * s} color={mutedInk(surface)} style={{ marginTop: 28 * s }}>
+          <Body size={36 * s} color={mutedInk(surface)} style={{ marginTop: 28 * s }} copyKey="web" slot="footer">
             {doc.copy.web}
           </Body>
         ) : null}
@@ -1094,12 +1102,26 @@ function R01({ size, doc, photo, interactive, pan }: Inner) {
     >
       {Array.from({ length: count }, (_, i) => (
         <div key={i}>
-          <Title size={count === 4 ? pt(28) : pt(42)} color={ink(surface)}>
-            {doc.copy[`f${i + 1}`]}
-          </Title>
-          <Body size={pt(12)} color={ink(surface)} style={{ marginTop: 8 }}>
-            {doc.copy[`f${i + 1}line`]}
-          </Body>
+          {i === 0 ? (
+            <HeroNumber
+              value={doc.copy.f1}
+              unit={doc.copy.f1line}
+              surface={surface}
+              size={count === 1 ? 200 : 140}
+              colour={layout.giantColour}
+              copyKey="f1"
+              unitKey="f1line"
+            />
+          ) : (
+            <Title size={count === 4 ? pt(36) : pt(48)} color={ink(surface)} copyKey={`f${i + 1}`} slot="hero">
+              {doc.copy[`f${i + 1}`]}
+            </Title>
+          )}
+          {i === 0 ? null : (
+            <Body size={pt(12)} color={ink(surface)} style={{ marginTop: 8 }} copyKey={`f${i + 1}line`} slot="subhead">
+              {doc.copy[`f${i + 1}line`]}
+            </Body>
+          )}
         </div>
       ))}
     </div>
@@ -1131,12 +1153,13 @@ function R01({ size, doc, photo, interactive, pan }: Inner) {
         inset: 0,
         background: ground(surface),
         padding: p,
+        paddingTop: p + 18,
         display: 'flex',
         flexDirection: 'column',
         gap: 28,
       }}
     >
-      <Title size={pt(42)} color={ink(surface)}>
+      <Title size={pt(42)} color={ink(surface)} copyKey="heading">
         {doc.copy.heading}
       </Title>
       {layout.figureRow === 'above' ? figures : body}
@@ -1148,56 +1171,41 @@ function R01({ size, doc, photo, interactive, pan }: Inner) {
 function R02({ size, doc }: Inner) {
   const surface = doc.surface
   const layout = doc.layout
-  const p = pad(size)
+  const p = pad(size) + 18
   const left = layout.figurePos !== 'right'
-  const panelBg =
-    layout.panel === 'mist' ? '#DFE3E8' : layout.panel === 'cobalt' ? '#2450E0' : 'transparent'
-  const panelInk = layout.panel === 'cobalt' ? '#FFFFFF' : ink(surface)
   return (
-    <div style={{ position: 'absolute', inset: 0, background: ground(surface), padding: p }}>
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        background: ground(surface),
+        padding: p,
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
       <div
         style={{
           display: 'flex',
           flexDirection: left ? 'row' : 'row-reverse',
-          gap: 28,
-          alignItems: 'stretch',
+          gap: 36,
+          alignItems: 'flex-end',
+          marginTop: 36,
         }}
       >
-        <div
-          style={{
-            width: '46%',
-            background: panelBg,
-            padding: layout.panel === 'none' ? 0 : 24,
-            position: 'relative',
-            minHeight: 220,
-            minWidth: 0,
-          }}
-        >
-          {layout.panel !== 'none' ? (
-            <div
-              style={{
-                position: 'absolute',
-                inset: 12,
-                clipPath: windowClip(false),
-                background: layout.panel === 'cobalt' ? '#1d43c4' : '#d3d8de',
-              }}
-            />
-          ) : null}
-          <Title
-            size={doc.copy.figure.length > 4 ? pt(36) : pt(72)}
-            color={panelInk}
-            style={{ position: 'relative', overflowWrap: 'anywhere' }}
-          >
-            {doc.copy.figure}
-          </Title>
-        </div>
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', minWidth: 0 }}>
-          <Title size={pt(30)} color={ink(surface)} style={{ overflowWrap: 'anywhere' }}>
-            {doc.copy.finding}
-          </Title>
-        </div>
+        <HeroNumber
+          value={doc.copy.figure}
+          unit={doc.copy.figureUnit}
+          surface={surface}
+          size={doc.copy.figure.replace(/\D/g, '').length > 4 ? 148 : 200}
+          colour={layout.giantColour}
+        />
+        <Title size={pt(28)} color={ink(surface)} copyKey="finding" slot="subhead" style={{ overflowWrap: 'anywhere', maxWidth: '42%', paddingBottom: 12 }}>
+          {doc.copy.finding}
+        </Title>
       </div>
-      <Body size={pt(13.5)} color={ink(surface)} style={{ marginTop: 36, maxWidth: '88%' }}>
+      <div style={{ height: 1, background: '#8D949D', marginTop: 40, width: '42%' }} />
+      <Body size={pt(15)} color={ink(surface)} copyKey="body" style={{ maxWidth: '78%', marginTop: 28 }}>
         {doc.copy.body}
       </Body>
     </div>
@@ -1344,7 +1352,7 @@ function R05({ size, doc }: Inner) {
               uid={`${doc.templateId}-${i}-${surface}`}
               accent={accentIsOn(doc.accentChoice, doc.accent)}
               choice={doc.accentChoice}
-              active={doc.layout.accentTarget === 'stage' && doc.layout.accentIndex === i}
+              active={doc.layout.selectedPart === `stage-${i}`}
               index={i}
             />
             <div>

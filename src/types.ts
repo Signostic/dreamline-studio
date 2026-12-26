@@ -24,7 +24,18 @@ export type GraphicCorner = 'upper-left' | 'upper-right' | 'lower-left' | 'lower
 export type AccentChoice = 'off' | 'coral' | 'lamp' | 'cobalt'
 export type AccentTarget = 'auto' | 'window' | 'lot' | 'stage' | 'stat' | 'frame' | 'datum' | 'rule'
 export type TypeScale = 'compact' | 'standard' | 'large' | 'hero'
-export type LotColour = 'default' | 'cobalt' | 'accent' | 'basalt' | 'mist'
+export type LotColour = 'default' | 'cobalt' | 'coral' | 'lamp' | 'basalt' | 'paper' | 'accent' | 'mist'
+export type PartColour = 'default' | 'cobalt' | 'coral' | 'lamp' | 'basalt' | 'paper'
+export type GiantColour = 'auto' | 'white' | 'basalt' | 'cobalt' | 'lamp' | 'coral'
+export type BuildingMode =
+  | 'full'
+  | 'outline'
+  | 'cropped'
+  | 'single-wing'
+  | 'twin-towers'
+  | 'stacked'
+export type LotStyle = 'angled' | 'flat'
+export type SlotId = 'headline' | 'subhead' | 'body' | 'hero' | 'caption' | 'footer' | 'logo'
 export type ArchElement =
   | 'none'
   | 'skewed-window'
@@ -37,6 +48,8 @@ export type ArchElement =
   | 'stage-strip'
   | 'north-datum'
   | 'pull-quote'
+  | 'massing-bars'
+  | 'site-grid'
 
 export type SizeSpec = {
   id: string
@@ -99,15 +112,26 @@ export type LayoutState = {
   archElement: ArchElement
   typeScale: TypeScale
   textAlign: Align
+  showHeadline: boolean
   showSubtitle: boolean
+  showBody: boolean
+  showHeroNumber: boolean
   showCaption: boolean
   showFooter: boolean
   showLegal: boolean
   showLogo: boolean
+  showLotSqm: boolean
+  showLotNumbers: boolean
+  showFolio: boolean
   accentTarget: AccentTarget
   accentIndex: number
   buildingFloors: number
   buildingBays: number
+  buildingMode: BuildingMode
+  lotStyle: LotStyle
+  partColours: Record<string, PartColour>
+  selectedPart: string
+  giantColour: GiantColour
   lots: LandLot[]
   rowCount: number
   beliefCount: number
@@ -243,6 +267,17 @@ export type StudioDoc = {
   photos: PhotoState[]
   layout: LayoutState
   copy: Record<string, string>
+}
+
+export type DocumentPage = StudioDoc & {
+  pageId: string
+}
+
+export type StudioDocument = {
+  id: string
+  name: string
+  pages: DocumentPage[]
+  activeIndex: number
 }
 
 export type Draft = {

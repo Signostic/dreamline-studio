@@ -37,7 +37,7 @@ export function cloneLots(lots: LandLot[]): LandLot[] {
 }
 
 export function makeLots(count: number, source?: LandLot[]): LandLot[] {
-  const n = Math.max(1, Math.min(24, Math.round(count)))
+  const n = Math.max(1, Math.min(30, Math.round(count)))
   return Array.from({ length: n }, (_, i) => {
     const existing = source?.[i]
     if (existing) return { ...existing, id: existing.id || `lot-${i + 1}` }
@@ -74,7 +74,7 @@ export function normaliseLots(lots?: LandLot[] | null): LandLot[] {
     id: lot.id || `lot-${i + 1}`,
     label: lot.label || `Lot ${i + 1}`,
     sqm: Number.isFinite(Number(lot.sqm)) ? Math.max(0, Number(lot.sqm)) : 0,
-    colour: lot.colour ?? 'default',
+    colour: lot.colour === 'accent' ? 'coral' : lot.colour === 'mist' ? 'paper' : (lot.colour ?? 'default'),
   }))
 }
 
@@ -108,4 +108,14 @@ export function parcelLayout(lots: LandLot[], width: number, height: number, gap
     y += rowH + gap
   }
   return boxes
+}
+
+export function angledParcelPoints(box: ParcelBox, skew = 0.18): string {
+  const dx = box.h * skew
+  return [
+    `${box.x + dx},${box.y}`,
+    `${box.x + box.w + dx},${box.y}`,
+    `${box.x + box.w},${box.y + box.h}`,
+    `${box.x},${box.y + box.h}`,
+  ].join(' ')
 }

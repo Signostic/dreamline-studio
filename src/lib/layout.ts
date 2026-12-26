@@ -36,15 +36,26 @@ export const DEFAULT_LAYOUT: LayoutState = {
   archElement: 'none',
   typeScale: 'standard',
   textAlign: 'left',
+  showHeadline: true,
   showSubtitle: true,
+  showBody: true,
+  showHeroNumber: true,
   showCaption: true,
   showFooter: true,
   showLegal: true,
   showLogo: true,
+  showLotSqm: true,
+  showLotNumbers: true,
+  showFolio: true,
   accentTarget: 'auto',
   accentIndex: 0,
   buildingFloors: 4,
   buildingBays: 2,
+  buildingMode: 'full',
+  lotStyle: 'angled',
+  partColours: {},
+  selectedPart: '',
+  giantColour: 'auto',
   lots: cloneLots(WEEDON_LOTS),
   rowCount: 3,
   beliefCount: 5,
@@ -57,6 +68,17 @@ export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
   const merged = { ...DEFAULT_LAYOUT, ...partial }
   merged.lots = normaliseLots(partial?.lots ?? merged.lots)
   merged.stageStates = [...(partial?.stageStates ?? DEFAULT_LAYOUT.stageStates)]
+  merged.partColours = { ...(partial?.partColours ?? merged.partColours ?? {}) }
+  merged.selectedPart = merged.selectedPart ?? ''
+  merged.buildingMode = merged.buildingMode ?? 'full'
+  merged.lotStyle = merged.lotStyle ?? 'angled'
+  merged.giantColour = merged.giantColour ?? 'auto'
+  merged.showHeadline = merged.showHeadline !== false
+  merged.showBody = merged.showBody !== false
+  merged.showHeroNumber = merged.showHeroNumber !== false
+  merged.showLotSqm = merged.showLotSqm !== false
+  merged.showLotNumbers = merged.showLotNumbers !== false
+  merged.showFolio = merged.showFolio !== false
   merged.figureCount = clamp(merged.figureCount, 1, 8)
   merged.columns = clamp(merged.columns, 1, 4)
   merged.stages = clamp(merged.stages, 2, 7)

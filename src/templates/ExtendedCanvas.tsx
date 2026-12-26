@@ -2,9 +2,11 @@ import type { CSSProperties } from 'react'
 import { PhotoFrame } from '../components/PhotoFrame'
 import { ArchGraphic, cornerSafeArea } from '../components/ArchElements'
 import { Logo, LotDrawing, LotMark, ProgressLot } from '../components/Marks'
-import { EditableText, useCanvas, useTextAlign, useTypeScale } from '../lib/canvas'
-import { accentColour, accentIsOn, ground, ink, mutedInk, pt, windowClip } from '../lib/brand'
-import { formatSqm, totalSqm } from '../lib/lots'
+import { EditableText, slotAttr, useCanvas, useTextAlign, useTypeScale } from '../lib/canvas'
+import { accentIsOn, COLOUR, ground, ink, mutedInk, pt, windowClip } from '../lib/brand'
+import { formatM2, totalSqm } from '../lib/lots'
+import { HeroNumber } from '../components/HeroNumber'
+import { colourForPart, partFill } from '../lib/parts'
 import type { LayoutState, PhotoState, SizeSpec, StudioDoc, Surface, TemplateDef } from '../types'
 
 type Props = {
@@ -64,17 +66,19 @@ function Title({
   color,
   style,
   copyKey,
+  slot,
 }: {
   children: string
   size: number
   color: string
   style?: CSSProperties
   copyKey?: string
+  slot?: string
 }) {
   const scale = useTypeScale()
   const align = useTextAlign()
   return (
-    <div className="t-title" style={{ fontSize: size * scale, color, lineHeight: 1.05, textAlign: align, ...style }}>
+    <div className="t-title" {...slotAttr(copyKey, slot ?? 'headline')} style={{ fontSize: size * scale, color, lineHeight: 1.05, textAlign: align, ...style }}>
       <EditableText value={children} copyKey={copyKey} multiline />
     </div>
   )
@@ -87,6 +91,7 @@ function Body({
   weight = 400,
   style,
   copyKey,
+  slot,
 }: {
   children: string
   size: number
@@ -94,12 +99,14 @@ function Body({
   weight?: number
   style?: CSSProperties
   copyKey?: string
+  slot?: string
 }) {
   const scale = useTypeScale()
   const align = useTextAlign()
   return (
     <div
       className="t-body"
+      {...slotAttr(copyKey, slot ?? 'body')}
       style={{
         fontSize: size * scale,
         color,
@@ -489,10 +496,14 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
         <div style={{ flex: 1, padding: p, display: 'flex', flexDirection: 'column' }}>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: align }}>
-            <Title size={titleSize(size, 220, 72)} color={inkColour} style={{ lineHeight: 0.95 }}>
-              {copy(doc, 'figure')}
-            </Title>
-            <Title size={titleSize(size, 48, 22)} color={inkColour} style={{ marginTop: 12, maxWidth: '86%' }}>
+            <HeroNumber
+              value={copy(doc, 'figure')}
+              unit={copy(doc, 'figureUnit')}
+              surface={surface}
+              size={size.medium === 'social' ? 180 : 168}
+              colour={layout.giantColour}
+            />
+            <Title size={titleSize(size, 48, 22)} color={inkColour} copyKey="finding" slot="subhead" style={{ marginTop: 12, maxWidth: '86%' }}>
               {copy(doc, 'finding')}
             </Title>
             <Body size={bodySize(size, 28, 13)} color={inkColour} style={{ marginTop: 16, maxWidth: '86%' }}>
@@ -629,7 +640,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
                   uid={`${template.id}-${i}`}
                   accent={accentIsOn(doc.accentChoice, doc.accent)}
                   choice={doc.accentChoice}
-                  active={layout.accentTarget === 'stage' && layout.accentIndex === i}
+                  active={layout.selectedPart === `stage-${i}`}
                   index={i}
                 />
                 <div>
@@ -1157,12 +1168,26 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
           >
             {Array.from({ length: count }, (_, i) => (
               <div key={i} style={{ minWidth: 0 }}>
-                <Title size={titleSize(size, 36, count > 4 ? 22 : 28)} color={inkColour}>
-                  {copy(doc, `f${i + 1}`)}
-                </Title>
-                <Body size={bodySize(size, 20, 11)} color={inkColour} style={{ marginTop: 6 }}>
-                  {copy(doc, `f${i + 1}line`)}
-                </Body>
+                {i === 0 ? (
+                  <HeroNumber
+                    value={copy(doc, 'f1')}
+                    unit={copy(doc, 'f1line')}
+                    surface={surface}
+                    size={140}
+                    colour={layout.giantColour}
+                    copyKey="f1"
+                    unitKey="f1line"
+                  />
+                ) : (
+                  <Title size={titleSize(size, 36, count > 4 ? 22 : 32)} color={inkColour} copyKey={`f${i + 1}`} slot="hero">
+                    {copy(doc, `f${i + 1}`)}
+                  </Title>
+                )}
+                {i === 0 ? null : (
+                  <Body size={bodySize(size, 20, 11)} color={inkColour} style={{ marginTop: 6 }} copyKey={`f${i + 1}line`} slot="subhead">
+                    {copy(doc, `f${i + 1}line`)}
+                  </Body>
+                )}
               </div>
             ))}
           </div>
@@ -1220,69 +1245,87 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
   if (family === 'lot-bars') {
     const lots = layout.lots
     const max = Math.max(...lots.map((lot) => lot.sqm), 1)
-    const accentHex = accentColour(surface, doc.accentChoice)
+    const total = totalSqm(lots)
     return (
-      <div style={{ position: 'absolute', inset: 0, padding: p }}>
-        <Title size={titleSize(size, 40, 26)} color={inkColour}>
+      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: p + 16, display: 'flex', flexDirection: 'column' }}>
+        <Title size={titleSize(size, 40, 28)} color={inkColour} copyKey="heading">
           {copy(doc, 'heading')}
         </Title>
-        <Body size={bodySize(size, 24, 13)} color={inkColour} style={{ marginTop: 12, maxWidth: '90%' }}>
-          {copy(doc, 'body')}
-        </Body>
-        <div style={{ marginTop: 28, display: 'flex', flexDirection: 'column', gap: lots.length > 10 ? 8 : 12 }}>
+        <div style={{ marginTop: 18 }}>
+          <HeroNumber
+            value={Math.round(total).toLocaleString('en-AU')}
+            unit="m² in all"
+            surface={surface}
+            size={size.medium === 'social' ? 140 : 148}
+            colour={layout.giantColour}
+            copyKey="figure"
+          />
+          <Body size={bodySize(size, 24, 13.5)} color={inkColour} copyKey="body" style={{ maxWidth: '88%', marginTop: 16 }}>
+            {copy(doc, 'body')}
+          </Body>
+        </div>
+        <div style={{ marginTop: 28, display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', gap: lots.length > 10 ? 7 : 14, flex: 1 }}>
           {lots.map((lot, i) => {
+            const part = colourForPart(layout, `lot-${i}`)
             const fill =
-              lot.colour === 'accent'
-                ? accentHex
-                : lot.colour === 'basalt'
-                  ? '#14171C'
-                  : lot.colour === 'mist'
-                    ? '#DFE3E8'
-                    : lot.colour === 'cobalt'
-                      ? '#2450E0'
-                      : layout.accentTarget === 'lot' && layout.accentIndex === i && accentIsOn(doc.accentChoice, doc.accent)
-                        ? accentHex
-                        : '#2450E0'
+              lot.colour !== 'default'
+                ? lot.colour === 'cobalt'
+                  ? COLOUR.cobalt
+                  : lot.colour === 'coral' || lot.colour === 'accent'
+                    ? COLOUR.coral
+                    : lot.colour === 'lamp'
+                      ? COLOUR.lamp
+                      : lot.colour === 'basalt'
+                        ? COLOUR.basalt
+                        : COLOUR.paper
+                : part !== 'default'
+                  ? partFill(surface, part, COLOUR.cobalt)
+                  : COLOUR.cobalt
+            const selected = layout.selectedPart === `lot-${i}`
             return (
               <div
                 key={lot.id}
                 className="lot-bar-row"
+                data-part={`lot-${i}`}
                 style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
                 onClick={(event) => {
                   event.stopPropagation()
-                  canvas?.onLotClick?.(i)
-                  canvas?.onAccentTarget?.('lot', i)
+                  canvas?.onSelectPart?.(`lot-${i}`, event.clientX, event.clientY)
                 }}
-                data-lot-index={i}
               >
-                <div style={{ width: 72, flex: '0 0 auto' }}>
-                  <Body size={bodySize(size, 20, 12)} color={inkColour}>
-                    {lot.label}
-                  </Body>
-                </div>
+                {layout.showLotNumbers !== false ? (
+                  <div style={{ width: 72, flex: '0 0 auto' }}>
+                    <Body size={bodySize(size, 20, 12)} color={inkColour} slot="caption">
+                      {lot.label}
+                    </Body>
+                  </div>
+                ) : null}
                 <div
                   data-lot-bar={i}
                   style={{
                     width: `${Math.max(6, (lot.sqm / max) * 62)}%`,
-                    height: lots.length > 12 ? 12 : 18,
+                    height: lots.length > 12 ? 10 : 22,
                     background: fill,
+                    outline: selected ? `1.5px solid ${COLOUR.basalt}` : 'none',
+                    outlineOffset: 2,
                   }}
                 />
-                <Body size={bodySize(size, 22, 12)} color={inkColour}>
-                  {formatSqm(lot.sqm)}
-                </Body>
+                {layout.showLotSqm !== false ? (
+                  <Body size={bodySize(size, 22, 12)} color={inkColour} slot="caption">
+                    {formatM2(lot.sqm)}
+                  </Body>
+                ) : null}
               </div>
             )
           })}
         </div>
-        <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ marginTop: 16 }} copyKey="totalLabel">
-          {`${copy(doc, 'totalLabel', 'Total area')}: ${formatSqm(totalSqm(lots))}`}
+        <div style={{ height: 1, background: COLOUR.steel, marginTop: 16 }} />
+        <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ marginTop: 10 }} copyKey="totalLabel" slot="caption">
+          {`${copy(doc, 'totalLabel', 'Total area')}: ${formatM2(total)}`}
         </Body>
-        {layout.showCaption ? (
-          <Body size={bodySize(size, 22, 12)} color={mutedInk(surface)} style={{ marginTop: 8 }}>
-            {copy(doc, 'drawingNote')}
-          </Body>
-        ) : null}
+        <Body size={bodySize(size, 22, 12)} color={mutedInk(surface)} style={{ marginTop: 6 }} copyKey="drawingNote" slot="caption">
+          {copy(doc, 'drawingNote')}
+        </Body>
       </div>
     )
   }

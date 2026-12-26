@@ -15,7 +15,22 @@ import { hydrateDoc, mergeLayout, recommendedAccent } from './lib/layout'
 import { copyDefaultsFor, moveItem, reindexCopy, slotsFor } from './lib/copySlots'
 import { cloneLots, formatM2, LOT_PRESETS, makeLots, totalSqm } from './lib/lots'
 import { deleteCopyPreset, loadCopyPresets, upsertCopyPreset } from './lib/presets'
-import { ARCH_ELEMENTS } from './components/ArchElements'
+import { ARCH_ELEMENTS, BUILDING_MODES } from './components/ArchElements'
+import { colourForPart, listArchParts, PART_COLOURS } from './lib/parts'
+import { SLOT_LABELS, SLOT_LAYOUT_KEY, slotsPresent } from './lib/slots'
+import { composeDocument, SAMPLE_PASTES, type ComposeFormat, type ComposePage } from './lib/compose'
+import {
+  activePage,
+  addPage,
+  applyDocumentBrand,
+  brandNotes,
+  deletePage,
+  duplicatePage,
+  emptyDocument,
+  movePage,
+  pageFromDoc,
+  replaceActive,
+} from './lib/document'
 import { deleteDraft, duplicateDraft, loadDrafts, upsertDraft } from './lib/drafts'
 import { exportPdf, exportPdfPages, exportPng } from './lib/export'
 import type {
@@ -25,9 +40,12 @@ import type {
   Draft,
   LayoutState,
   LibraryPhoto,
+  GiantColour,
   LotColour,
+  PartColour,
   PhotoState,
   StudioDoc,
+  StudioDocument,
   Surface,
   TemplateDef,
 } from './types'
@@ -97,7 +115,15 @@ function displaySize(doc: StudioDoc) {
 }
 
 export default function App() {
-  const [doc, setDoc] = useState<StudioDoc>(() => makeDoc('S01'))
+  const [documentState, setDocumentState] = useState<StudioDocument>(() => emptyDocument(makeDoc('S01')))
+  const doc = activePage(documentState)
+  const setDoc = (updater: StudioDoc | ((current: StudioDoc) => StudioDoc)) => {
+    setDocumentState((current) => {
+      const page = activePage(current)
+      const next = typeof updater === 'function' ? updater(page) : updater
+      return replaceActive(current, next)
+    })
+  }
   const [tab, setTab] = useState<Tab>('photo')
   const [cat, setCat] = useState<Cat>('all')
   const [query, setQuery] = useState('')
@@ -115,6 +141,11 @@ export default function App() {
   const stageRef = useRef<HTMLDivElement>(null)
   const exportRef = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState(0.4)
+  const [composeOpen, setComposeOpen] = useState(false)
+  const [composeFormat, setComposeFormat] = useState<ComposeFormat>('report')
+  const [composeText, setComposeText] = useState('')
+  const [composePages, setComposePages] = useState<ComposePage[]>([])
+  const [partPopover, setPartPopover] = useState<{ id: string; x: number; y: number } | null>(null)
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null)
   const [installed, setInstalled] = useState(() => isStandaloneDisplay())
   const [offlineReady, setOfflineReady] = useState(false)
@@ -241,12 +272,33 @@ export default function App() {
   }
 
   function chooseTemplate(id: string) {
-    setDoc(makeDoc(id))
+    const nextDoc = makeDoc(id)
+    setDoc(nextDoc)
     setSlot(0)
     setGreyWarn('')
     setStatus('')
+    setPartPopover(null)
     const next = templateById(id)
     setTab(next.photoSlots > 0 ? 'photo' : 'layout')
+  }
+
+  function selectPart(partId: string, x: number, y: number) {
+    patchLayout({ selectedPart: partId })
+    setPartPopover({ id: partId, x, y })
+    setTab('layout')
+    requestAnimationFrame(() => {
+      document.getElementById(`part-row-${partId}`)?.scrollIntoView({ block: 'nearest' })
+    })
+  }
+
+  function setPartColour(partId: string, colour: PartColour) {
+    const partColours = { ...doc.layout.partColours, [partId]: colour }
+    const lots = cloneLots(doc.layout.lots)
+    const lotMatch = partId.match(/^lot-(\d+)$/)
+    if (lotMatch && lots[Number(lotMatch[1])]) {
+      lots[Number(lotMatch[1])] = { ...lots[Number(lotMatch[1])], colour }
+    }
+    patchLayout({ partColours, lots, selectedPart: partId })
   }
 
   function applyPhoto(item: LibraryPhoto) {
@@ -303,6 +355,38 @@ export default function App() {
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Export failed.')
     }
+  }
+
+  async function exportDocumentPdf() {
+    const nodes = Array.from(document.querySelectorAll('.export-page .artboard')) as HTMLElement[]
+    if (nodes.length === 0) return
+    try {
+      setStatus('Exporting multi-page PDF…')
+      await exportPdfPages(nodes, exportSize, 'dreamline-document.pdf')
+      setStatus('Multi-page PDF saved.')
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Export failed.')
+    }
+  }
+
+  function applyCompose(pages: ComposePage[]) {
+    const built = applyDocumentBrand(
+      pages.map((page) => {
+        const next = makeDoc(page.templateId)
+        next.surface = page.surface
+        next.copy = { ...next.copy, ...page.copy }
+        if (page.lots) next.layout = { ...next.layout, lots: cloneLots(page.lots), drawing: true }
+        return pageFromDoc(next)
+      }),
+    )
+    setDocumentState({
+      id: `doc-${Date.now()}`,
+      name: 'Smart Compose document',
+      pages: built,
+      activeIndex: 0,
+    })
+    setComposeOpen(false)
+    setStatus(`Smart Compose built ${built.length} pages.`)
   }
 
   const surfaces = template.surfaces
@@ -396,11 +480,17 @@ export default function App() {
                 Install app
               </button>
             ) : null}
-            <button type="button" className="solid" onClick={() => void doExport('png')}>
+            <button type="button" className="solid" onClick={() => setComposeOpen(true)}>
+              Smart Compose
+            </button>
+            <button type="button" className="ghost" onClick={() => void doExport('png')}>
               Export PNG
             </button>
             <button type="button" className="ghost" onClick={() => void doExport('pdf')}>
               Export PDF
+            </button>
+            <button type="button" className="ghost" onClick={() => void exportDocumentPdf()}>
+              Export document PDF
             </button>
           </div>
         </div>
@@ -416,31 +506,91 @@ export default function App() {
                 size={size}
                 doc={doc}
                 interactive
+                pageNumber={documentState.activeIndex + 1}
+                pageCount={documentState.pages.length}
                 onPan={(i, x, y) => patchPhoto(i, { focalX: x, focalY: y })}
                 onCopy={patchCopy}
                 onSelectCopy={(key) => {
                   setFocusKey(key)
                   setTab('copy')
                 }}
-                onAccentTarget={(target, index) =>
-                  patchLayout({ accentTarget: target, accentIndex: index })
-                }
-                onLotClick={(index) => {
-                  const lots = cloneLots(doc.layout.lots)
-                  if (!lots[index]) return
-                  lots[index] = {
-                    ...lots[index],
-                    colour: lots[index].colour === 'accent' ? 'default' : 'accent',
-                  }
-                  patchLayout({ lots, accentTarget: 'lot', accentIndex: index })
-                  if (doc.accentChoice === 'off') {
-                    const next = recommendedAccent(doc.surface)
-                    patch({ accent: true, accentChoice: next })
-                  }
-                }}
+                onSelectPart={selectPart}
               />
             </div>
           </div>
+        </div>
+        {partPopover ? (
+          <div
+            className="colour-popover"
+            style={{ left: Math.min(partPopover.x, window.innerWidth - 220), top: partPopover.y + 12 }}
+          >
+            <p>{partPopover.id.replace('-', ' ')}</p>
+            <div className="swatch-row">
+              {PART_COLOURS.map((swatch) => (
+                <button
+                  key={swatch.id}
+                  type="button"
+                  title={swatch.label}
+                  className={colourForPart(doc.layout, partPopover.id) === swatch.id ? 'is-on' : ''}
+                  style={{ background: swatch.hex || '#8D949D' }}
+                  onClick={() => {
+                    setPartColour(partPopover.id, swatch.id)
+                    setPartPopover(null)
+                  }}
+                >
+                  {swatch.id === 'default' ? 'A' : ''}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <div className="pages-strip">
+          <div className="pages-actions">
+            <button type="button" onClick={() => setDocumentState((d) => addPage(d, makeDoc(doc.templateId)))}>
+              Add page
+            </button>
+            <button type="button" onClick={() => setDocumentState((d) => duplicatePage(d))}>
+              Duplicate
+            </button>
+            <button type="button" onClick={() => setDocumentState((d) => movePage(d, -1))}>
+              Left
+            </button>
+            <button type="button" onClick={() => setDocumentState((d) => movePage(d, 1))}>
+              Right
+            </button>
+            <button type="button" onClick={() => setDocumentState((d) => deletePage(d))}>
+              Delete
+            </button>
+          </div>
+          <div className="pages-thumbs">
+            {documentState.pages.map((page, i) => {
+              const pageTemplate = templateById(page.templateId)
+              const pageSize = sizeById(pageTemplate, page.sizeId)
+              const scale = Math.min(72 / pageSize.width, 52 / pageSize.height)
+              return (
+                <button
+                  key={page.pageId}
+                  type="button"
+                  className={i === documentState.activeIndex ? 'is-on' : ''}
+                  onClick={() => setDocumentState((d) => ({ ...d, activeIndex: i }))}
+                >
+                  <div className="page-thumb">
+                    <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left', width: pageSize.width, height: pageSize.height }}>
+                      <TemplateCanvas template={pageTemplate} size={pageSize} doc={page} pageNumber={i + 1} pageCount={documentState.pages.length} />
+                    </div>
+                  </div>
+                  <span>
+                    {i + 1} {pageTemplate.code}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          {brandNotes(documentState).map((note) => (
+            <p key={note} className="hint pages-note">
+              {note}
+            </p>
+          ))}
         </div>
       </main>
 
@@ -621,42 +771,36 @@ export default function App() {
                     ))}
                   </div>
                   <p className="hint">
-                    Deep coral suits Paper and Mist. Lamp suits Basalt and Cobalt. Use one accent at a
-                    time, never in the logo or headings. Click a window, lot, stage or frame on the
-                    artboard to place it.
+                    Deep coral on light Paper. Lamp on dark Basalt or Cobalt. Avoid mixing both accents
+                    on the same page. Click a part of the architectural element to colour it.
                   </p>
-                  <Choice
-                    label="Accent target"
-                    value={doc.layout.accentTarget}
-                    options={[
-                      ['auto', 'Auto'],
-                      ['window', 'Building window'],
-                      ['lot', 'Land lot'],
-                      ['stage', 'Milestone stage'],
-                      ['stat', 'Stat / bar'],
-                      ['frame', 'Frame edge'],
-                      ['datum', 'Datum marker'],
-                      ['rule', 'Accent rule'],
-                    ]}
-                    onChange={(v) => patchLayout({ accentTarget: v as LayoutState['accentTarget'] })}
-                  />
-                  {doc.layout.accentTarget === 'window' || doc.layout.accentTarget === 'lot' || doc.layout.accentTarget === 'stage' ? (
-                    <Range
-                      label={`Target ${doc.layout.accentIndex + 1}`}
-                      min={1}
-                      max={
-                        doc.layout.accentTarget === 'lot'
-                          ? doc.layout.lots.length
-                          : doc.layout.accentTarget === 'stage'
-                            ? doc.layout.stages
-                            : 8
-                      }
-                      value={doc.layout.accentIndex + 1}
-                      onChange={(n) => patchLayout({ accentIndex: n - 1 })}
-                    />
-                  ) : null}
                 </div>
               ) : null}
+
+              <div className="field">
+                <span className="label">Giant number colour</span>
+                <div className="choice-row">
+                  {(
+                    [
+                      ['auto', 'Auto'],
+                      ['white', 'White'],
+                      ['basalt', 'Basalt'],
+                      ['cobalt', 'Cobalt'],
+                      ['lamp', 'Lamp'],
+                      ['coral', 'Deep coral'],
+                    ] as [GiantColour, string][]
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={doc.layout.giantColour === id ? 'is-on' : ''}
+                      onClick={() => patchLayout({ giantColour: id })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <Choice
                 label="Type scale"
@@ -682,24 +826,19 @@ export default function App() {
               <div className="field">
                 <span className="label">Visible slots</span>
                 <div className="choice-row">
-                  {(
-                    [
-                      ['showSubtitle', 'Subtitle'],
-                      ['showCaption', 'Caption'],
-                      ['showFooter', 'Footer'],
-                      ['showLegal', 'Legal'],
-                      ['showLogo', 'Logo'],
-                    ] as [keyof LayoutState, string][]
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      className={doc.layout[key] ? 'is-on' : ''}
-                      onClick={() => patchLayout({ [key]: !doc.layout[key] } as Partial<LayoutState>)}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  {slotsPresent(template).map((slot) => {
+                    const key = SLOT_LAYOUT_KEY[slot]
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        className={doc.layout[key] ? 'is-on' : ''}
+                        onClick={() => patchLayout({ [key]: !doc.layout[key] } as Partial<LayoutState>)}
+                      >
+                        {SLOT_LABELS[slot]}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
 
@@ -732,8 +871,14 @@ export default function App() {
                   ))}
                 </div>
               </div>
-              {doc.layout.archElement === 'building' ? (
+              {doc.layout.archElement === 'building' || template.id === 'S06' || template.recipe?.family === 'lockup' ? (
                 <>
+                  <Choice
+                    label="Building mode"
+                    value={doc.layout.buildingMode}
+                    options={BUILDING_MODES.map((mode) => [mode.id, mode.label])}
+                    onChange={(v) => patchLayout({ buildingMode: v as LayoutState['buildingMode'], archElement: 'building', graphic: true })}
+                  />
                   <Range
                     label={`Building floors ${doc.layout.buildingFloors}`}
                     min={2}
@@ -749,6 +894,36 @@ export default function App() {
                     onChange={(n) => patchLayout({ buildingBays: n })}
                   />
                 </>
+              ) : null}
+
+              {listArchParts(doc.layout).length > 0 ? (
+                <div className="field">
+                  <span className="label">Element parts</span>
+                  <p className="hint">Click a part on the artboard, or choose its colour here.</p>
+                  {listArchParts(doc.layout).map((part) => (
+                    <div
+                      className={`part-edit${doc.layout.selectedPart === part.id ? ' is-on' : ''}`}
+                      id={`part-row-${part.id}`}
+                      key={part.id}
+                    >
+                      <button type="button" className="ghost" onClick={() => patchLayout({ selectedPart: part.id })}>
+                        {part.label}
+                      </button>
+                      <div className="swatch-row">
+                        {PART_COLOURS.map((swatch) => (
+                          <button
+                            key={swatch.id}
+                            type="button"
+                            title={swatch.label}
+                            className={colourForPart(doc.layout, part.id) === swatch.id ? 'is-on' : ''}
+                            style={{ background: swatch.hex || '#8D949D' }}
+                            onClick={() => setPartColour(part.id, swatch.id)}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               ) : null}
 
               <Choice
@@ -773,6 +948,64 @@ export default function App() {
                 <div className="field">
                   <span className="label">Smart land lots</span>
                   <div className="choice-row" style={{ marginBottom: 8 }}>
+                    <button
+                      type="button"
+                      className={doc.layout.showLotSqm ? 'is-on' : ''}
+                      onClick={() => patchLayout({ showLotSqm: !doc.layout.showLotSqm })}
+                    >
+                      Show m² on lots {doc.layout.showLotSqm ? 'On' : 'Off'}
+                    </button>
+                    <button
+                      type="button"
+                      className={doc.layout.showLotNumbers ? 'is-on' : ''}
+                      onClick={() => patchLayout({ showLotNumbers: !doc.layout.showLotNumbers })}
+                    >
+                      Show lot numbers {doc.layout.showLotNumbers ? 'On' : 'Off'}
+                    </button>
+                  </div>
+                  <Choice
+                    label="Lot style"
+                    value={doc.layout.lotStyle}
+                    options={[
+                      ['angled', 'Angled'],
+                      ['flat', 'Flat plan'],
+                    ]}
+                    onChange={(v) => patchLayout({ lotStyle: v as LayoutState['lotStyle'] })}
+                  />
+                  <div className="stepper">
+                    <button
+                      type="button"
+                      onClick={() => patchLayout({ lots: makeLots(doc.layout.lots.length - 1, doc.layout.lots), drawing: true })}
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={doc.layout.lots.length}
+                      aria-label="Lot count"
+                      onChange={(e) =>
+                        patchLayout({
+                          lots: makeLots(Number(e.target.value), doc.layout.lots),
+                          drawing: true,
+                        })
+                      }
+                      onInput={(e) =>
+                        patchLayout({
+                          lots: makeLots(Number((e.target as HTMLInputElement).value), doc.layout.lots),
+                          drawing: true,
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() => patchLayout({ lots: makeLots(doc.layout.lots.length + 1, doc.layout.lots), drawing: true })}
+                    >
+                      +
+                    </button>
+                  </div>
+                  <div className="choice-row" style={{ margin: '8px 0' }}>
                     {LOT_PRESETS.map((preset) => (
                       <button
                         key={preset.id}
@@ -782,37 +1015,17 @@ export default function App() {
                         {preset.label}
                       </button>
                     ))}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        patchLayout({
-                          lots: makeLots(doc.layout.lots.length + 1, doc.layout.lots),
-                        })
-                      }
-                    >
-                      Add lot
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        patchLayout({
-                          lots: doc.layout.lots.slice(0, Math.max(1, doc.layout.lots.length - 1)),
-                        })
-                      }
-                    >
-                      Remove lot
-                    </button>
                   </div>
                   <p className="hint">
-                    {doc.layout.lots.length} lots, {formatM2(totalSqm(doc.layout.lots))} total. Bar
-                    lengths follow each lot’s m².
+                    {doc.layout.lots.length} lots, {formatM2(totalSqm(doc.layout.lots))} total. Parcel
+                    size still follows each lot’s m² when the figures are hidden.
                   </p>
                   {doc.layout.lots.map((lot, i) => (
-                    <div className="lot-edit" key={lot.id}>
+                    <div className={`lot-edit${doc.layout.selectedPart === `lot-${i}` ? ' is-on' : ''}`} id={`part-row-lot-${i}`} key={lot.id}>
                       <input
                         type="text"
                         value={lot.label}
-                        aria-label={`Lot ${i + 1} label`}
+                        aria-label={`Lot ${i + 1} number`}
                         onChange={(e) => {
                           const lots = cloneLots(doc.layout.lots)
                           lots[i] = { ...lots[i], label: e.target.value }
@@ -831,7 +1044,7 @@ export default function App() {
                         }}
                       />
                       <select
-                        value={lot.colour}
+                        value={lot.colour === 'accent' ? 'coral' : lot.colour === 'mist' ? 'paper' : lot.colour}
                         aria-label={`Lot ${i + 1} colour`}
                         onChange={(e) => {
                           const lots = cloneLots(doc.layout.lots)
@@ -841,9 +1054,10 @@ export default function App() {
                       >
                         <option value="default">Default</option>
                         <option value="cobalt">Cobalt</option>
-                        <option value="accent">Accent</option>
+                        <option value="coral">Deep coral</option>
+                        <option value="lamp">Lamp</option>
                         <option value="basalt">Basalt</option>
-                        <option value="mist">Mist</option>
+                        <option value="paper">Paper</option>
                       </select>
                     </div>
                   ))}
@@ -1416,6 +1630,118 @@ export default function App() {
       <div className="export-hidden" ref={exportRef} aria-hidden="true">
         <TemplateCanvas template={template} size={size} doc={doc} exportId="export-artboard" />
       </div>
+      <div className="export-hidden" aria-hidden="true">
+        {documentState.pages.map((page, i) => {
+          const pageTemplate = templateById(page.templateId)
+          const pageSize = sizeById(pageTemplate, page.sizeId)
+          return (
+            <div className="export-page" key={page.pageId}>
+              <TemplateCanvas
+                template={pageTemplate}
+                size={pageSize}
+                doc={page}
+                pageNumber={i + 1}
+                pageCount={documentState.pages.length}
+              />
+            </div>
+          )
+        })}
+      </div>
+      {composeOpen ? (
+        <div className="compose-modal" role="dialog" aria-label="Smart Compose">
+          <div className="compose-card">
+            <h3>Smart Compose</h3>
+            <p className="hint">Paste a brief or several pages. The studio splits the text and chooses layouts that stay readable.</p>
+            <div className="choice-row">
+              {(
+                [
+                  ['report', 'Annual Report'],
+                  ['brochure', 'Brochure'],
+                  ['social', 'Social Carousel'],
+                  ['single', 'Single Piece'],
+                ] as [ComposeFormat, string][]
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={composeFormat === id ? 'is-on' : ''}
+                  onClick={() => setComposeFormat(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="choice-row" style={{ marginTop: 10 }}>
+              {SAMPLE_PASTES.map((sample) => (
+                <button
+                  key={sample.id}
+                  type="button"
+                  className="ghost"
+                  onClick={() => {
+                    setComposeFormat(sample.format)
+                    setComposeText(sample.text)
+                    setComposePages(composeDocument(sample.text, sample.format))
+                  }}
+                >
+                  {sample.label}
+                </button>
+              ))}
+            </div>
+            <textarea
+              value={composeText}
+              onChange={(e) => setComposeText(e.target.value)}
+              placeholder="Paste headings, figures, lot lines, quotes or several pages of copy"
+            />
+            <div className="choice-row">
+              <button
+                type="button"
+                className="solid"
+                onClick={() => setComposePages(composeDocument(composeText, composeFormat))}
+              >
+                Preview layouts
+              </button>
+              <button type="button" className="ghost" onClick={() => setComposeOpen(false)}>
+                Close
+              </button>
+            </div>
+            {composePages.length > 0 ? (
+              <div className="compose-preview">
+                {composePages.map((page, i) => (
+                  <div className="compose-page" key={`${page.templateId}-${i}`}>
+                    <strong>
+                      {i + 1}. {page.templateId} · {page.title}
+                    </strong>
+                    <span>{page.reason}</span>
+                    <select
+                      value={page.templateId}
+                      onChange={(e) => {
+                        const next = [...composePages]
+                        next[i] = { ...next[i], templateId: e.target.value }
+                        setComposePages(next)
+                      }}
+                    >
+                      {TEMPLATES.filter((t) =>
+                        composeFormat === 'social'
+                          ? t.category === 'social' || t.category === 'report'
+                          : composeFormat === 'brochure'
+                            ? t.category === 'brochure' || t.category === 'report'
+                            : true,
+                      ).map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.code} {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+                <button type="button" className="solid" onClick={() => applyCompose(composePages)}>
+                  Generate into Studio
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

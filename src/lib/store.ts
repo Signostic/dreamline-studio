@@ -1,5 +1,7 @@
 import { pageFromDoc } from './document'
-import type { StudioDocument } from '../types'
+import { hydrateDoc } from './layout'
+import { readNotes } from './notes'
+import type { MyTemplate, StudioDocument } from '../types'
 
 /** Whole documents hold photos, which outgrow localStorage, so they live in IndexedDB. */
 function open(): Promise<IDBDatabase> {
@@ -54,5 +56,26 @@ export function readDocument(value: unknown): StudioDocument | null {
     name: String(source.name || 'Dreamline document'),
     pages: source.pages.map((page) => pageFromDoc(page, page.pageId)),
     activeIndex: Math.min(Math.max(0, Number(source.activeIndex) || 0), source.pages.length - 1),
+    notes: readNotes(source.notes),
   }
+}
+
+export const saveTemplate = (template: MyTemplate) => run('readwrite', (store) => store.put(template, `tpl:${template.id}`))
+export const deleteTemplate = (id: string) => run('readwrite', (store) => store.delete(`tpl:${id}`))
+
+export async function listTemplates(): Promise<MyTemplate[]> {
+  const all = await run<MyTemplate[]>('readonly', (store) => store.getAll(IDBKeyRange.bound('tpl:', 'tpl:\uffff')))
+  return all.sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+}
+
+/** Reads layouts from a shared file, giving each a new id so none replaces one already here. */
+export function readTemplates(value: unknown): MyTemplate[] {
+  const list = (value as { templates?: MyTemplate[] })?.templates
+  if (!Array.isArray(list)) return []
+  return list
+    .filter((item) => item && typeof item.name === 'string' && typeof item.doc?.templateId === 'string' && typeof item.doc.copy === 'object')
+    .map((item, i) => {
+      const id = `my-${Date.now()}-${i}`
+      return { id, name: item.name, category: item.category, savedAt: new Date().toISOString(), doc: { ...hydrateDoc(item.doc), mine: id } }
+    })
 }

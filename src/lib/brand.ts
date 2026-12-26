@@ -30,7 +30,7 @@ export function pt(n: number): number {
 }
 
 export function isLight(surface: Surface): boolean {
-  return surface === 'paper' || surface === 'mist' || surface === 'white'
+  return surface === 'paper' || surface === 'mist' || surface === 'white' || surface === 'sky'
 }
 
 export function ground(surface: Surface): string {
@@ -38,6 +38,9 @@ export function ground(surface: Surface): string {
   if (surface === 'cobalt') return COLOUR.cobalt
   if (surface === 'mist') return COLOUR.mist
   if (surface === 'white') return COLOUR.white
+  if (surface === 'sky') return '#E3EAFF'
+  if (surface === 'deep') return '#14278A'
+  if (surface === 'slate') return '#323943'
   return COLOUR.paper
 }
 
@@ -47,17 +50,17 @@ export function ink(surface: Surface): string {
 
 export function mutedInk(surface: Surface): string {
   if (surface === 'basalt') return COLOUR.lightBlue
-  if (surface === 'cobalt') return COLOUR.mist
+  if (!isLight(surface)) return COLOUR.mist
   return COLOUR.basalt
 }
 
 export function logoSrc(surface: Surface, stacked = false): string {
-  if (surface === 'cobalt') {
+  if (surface === 'cobalt' || surface === 'deep') {
     return stacked
       ? assetUrl('/system/logo/on-cobalt-stacked.svg')
       : assetUrl('/system/logo/on-cobalt-horizontal.svg')
   }
-  if (surface === 'basalt') {
+  if (surface === 'basalt' || surface === 'slate') {
     return stacked
       ? assetUrl('/system/logo/reversed-stacked.svg')
       : assetUrl('/system/logo/reversed-horizontal.svg')
@@ -68,6 +71,17 @@ export function logoSrc(surface: Surface, stacked = false): string {
 export function accentIsOn(choice: AccentChoice | undefined, legacy?: boolean): boolean {
   if (choice) return choice !== 'off'
   return Boolean(legacy)
+}
+
+export const SURFACE_LABELS: Record<Surface, string> = {
+  paper: 'Paper',
+  white: 'White',
+  mist: 'Mist',
+  sky: 'Pale cobalt',
+  cobalt: 'Cobalt',
+  deep: 'Deep cobalt',
+  basalt: 'Basalt',
+  slate: 'Slate',
 }
 
 export function windowClip(mirror: boolean): string {
@@ -173,7 +187,9 @@ export function checkCopy(copy: Record<string, string>, titleKeys: string[]): Br
     })
   }
 
-  if (blob.includes('trudgian') && (blob.includes('developed') || blob.includes('completed'))) {
+  // Pages can list several projects, so each claim is read in its own sentence.
+  const lines = blob.split(/\n|\. /)
+  if (lines.some((line) => line.includes('trudgian') && /\b(developed|completed)\b/.test(line))) {
     flags.push({
       level: 'warn',
       message:
@@ -182,8 +198,7 @@ export function checkCopy(copy: Record<string, string>, titleKeys: string[]): Br
   }
 
   if (
-    blob.includes('weedon') &&
-    (blob.includes('homes') || blob.includes('residential development'))
+    lines.some((line) => line.includes('weedon') && /\bhomes\b|residential development/.test(line))
   ) {
     flags.push({
       level: 'warn',

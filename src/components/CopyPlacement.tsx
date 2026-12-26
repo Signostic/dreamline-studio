@@ -1,7 +1,8 @@
+import { ColourPicker, TypePicker } from './BrandPickers'
 import { NumberControl } from './NumberControl'
 import { COPY_SIZE_MAX, COPY_SIZE_MIN, normaliseCopyStyles, PLAIN_COPY } from '../lib/copyStyles'
 import { alignCopy, measureCopy, spaceCopy, type AlignMode } from '../lib/useCopyPlacement'
-import type { CopyStyle } from '../types'
+import type { CopyStyle, SizeSpec } from '../types'
 
 const ALIGN: { id: AlignMode; label: string }[] = [
   { id: 'left', label: 'Left' },
@@ -16,6 +17,7 @@ export function CopyPlacement({
   styles,
   selected,
   page,
+  on,
   board,
   labelFor,
   onSelect,
@@ -23,7 +25,9 @@ export function CopyPlacement({
 }: {
   styles: Record<string, CopyStyle>
   selected: string[]
-  page: { width: number; height: number }
+  page: SizeSpec
+  /** The page colour, so colours for words can be checked against it. */
+  on: string
   board: () => HTMLElement | null
   labelFor: (id: string) => string
   onSelect: (ids: string[]) => void
@@ -57,7 +61,17 @@ export function CopyPlacement({
           <p className="copy-selected">
             {selected.length === 1 ? labelFor(selected[0]) : `${selected.length} selected: ${selected.map(labelFor).join(', ')}`}
           </p>
-          <NumberControl label="Copy size" unit="%" min={COPY_SIZE_MIN} max={COPY_SIZE_MAX} value={lead.size} base={100} onChange={(size) => set({ size })} />
+          <TypePicker own="As the layout sets it" value={lead.type} size={page} onChange={(type) => set({ type, size: 100 })} />
+          <ColourPicker label="Colour" words on={on} value={lead.colour} onChange={(colour) => set({ colour })} />
+          <div className="field">
+            <span className="label">Line up words</span>
+            <div className="segmented">
+              {([[undefined, 'As set'], ['left', 'Left'], ['centre', 'Centre'], ['right', 'Right']] as const).map(([id, label]) => (
+                <button key={label} type="button" className={lead.align === id ? 'is-on' : ''} aria-pressed={lead.align === id} onClick={() => set({ align: id })}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <NumberControl label="Copy size" unit="%" min={COPY_SIZE_MIN} max={COPY_SIZE_MAX} value={lead.size} base={100} onChange={(size) => set({ size, type: undefined })} />
           <NumberControl label="Move across" unit="%" min={-150} max={150} step={0.5} value={lead.dx} base={0} onChange={(dx) => set({ dx })} />
           <NumberControl label="Move down" unit="%" min={-150} max={150} step={0.5} value={lead.dy} base={0} onChange={(dy) => set({ dy })} />
           <div className="field">

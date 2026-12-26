@@ -1,15 +1,4 @@
-import {
-  Document,
-  HeadingLevel,
-  HorizontalPositionRelativeFrom,
-  ImageRun,
-  Packer,
-  PageOrientation,
-  Paragraph,
-  TextRun,
-  VerticalPositionRelativeFrom,
-  type ISectionOptions,
-} from 'docx'
+import { BorderStyle, Document, HeadingLevel, HorizontalPositionRelativeFrom, ImageRun, Packer, PageOrientation, Paragraph, Table, TableCell, TableRow, TextRun, type ISectionOptions, VerticalPositionRelativeFrom, WidthType } from 'docx'
 import { capturePng, captureSheets, cropImage, downloadDataUrl, loadImage, pageMm, type ExportPage, type SpreadMode } from './export'
 
 export type WordMode = 'editable' | 'exact'
@@ -59,17 +48,40 @@ function picture(dataUrl: string, width: number, height: number, name: string): 
   })
 }
 
+/** Tables and lists stay as real rows, so they can be edited in Word. */
+function rowsTable(text: string): Table {
+  const grid = text.split('\n').filter((row) => row.trim()).map((row) => {
+    if (row.includes('|')) return row.split('|').map((cell) => cell.trim())
+    const at = row.indexOf(': ')
+    return at < 0 ? [row.trim()] : [row.slice(0, at).trim(), row.slice(at + 2).trim()]
+  })
+  const columns = Math.max(...grid.map((row) => row.length))
+  const none = { style: BorderStyle.NONE, size: 0, color: 'auto' }
+  const rule = { style: BorderStyle.SINGLE, size: 4, color: 'C3C8D0' }
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: { top: none, left: none, right: none, bottom: rule, insideVertical: none, insideHorizontal: rule },
+    rows: grid.map((row, r) => new TableRow({
+      cantSplit: true,
+      children: Array.from({ length: columns }, (_, c) => new TableCell({
+        margins: { top: 80, bottom: 80, right: 120 },
+        children: [new Paragraph({ children: [new TextRun({ text: row[c] ?? '', bold: c === 0 || (r === 0 && text.includes('|')), size: 20, font: 'Hanken Grotesk' })] })],
+      })),
+    })),
+  })
+}
+
 async function editableSection({ node, size }: ExportPage): Promise<ISectionOptions> {
   const { w, h } = pageMm(size)
   const board = node.getBoundingClientRect()
   const maxW = (w - MARGIN_MM * 2) * PX
   const maxH = (h - MARGIN_MM * 2) * PX * 0.5
   const shot = await loadImage(await capturePng(node, 2))
-  const children: Paragraph[] = []
+  const children: (Paragraph | Table)[] = []
   const pictured: DOMRect[] = []
   let titled = false
 
-  for (const el of node.querySelectorAll<HTMLElement>('[data-copy-item], .photo-frame, svg.lot-grid, svg.window-building, .element-layer')) {
+  for (const el of node.querySelectorAll<HTMLElement>('[data-copy-item], .photo-frame, svg.lot-grid, svg.window-building, .element-layer, .block-item:is([data-kind=motif], [data-kind=data], [data-kind=qr])')) {
     const rect = el.getBoundingClientRect()
     const words = el.matches('[data-copy-item]')
     if (!rect.width || !rect.height || el.closest('.folio')) continue
@@ -103,6 +115,11 @@ async function editableSection({ node, size }: ExportPage): Promise<ISectionOpti
         )
       }
       if (heading) titled = true
+      continue
+    }
+
+    if (el.dataset.rows?.trim()) {
+      children.push(rowsTable(el.dataset.rows), new Paragraph(''))
       continue
     }
 

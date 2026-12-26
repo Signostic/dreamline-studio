@@ -1,6 +1,7 @@
 import { defaultPhotos, photosFromIds } from '../data/photos'
 import { sizeById, templateById } from '../data/templates'
 import { applyBrandToCopy, loadActiveBrand } from './brandProfile'
+import { carryBlocks } from './blockActions'
 import { copyDefaultsFor, slotsFor } from './copySlots'
 import { mergeLayout } from './layout'
 import type { ControlId, SizeSpec, StudioDoc, TemplateDef } from '../types'
@@ -67,8 +68,8 @@ const SAME_ROLE = [
 ]
 
 /** Moves to another layout and takes the user's own words, photos and surface along. */
-export function switchTemplate(current: StudioDoc, templateId: string): StudioDoc {
-  const next = makeDoc(templateId)
+export function switchTemplate(current: StudioDoc, templateId: string, own?: StudioDoc): StudioDoc {
+  const next = own ? structuredClone(own) : makeDoc(templateId)
   const from = templateById(current.templateId)
   const to = templateById(templateId)
   const before = makeDoc(current.templateId)
@@ -93,7 +94,7 @@ export function switchTemplate(current: StudioDoc, templateId: string): StudioDo
     next.layout.partStyles = { ...current.layout.partStyles }
     next.layout.partMirrors = { ...current.layout.partMirrors }
   }
-  return next
+  return carryBlocks(current, next)
 }
 
 /** Lists every titled page with its number, ready for a contents page. */

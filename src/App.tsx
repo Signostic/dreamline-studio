@@ -7,33 +7,48 @@ import { IconButton, Menu } from './components/ui'
 import { EVENING_PHOTOS, photoFromLibrary } from './data/photos'
 import { sizeById, templateById, TEMPLATES } from './data/templates'
 import { applyBrandToCopy, loadActiveBrand, saveActiveBrand } from './lib/brandProfile'
+import { addClip, addClips, alignBlocks, clipOf, moveBlocks, orderBlocks, patchBlocks, photoSpaces, removeBlocks, resetBlocks, type Clip } from './lib/blockActions'
+import { blocksOf, KIND_LABELS, panelHex } from './lib/blocks'
+import { ground, SURFACE_LABELS } from './lib/brand'
 import { checkPages, type Issue } from './lib/checks'
+import { normaliseCopyStyles, PLAIN_COPY } from './lib/copyStyles'
+import { slotsFor } from './lib/copySlots'
+import { readFile } from './lib/file'
+import { newNote, touch } from './lib/notes'
+import { replaceWords } from './lib/replace'
+import { nextTemplate } from './lib/report'
 import type { ComposePage } from './lib/compose'
-import { addPage, applyDocumentBrand, brandNotes, duplicatePage, emptyDocument, pageFromDoc } from './lib/document'
+import { addPage, applyDocumentBrand, brandNotes, deletePage, duplicatePage, emptyDocument, pageFromDoc } from './lib/document'
 import { splitPartId } from './lib/elements'
 import { exportPdfPages, exportPng, exportPngZip, exportWebp, type SpreadMode } from './lib/export'
 import { mergeLayout } from './lib/layout'
 import { cloneLots } from './lib/lots'
 import { contentsFrom, controlsFor, displaySize, makeDoc, switchTemplate } from './lib/pages'
 import { purgeElementParts } from './lib/parts'
-import { saveDocument } from './lib/store'
+import { deleteTemplate, listTemplates, saveDocument, saveTemplate } from './lib/store'
 import { useStudio } from './lib/useStudio'
 import type { WordMode } from './lib/wordExport'
 import { isStandaloneDisplay, registerStudioWorker, type BeforeInstallPromptEvent } from './pwa'
+import { AddPanel, type AddWhat } from './studio/AddPanel'
+import { BlockInspector } from './studio/BlockInspector'
 import { ChecksPanel } from './studio/ChecksPanel'
 import { CommandPalette, ShortcutsDialog, type Command } from './studio/CommandPalette'
+import { ContextMenu, type QuickItem } from './studio/ContextMenu'
 import { CopyPanel } from './studio/CopyPanel'
 import { ExportPanel, type ExportActions } from './studio/ExportPanel'
 import { Gallery } from './studio/Gallery'
 import { guideNote, Guides } from './studio/Guides'
 import { ListControls } from './studio/ListControls'
+import { NotePins, NotesPanel, type NoteDraft } from './studio/NotesPanel'
 import { PageStrip } from './studio/PageStrip'
+import { addItems, alignItems, colourItems, frameItems, sizeItems } from './studio/quickActions'
 import { PartPopover, type PickedPart } from './studio/PartPopover'
 import { PhotoPanel } from './studio/PhotoPanel'
 import { TemplateCanvas } from './templates/TemplateCanvas'
-import type { BrandProfile, LibraryPhoto, PartColour, PhotoState, SizeSpec, StudioDocument } from './types'
+import type { Block, BrandProfile, CopyStyle, LibraryPhoto, MyTemplate, PartColour, PhotoState, ReviewNote, SizeSpec, StudioDoc, StudioDocument } from './types'
 
 const ComposeDialog = lazy(() => import('./studio/ComposeDialog'))
+const SaveTemplateDialog = lazy(() => import('./studio/SaveTemplateDialog'))
 
 type Tab = 'photo' | 'elements' | 'layout' | 'copy' | 'export'
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
@@ -45,6 +60,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 ]
 const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4]
 const THEME = 'dreamline-studio-theme'
+const BLANKS = { social: 'S00', brochure: 'B00', report: 'R00', landowner: 'L00' } as const
 const LOT_IDS = ['S03', 'B05', 'L01', 'R13']
 
 const slug = (text: string) => text.trim().replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'dreamline-document'
@@ -57,12 +73,20 @@ export default function App() {
   const studio = useStudio()
   const { document: file, doc, change, setDoc, patch, patchLayout, goTo, undo, redo } = studio
   const [tab, setTab] = useState<Tab>('photo')
-  const [checksOpen, setChecksOpen] = useState(false)
+  /** A panel that takes over the settings side: page checks or review notes. */
+  const [side, setSide] = useState<'checks' | 'notes' | null>(null)
+  const [picked, setPicked] = useState<string[]>([])
+  const [clips, setClips] = useState<Clip[]>([])
+  const [look, setLook] = useState<Partial<CopyStyle> | null>(null)
+  const [mine, setMine] = useState<MyTemplate[]>([])
+  const [menu, setMenu] = useState<{ x: number; y: number; title: string; items: QuickItem[] } | null>(null)
+  const [noteDraft, setNoteDraft] = useState<NoteDraft | null>(null)
+  const [openNote, setOpenNote] = useState('')
   /** On a phone or tablet, the one panel that is open over the page. */
   const [sheet, setSheet] = useState<'gallery' | 'inspector' | null>(null)
   const [galleryOpen, setGalleryOpen] = useState(true)
   const [theme, setTheme] = useState(() => localStorage.getItem(THEME) ?? 'light')
-  const [dialog, setDialog] = useState<'compose' | 'palette' | 'shortcuts' | null>(null)
+  const [dialog, setDialog] = useState<'compose' | 'palette' | 'shortcuts' | 'template' | null>(null)
   const [slot, setSlot] = useState(0)
   const [library, setLibrary] = useState<LibraryPhoto[]>(EVENING_PHOTOS)
   const [selectedCopy, setSelectedCopy] = useState<string[]>([])
@@ -90,6 +114,11 @@ export default function App() {
   const settled = useDeferredValue(file)
   const notes = brandNotes(settled)
   const toFix = issues.filter((issue) => issue.level === 'fix')
+  const blocks = useMemo(() => blocksOf(template, doc, size), [template, doc, size.width, size.height])
+  const pickedBlocks = picked.flatMap((id) => blocks.find((block) => block.id === id) ?? [])
+  const pageId = file.pages[file.activeIndex].pageId
+  const pageNotes = (file.notes ?? []).filter((note) => note.pageId === pageId && !note.done)
+  const openNotes = (file.notes ?? []).filter((note) => !note.done && file.pages.some((page) => page.pageId === note.pageId)).length
 
   const say = useCallback((message: string) => setStatus(message), [])
   useEffect(() => {
@@ -101,6 +130,17 @@ export default function App() {
     if (studio.recovered) say('Picked up where you left off.')
   }, [studio.recovered, say])
 
+  const refreshMine = useCallback(() => listTemplates().then(setMine, () => undefined), [])
+  useEffect(() => void refreshMine(), [refreshMine])
+
+  // Say so when a report gains its closing page, since it was not asked for by hand.
+  const lastPage = file.pages.at(-1)!.pageId
+  const lastSeen = useRef(lastPage)
+  useEffect(() => {
+    if (lastPage !== lastSeen.current && lastPage.startsWith('closing-')) say('The report closing lockup is now the last page.')
+    lastSeen.current = lastPage
+  }, [lastPage, say])
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem(THEME, theme)
@@ -110,6 +150,8 @@ export default function App() {
   const pageKey = `${file.id}-${file.activeIndex}-${doc.templateId}`
   useEffect(() => {
     setSelectedCopy([])
+    setPicked([])
+    setNoteDraft(null)
     setPart(null)
     setSlot(0)
   }, [pageKey])
@@ -160,24 +202,277 @@ export default function App() {
     setDoc((current) => ({ ...current, photos: current.photos.map((photo, i) => (i === index ? { ...photo, ...partial } : photo)) }))
 
   function openTab(next: Tab) {
-    setChecksOpen(false)
+    setSide(null)
     setTab(next)
     setSheet('inspector')
   }
 
   function chooseTemplate(id: string) {
-    if (id === doc.templateId) return
-    setDoc((current) => switchTemplate(current, id), { step: true })
+    const own = mine.find((item) => item.replaces === id)
+    if (id === doc.templateId && (!own || doc.mine === own.id)) return
+    setDoc((current) => switchTemplate(current, id, own?.doc), { step: true })
     setTab(templateById(id).photoSlots > 0 ? 'photo' : 'copy')
-    setChecksOpen(false)
+    setSide(null)
     setSheet(null)
+  }
+
+  /** One of the user's own layouts, with the words already on the page carried over. */
+  function chooseMine(item: MyTemplate) {
+    setDoc((current) => switchTemplate(current, item.doc.templateId, item.doc), { step: true })
+    setSheet(null)
+  }
+
+  async function keepTemplate(item: MyTemplate) {
+    try {
+      await saveTemplate(item)
+      setDoc((current) => ({ ...current, mine: item.id }), { quiet: true })
+      await refreshMine()
+      say(`Saved ${item.name}. It is under Mine.`)
+    } catch {
+      say('This browser would not save the layout.')
+    }
+  }
+
+  async function removeTemplate(item: MyTemplate) {
+    if (!window.confirm(`Delete your layout ${item.name}? Pages that use it stay as they are.`)) return
+    await deleteTemplate(item.id)
+    await refreshMine()
+    say(`Deleted ${item.name}.`)
+  }
+
+  const newPage = (id?: string) => change((d) => addPage(d, makeDoc(id ?? nextTemplate(d))), { step: true })
+
+  function pickBlocks(ids: string[]) {
+    setPicked(ids)
+    if (ids.length === 0) return
+    setSelectedCopy([])
+    setSide(null)
+    const first = blocks.find((block) => block.id === ids[0])
+    if (first?.kind === 'photo') setSlot(first.slot ?? 0)
+    setTab(first?.kind === 'text' ? 'copy' : first?.kind === 'photo' ? 'photo' : 'elements')
+  }
+
+  const editBlocks = (update: (current: StudioDoc) => StudioDoc, step = true) => setDoc(update, { step })
+
+  /** Adds a part at the pointer, or in the middle of the page. */
+  function addPart(what: AddWhat, at?: { x: number; y: number }, photo?: PhotoState) {
+    const wide = size.width / size.height
+    const [w, h] = {
+      text: [60, what.block?.style ? 14 : 12], photo: [45, 45 * wide * 0.72], panel: [50, 30], motif: [40, 40 * wide * 0.8], icon: [10, 10 * wide], data: [70, Math.min(60, 60 * wide)], logo: [24, 24 * wide * 0.24], line: [60, 0.2], qr: [18, 18 * wide],
+    }[what.kind] as [number, number]
+    const used = new Set(doc.photos.map((item) => item.src))
+    // Words never sit straight on a photo, so they arrive with a solid ground there.
+    const frame = stageRef.current?.querySelector('.artboard')?.getBoundingClientRect()
+    const point = at ?? { x: 50, y: 50 }
+    const onPhoto = Boolean(frame) && [[0, 0], [-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]].some(([dx, dy]) =>
+      document.elementsFromPoint(frame!.left + ((point.x + dx * w) / 100) * frame!.width, frame!.top + ((point.y + dy * h) / 100) * frame!.height).some((el) => el.closest('.stage .photo-frame, .stage .treated-photo')))
+    const next = addClip(doc, {
+      block: { id: '', kind: what.kind, x: at ? at.x - w / 2 : (100 - w) / 2, y: at ? at.y - h / 2 : (100 - h) / 2, w, h, on: ground(doc.surface), style: what.kind === 'text' ? 'read-18' : undefined, fill: what.kind === 'panel' ? 'lead' : what.kind === 'text' && onPhoto ? 'dark' : undefined, icon: what.kind === 'icon' ? 'house' : undefined, ...what.block },
+      text: what.kind === 'text' ? (what.text ?? 'Your words here') : what.kind === 'qr' ? `https://${doc.copy.web || brand.website || 'dreamline.com.au'}` : what.text,
+      photo: what.kind === 'photo' ? (photo ?? photoFromLibrary(library.find((item) => !used.has(item.src)) ?? library[0])) : undefined,
+    })
+    setDoc(next.doc, { step: true })
+    setPicked([next.id])
+    setSelectedCopy([])
+    setSide(null)
+    if (what.kind === 'photo') setSlot(next.doc.photos.length - 1)
+    setTab(what.kind === 'text' ? 'copy' : what.kind === 'photo' ? 'photo' : 'elements')
+    setSheet(null)
+  }
+
+  function paste(shift = 3) {
+    if (clips.length === 0) return
+    const next = addClips(doc, clips, shift)
+    setDoc(next.doc, { step: true })
+    setPicked(next.ids)
+  }
+  function duplicateParts(ids = picked) {
+    const next = addClips(doc, blocks.filter((block) => ids.includes(block.id)).map((block) => clipOf(doc, block)), 3)
+    setDoc(next.doc, { step: true })
+    setPicked(next.ids)
+  }
+  const copyParts = (ids = picked) => setClips(blocks.filter((block) => ids.includes(block.id)).map((block) => clipOf(doc, block)))
+  function removeParts(ids = picked) {
+    const free = ids.filter((id) => !blocks.find((block) => block.id === id)?.locked)
+    if (free.length < ids.length) say('Locked parts stay. Unlock them first.')
+    editBlocks((current) => removeBlocks(current, free))
+    setPicked([])
+  }
+
+  function startNote(x: number, y: number, about: string) {
+    setNoteDraft({ x, y, about })
+    setOpenNote('')
+    setSide('notes')
+    setSheet('inspector')
+  }
+  const showNote = (note: ReviewNote) => {
+    const index = file.pages.findIndex((page) => page.pageId === note.pageId)
+    if (index >= 0 && index !== file.activeIndex) goTo(index)
+    setOpenNote(note.id)
+    setSide('notes')
+    setSheet('inspector')
+  }
+
+  function replacePhoto(index: number, at?: { x: number; y: number }) {
+    const input = window.document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/*'
+    input.onchange = async () => {
+      const chosen = input.files?.[0]
+      if (chosen) await dropPhoto(chosen, index, at)
+    }
+    input.click()
+  }
+  async function dropPhoto(chosen: File, index: number | null, at?: { x: number; y: number }) {
+    const src = await readFile(chosen)
+    setLibrary((current) => [{ id: `custom-${Date.now()}`, name: chosen.name, src, skyGardens: false, custom: true }, ...current])
+    const photo: PhotoState = { src, name: chosen.name, focalX: 50, focalY: 50, zoom: 100, custom: true, skyGardens: false }
+    if (index === null) addPart({ kind: 'photo' }, at, photo)
+    else patchPhoto(index, photo)
+  }
+
+  /** What a right-click offers, by what is under the pointer. */
+  function openMenu(event: React.MouseEvent) {
+    const target = event.target as HTMLElement
+    if ((document.activeElement as HTMLElement | null)?.isContentEditable && document.activeElement?.contains(target)) return
+    const board = stageRef.current?.querySelector<HTMLElement>('.artboard')
+    if (!board) return
+    event.preventDefault()
+    const frame = board.getBoundingClientRect()
+    const at = { x: ((event.clientX - frame.left) / frame.width) * 100, y: ((event.clientY - frame.top) / frame.height) * 100 }
+    const spot = { x: Math.min(100, Math.max(0, at.x)), y: Math.min(100, Math.max(0, at.y)) }
+    const show = (title: string, items: QuickItem[]) => setMenu({ x: event.clientX, y: event.clientY, title, items })
+    const note = (about: string): QuickItem => ({ label: 'Leave a note', run: () => startNote(spot.x, spot.y, about) })
+    const add: QuickItem = { label: 'Add to this page', items: addItems((what) => addPart(what, spot)) }
+    const zoomPhoto = (index: number): QuickItem[] => [
+      { label: 'Replace from this computer', run: () => replacePhoto(index) },
+      { label: 'Choose from the library', run: () => { setSlot(index); openTab('photo') } },
+      { label: 'Zoom in', run: () => patchPhoto(index, { zoom: Math.min(200, doc.photos[index].zoom + 15) }) },
+      { label: 'Zoom out', off: doc.photos[index]?.zoom <= 100, run: () => patchPhoto(index, { zoom: Math.max(100, doc.photos[index].zoom - 15) }) },
+      { label: 'Reset the crop', run: () => patchPhoto(index, { zoom: 100, focalX: 50, focalY: 50 }) },
+    ]
+
+    const block = blocks.find((item) => item.id === target.closest<HTMLElement>('.block-item')?.dataset.block)
+    if (block) {
+      const ids = picked.includes(block.id) ? picked : [block.id]
+      if (ids !== picked) pickBlocks(ids)
+      const set = (partial: Partial<Block>) => editBlocks((current) => patchBlocks(current, ids, partial))
+      const own: QuickItem[] =
+        block.kind === 'text' ? [
+          { label: 'Edit the words', hint: 'Double-click', run: () => board.querySelector(`[data-block="${block.id}"]`)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) },
+          { label: 'Approved size', items: sizeItems(size, block.style, (style) => set({ style })) },
+          { label: 'Colour', items: colourItems(panelHex(block.fill, doc.surface) || block.on || ground(doc.surface), block.colour, (colour) => set({ colour })) },
+          { label: 'Line up words', items: alignItems(block.align, (align) => set({ align })) },
+          null,
+        ] : block.kind === 'photo' ? [
+          ...zoomPhoto(block.slot ?? 0),
+          { label: 'Frame', items: frameItems(block.shape, (shape) => set({ shape })) },
+          { label: 'Look', items: ([['original', 'Full colour'], ['duotone', 'Cobalt'], ['monochrome', 'Grey']] as const).map(([id, label]) => ({ label, on: (block.treatment ?? 'original') === id, run: () => set({ treatment: id }) })) },
+          null,
+        ] : block.kind === 'motif' ? [{ label: 'Turn it to face the other way', run: () => set({ mirror: !block.mirror }) }, null] : []
+      show(ids.length > 1 ? `${ids.length} parts` : KIND_LABELS[block.kind], [
+        ...own,
+        { label: 'Copy', hint: 'Ctrl C', run: () => copyParts(ids) },
+        { label: 'Paste', hint: 'Ctrl V', off: clips.length === 0, run: () => paste() },
+        { label: 'Duplicate', hint: 'Ctrl D', run: () => duplicateParts(ids) },
+        null,
+        { label: 'Arrange', items: [
+          { label: 'Bring to front', run: () => editBlocks((d) => orderBlocks(template, d, size, ids, 'front')) },
+          { label: 'Bring forward', run: () => editBlocks((d) => orderBlocks(template, d, size, ids, 'forward')) },
+          { label: 'Send backward', run: () => editBlocks((d) => orderBlocks(template, d, size, ids, 'backward')) },
+          { label: 'Send to back', run: () => editBlocks((d) => orderBlocks(template, d, size, ids, 'back')) },
+        ] },
+        { label: block.locked ? 'Unlock' : 'Lock', run: () => set({ locked: !block.locked }) },
+        { label: 'Hide', run: () => { set({ hidden: true }); say('Hidden. Undo brings it back, or right-click the page and choose Show hidden parts.') } },
+        ...(block.added ? [] : [{ label: 'Reset to the layout', run: () => editBlocks((d) => resetBlocks(d, ids)) }]),
+        note(KIND_LABELS[block.kind]),
+        null,
+        { label: 'Remove', hint: 'Delete', danger: true, off: block.locked, run: () => removeParts(ids) },
+      ])
+      return
+    }
+
+    const layerId = target.closest<HTMLElement>('.element-layer')?.dataset.elementId
+    const layer = doc.layout.elements.find((item) => item.id === layerId)
+    if (layer) {
+      const layers = doc.layout.elements
+      const setLayers = (elements: typeof layers) => patchLayout({ elements })
+      patchLayout({ selectedElementId: layer.id })
+      setSide(null)
+      setTab('elements')
+      show('Element', [
+        { label: 'Duplicate', run: () => setLayers([...layers, { ...structuredClone(layer), id: `el-${Date.now()}`, x: layer.x + 4, y: layer.y + 4 }]) },
+        { label: 'Bring to front', run: () => setLayers([...layers.filter((item) => item !== layer), layer]) },
+        { label: 'Send to back', run: () => setLayers([layer, ...layers.filter((item) => item !== layer)]) },
+        { label: 'Centre on the page', run: () => setLayers(layers.map((item) => (item === layer ? { ...item, x: 50, y: 50 } : item))) },
+        { label: 'Straighten', off: layer.angle === 0, run: () => setLayers(layers.map((item) => (item === layer ? { ...item, angle: 0 } : item))) },
+        { label: layer.locked ? 'Unlock' : 'Lock', run: () => setLayers(layers.map((item) => (item === layer ? { ...item, locked: !item.locked } : item))) },
+        { label: 'Hide', run: () => setLayers(layers.map((item) => (item === layer ? { ...item, hidden: true } : item))) },
+        note('Element'),
+        null,
+        { label: 'Remove', danger: true, run: () => removeElement(layer.id) },
+      ])
+      return
+    }
+
+    const copyId = target.closest<HTMLElement>('[data-copy-id]')?.dataset.copyId
+    if (copyId) {
+      const ids = selectedCopy.includes(copyId) ? selectedCopy : [copyId]
+      setSelectedCopy(ids)
+      setPicked([])
+      setSide(null)
+      setTab('copy')
+      const styles = doc.layout.copyStyles
+      const style = styles[copyId]
+      const set = (partial: Partial<CopyStyle>) => patchLayout({ copyStyles: normaliseCopyStyles({ ...styles, ...Object.fromEntries(ids.map((id) => [id, { ...(styles[id] ?? PLAIN_COPY), ...partial }])) }) })
+      const label = slotsFor(template, doc.layout).find((item) => item.key === copyId.split('~')[0])?.label ?? 'Copy'
+      show(ids.length > 1 ? `${ids.length} pieces of copy` : label, [
+        { label: 'Edit the words', hint: 'Double-click', run: () => { const el = board.querySelector<HTMLElement>(`[data-copy-id="${CSS.escape(copyId)}"]`); if (el?.isContentEditable) el.focus(); else openTab('copy') } },
+        { label: 'Approved size', items: sizeItems(size, style?.type, (type) => set({ type, size: 100 })) },
+        { label: 'Colour', items: colourItems(ground(doc.surface), style?.colour, (colour) => set({ colour })) },
+        { label: 'Line up words', items: alignItems(style?.align, (align) => set({ align })) },
+        null,
+        { label: 'Copy the look', run: () => setLook({ type: style?.type, colour: style?.colour, weight: style?.weight, align: style?.align, size: style?.size ?? 100 }) },
+        { label: 'Paste the look', off: !look, run: () => set(look!) },
+        { label: 'Reset to the layout', off: !ids.some((id) => styles[id]), run: () => patchLayout({ copyStyles: Object.fromEntries(Object.entries(styles).filter(([id]) => !ids.includes(id))) }) },
+        note(label),
+        null,
+        { label: 'Clear the words', danger: true, off: !doc.copy[copyId.split('~')[0]], run: () => patchCopy({ [copyId.split('~')[0]]: '' }) },
+      ])
+      return
+    }
+
+    const photoSlot = target.closest<HTMLElement>('[data-photo-slot]')?.dataset.photoSlot
+    const gone = Object.entries(doc.layout.blocks).filter(([, edit]) => edit.hidden || edit.gone).map(([id]) => id)
+    show(photoSlot != null ? 'Photo' : 'Page', [
+      ...(photoSlot != null ? [...zoomPhoto(Number(photoSlot)), { label: 'Remove the photo', danger: true, run: () => patchPhoto(Number(photoSlot), { src: '', name: 'No photo' }) }, note('Photo'), null] : []),
+      add,
+      { label: 'Paste', hint: 'Ctrl V', off: clips.length === 0, run: () => paste() },
+      ...(photoSlot != null ? [] : [{ label: 'Page colour', items: template.surfaces.map((surface) => ({ label: SURFACE_LABELS[surface], swatch: ground(surface), on: doc.surface === surface, run: () => patch({ surface }) })) }]),
+      ...(gone.length ? [{ label: 'Show hidden parts', hint: String(gone.length), run: () => editBlocks((d) => patchBlocks(d, gone, { hidden: false, gone: false } as Partial<Block>)) }] : []),
+      null,
+      ...pageItems(file.activeIndex),
+      ...(photoSlot != null ? [] : [note('This page')]),
+    ])
+  }
+
+  function pageItems(index: number): QuickItem[] {
+    const only = file.pages.length === 1
+    const on = (update: (d: StudioDocument) => StudioDocument) => change((d) => update({ ...d, activeIndex: index }), { step: true })
+    return [
+      { label: 'Save as my layout', run: () => { goTo(index); setDialog('template') } },
+      { label: 'Duplicate page', run: () => on(duplicatePage) },
+      { label: 'Add a page', run: () => newPage() },
+      { label: 'Export this page as PNG', run: () => { goTo(index); window.setTimeout(() => latestActions.current.page('png'), 200) } },
+      { label: 'Delete page', danger: true, off: only, run: () => on(deletePage) },
+    ]
   }
 
   function selectPart(id: string, x: number, y: number) {
     const { layerId } = splitPartId(id)
     patchLayout({ selectedPart: id, selectedElementId: layerId || doc.layout.selectedElementId })
     setPart({ id, x, y })
-    setChecksOpen(false)
+    setSide(null)
     setTab(layerId ? 'elements' : 'layout')
     requestAnimationFrame(() => document.getElementById(`part-row-${id}`)?.scrollIntoView({ block: 'nearest' }))
   }
@@ -224,20 +519,10 @@ export default function App() {
     }))
   }
 
-  function replaceAll(find: string, replace: string) {
-    let count = 0
-    const pages = file.pages.map((page) => ({
-      ...page,
-      copy: Object.fromEntries(
-        Object.entries(page.copy).map(([key, text]) => {
-          const parts = text.split(find)
-          count += parts.length - 1
-          return [key, parts.join(replace)]
-        }),
-      ),
-    }))
-    if (count > 0) change((current) => ({ ...current, pages }), { step: true })
-    say(count > 0 ? `Replaced ${count} ${count === 1 ? 'match' : 'matches'}.` : 'No matches found.')
+  function replaceAll(find: string, replace: string, options: { capitals: boolean; page?: number }) {
+    const result = replaceWords(file, find, replace, options)
+    if (result.matches > 0) change((current) => replaceWords(current, find, replace, options).file, { step: true })
+    say(result.matches > 0 ? `Replaced ${result.matches} ${result.matches === 1 ? 'match' : 'matches'} on ${result.pages} ${result.pages === 1 ? 'page' : 'pages'}. Undo puts it back.` : 'No matches found on these pages.')
   }
 
   function openDocument(next: StudioDocument) {
@@ -320,6 +605,8 @@ export default function App() {
         await exportWord(allPages(), `${fileName}.docx`, mode, spreads)
       }),
   }
+  const latestActions = useRef(actions)
+  latestActions.current = actions
   useEffect(() => {
     if (sizeJobs.length === 0) return
     void runExport('Exporting every size…', `${sizeJobs.length} sizes saved in one ZIP.`, async () => {
@@ -344,7 +631,7 @@ export default function App() {
         setDialog('palette')
         return
       }
-      if (dialog) return
+      if (dialog || menu) return
       if (command && name === 's') {
         event.preventDefault()
         void save()
@@ -354,6 +641,21 @@ export default function App() {
       const run = (action: () => void) => {
         event.preventDefault()
         action()
+      }
+      if (command && name === 'v' && clips.length > 0) return run(() => paste())
+      if (picked.length > 0) {
+        if (command && name === 'c') return run(() => copyParts())
+        if (command && name === 'x') return run(() => { copyParts(); removeParts() })
+        if (command && name === 'd') return run(() => duplicateParts())
+        if (event.key === 'Escape') return run(() => setPicked([]))
+        if (event.key === 'Delete' || event.key === 'Backspace') return run(() => removeParts())
+        if (event.key === ']' || event.key === '[') return run(() => editBlocks((d) => orderBlocks(template, d, size, picked, event.key === ']' ? 'forward' : 'backward')))
+        const far = event.shiftKey ? 10 : 1
+        const nudge = { ArrowLeft: [-far, 0], ArrowRight: [far, 0], ArrowUp: [0, -far], ArrowDown: [0, far] }[event.key]
+        if (nudge && !command) {
+          const free = pickedBlocks.filter((block) => !block.locked)
+          return run(() => editBlocks((d) => moveBlocks(d, Object.fromEntries(free.map((b) => [b.id, { x: b.x + (nudge[0] / size.width) * 100, y: b.y + (nudge[1] / size.height) * 100, w: b.w, h: b.h }]))), false))
+        }
       }
       if (command) {
         if (name === 'z') run(event.shiftKey ? redo : undo)
@@ -391,13 +693,19 @@ export default function App() {
       { label: 'Export Word', hint: 'Editable text', run: () => actions.word('editable') },
       { label: 'Save document', hint: 'Ctrl S', run: () => void save() },
       { label: 'New document', hint: 'Undo brings this one back', run: () => openDocument(emptyDocument(makeDoc('S01'))) },
-      { label: 'Add page', run: () => change((d) => addPage(d, makeDoc(doc.templateId)), { step: true }) },
+      { label: 'Add page', run: () => newPage() },
+      { label: 'Add a blank page', hint: 'Build your own', run: () => newPage(BLANKS[template.category]) },
+      { label: 'Save this page as my layout', run: () => setDialog('template') },
+      { label: 'Review notes', hint: openNotes ? `${openNotes} open` : '', run: () => { setSide('notes'); setSheet('inspector') } },
+      { label: 'Add copy to this page', run: () => addPart({ kind: 'text' }) },
+      { label: 'Add a photo to this page', run: () => addPart({ kind: 'photo' }) },
       { label: 'Reset this page', hint: 'Back to the approved copy and layout', run: () => setDoc(makeDoc(doc.templateId), { step: true }) },
       { label: guides ? 'Hide guides' : 'Show guides', hint: 'G', run: () => setGuides(!guides) },
-      { label: 'Page checks', run: () => { setChecksOpen(true); setSheet('inspector') } },
+      { label: 'Page checks', run: () => { setSide('checks'); setSheet('inspector') } },
       { label: theme === 'dark' ? 'Light interface' : 'Dark interface', run: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
       { label: 'Keyboard shortcuts', hint: '?', run: () => setDialog('shortcuts') },
       ...(file.pages.length > 1 ? file.pages.map((page, i) => ({ label: `Go to page ${i + 1}`, hint: templateById(page.templateId).name, run: () => goTo(i) })) : []),
+      ...mine.map((item) => ({ label: item.name, hint: 'Mine', run: () => chooseMine(item) })),
       ...TEMPLATES.map((item) => ({ label: `${item.code} ${item.name}`, hint: item.job, run: () => chooseTemplate(item.id) })),
     ],
     // Built only when the list opens.
@@ -441,7 +749,7 @@ export default function App() {
       </header>
 
       <aside className="rail rail-left" aria-label="Layouts">
-        <Gallery activeId={doc.templateId} brand={brand} onChoose={chooseTemplate} />
+        <Gallery activeId={doc.templateId} mineId={doc.mine} mine={mine} brand={brand} onChoose={chooseTemplate} onMine={chooseMine} onSave={() => setDialog('template')} onRemove={(item) => void removeTemplate(item)} onImported={() => void refreshMine()} onStatus={say} />
       </aside>
 
       <main className="workspace">
@@ -456,7 +764,21 @@ export default function App() {
           <select aria-label="Page size" value={doc.sizeId} onChange={(e) => patch({ sizeId: e.target.value })}>
             {template.sizes.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
+          <Menu quiet label="Add" icon="plus" className="add-menu" items={[
+            { label: 'Copy', run: () => addPart({ kind: 'text' }) },
+            { label: 'Photo', run: () => addPart({ kind: 'photo' }) },
+            { label: 'Shape, chart, icon or panel', run: () => { setPicked([]); openTab('elements') } },
+            { heading: 'Pages' },
+            { label: 'Page like this one', run: () => newPage() },
+            { label: 'Blank page', hint: 'Build your own', run: () => newPage(BLANKS[template.category]) },
+            { heading: 'Layouts' },
+            { label: 'Save this page as my layout', run: () => setDialog('template') },
+          ]} />
           <div className="workspace-tools">
+            <button type="button" className={`note-toggle icon-button${side === 'notes' ? ' is-on' : ''}`} aria-label={`Review notes, ${openNotes} open`} title="Review notes" aria-pressed={side === 'notes'} onClick={() => { setSide(side === 'notes' ? null : 'notes'); setSheet('inspector') }}>
+              <Icon name="note" />
+              {openNotes ? <span>{openNotes}</span> : null}
+            </button>
             {guides ? <span className="guide-note desktop-only">{guideNote(size)}</span> : null}
             <IconButton icon="guides" label="Guides" on={guides} onClick={() => setGuides(!guides)} />
             <div className="zoom">
@@ -468,8 +790,22 @@ export default function App() {
             </div>
           </div>
         </div>
-        <div className={`stage${zoom === 'fit' ? '' : ' is-zoomed'}`} ref={stageRef}>
-          <div className="artboard-scale" style={{ width: size.width * scale, height: size.height * scale }}>
+        <div
+          className={`stage${zoom === 'fit' ? '' : ' is-zoomed'}`}
+          ref={stageRef}
+          onContextMenu={openMenu}
+          onPointerDown={(event) => { if (event.button === 0 && !(event.target as HTMLElement).closest('.block-item, .block-chrome')) setPicked([]) }}
+          onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
+          onDrop={(event) => {
+            const chosen = [...event.dataTransfer.files].find((item) => item.type.startsWith('image/'))
+            const frame = stageRef.current?.querySelector('.artboard')?.getBoundingClientRect()
+            if (!chosen || !frame) return
+            event.preventDefault()
+            const over = (event.target as HTMLElement).closest<HTMLElement>('[data-photo-slot]')?.dataset.photoSlot
+            void dropPhoto(chosen, over == null ? null : Number(over), { x: ((event.clientX - frame.left) / frame.width) * 100, y: ((event.clientY - frame.top) / frame.height) * 100 })
+          }}
+        >
+          <div className="artboard-scale" style={{ width: size.width * scale, height: size.height * scale, ['--zoom' as string]: scale }}>
             <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}>
               <TemplateCanvas
                 template={template}
@@ -484,59 +820,108 @@ export default function App() {
                 onSelectCopy={(ids) => {
                   setSelectedCopy(ids)
                   if (ids.length === 0) return
-                  setChecksOpen(false)
+                  setPicked([])
+                  setSide(null)
                   setTab('copy')
                 }}
                 onCopyStyles={(copyStyles) => patchLayout({ copyStyles })}
                 onSelectPart={selectPart}
                 onSelectElement={(selectedElementId) => {
                   patchLayout({ selectedElementId })
-                  setChecksOpen(false)
+                  setSide(null)
                   setTab('elements')
                 }}
                 onMoveElement={(id, x, y) => patchLayout({ selectedElementId: id, elements: doc.layout.elements.map((layer) => (layer.id === id ? { ...layer, x, y } : layer)) })}
                 onSelectPhoto={(index) => {
                   setSlot(index)
-                  setChecksOpen(false)
+                  setSide(null)
                   setTab('photo')
+                }}
+                blockHandlers={{
+                  picked,
+                  onPick: pickBlocks,
+                  onMove: (boxes) => editBlocks((current) => moveBlocks(current, boxes)),
+                  onCopy: (key, value) => patchCopy({ [key]: value }),
+                  onPan: (i, x, y) => patchPhoto(i, { focalX: x, focalY: y }),
                 }}
                 brand={brand}
               />
             </div>
+            {side === 'notes' || pageNotes.length > 0 ? (
+              <NotePins notes={pageNotes} draft={side === 'notes' ? noteDraft : null} openId={side === 'notes' ? openNote : ''} onOpen={showNote} onMove={(note, x, y) => change((d) => ({ ...d, notes: (d.notes ?? []).map((item) => (item.id === note.id ? touch(item, { x, y }) : item)) }))} />
+            ) : null}
             {guides ? <Guides size={size} /> : null}
           </div>
         </div>
         {part ? <PartPopover part={part} doc={doc} onLayout={patchLayout} onColour={colourPart} onClose={() => setPart(null)} /> : null}
-        <PageStrip document={settled} brand={brand} issues={new Set(toFix.map((issue) => issue.page))} onChange={(update) => change(update, { step: true })} onGo={goTo} />
+        <PageStrip document={settled} brand={brand} issues={new Set(toFix.map((issue) => issue.page))} onChange={(update) => change(update, { step: true })} onGo={goTo} onAdd={() => newPage()} onMenu={(index, x, y) => setMenu({ x, y, title: `Page ${index + 1}`, items: pageItems(index) })} />
         {status ? <p className="workspace-status" role="status">{status}</p> : null}
       </main>
 
       <aside className="rail rail-right" aria-label="Settings">
         <div className="tabs">
           {TABS.map((item) => (
-            <button key={item.id} type="button" className={tab === item.id && !checksOpen ? 'is-on' : ''} aria-pressed={tab === item.id && !checksOpen} onClick={() => openTab(item.id)}>
+            <button key={item.id} type="button" className={tab === item.id && !side ? 'is-on' : ''} aria-pressed={tab === item.id && !side} onClick={() => openTab(item.id)}>
               <Icon name={item.icon} />
               <span>{item.label}</span>
             </button>
           ))}
         </div>
         <div className="inspector">
-          {checksOpen ? (
+          {pickedBlocks.length > 0 && !side && tab !== 'export' ? (
+            <BlockInspector
+              key={picked.join()}
+              blocks={pickedBlocks}
+              doc={doc}
+              size={size}
+              actions={{
+                patch: (partial) => editBlocks((current) => patchBlocks(current, picked, partial), false),
+                copy: (key, value) => patchCopy({ [key]: value }),
+                duplicate: () => duplicateParts(),
+                remove: () => removeParts(),
+                reset: () => editBlocks((current) => resetBlocks(current, picked)),
+                order: (order) => editBlocks((current) => orderBlocks(template, current, size, picked, order)),
+                align: (at) => editBlocks((current) => alignBlocks(current, pickedBlocks, at, size)),
+                note: () => startNote(pickedBlocks[0].x + pickedBlocks[0].w / 2, pickedBlocks[0].y + pickedBlocks[0].h / 2, KIND_LABELS[pickedBlocks[0].kind]),
+              }}
+            />
+          ) : null}
+          {side === 'checks' ? (
             <ChecksPanel
               issues={issues}
               notes={notes}
               pageCount={file.pages.length}
-              onClose={() => setChecksOpen(false)}
+              onClose={() => setSide(null)}
               onOpen={(issue) => {
                 goTo(issue.page)
                 openTab(issue.tab)
                 if (issue.copyKey) window.setTimeout(() => setSelectedCopy([issue.copyKey!]), 60)
               }}
             />
+          ) : side === 'notes' ? (
+            <NotesPanel
+              document={file}
+              draft={noteDraft}
+              openId={openNote}
+              onDraft={setNoteDraft}
+              onAdd={(text, author) => {
+                const note = newNote(pageId, noteDraft!.x, noteDraft!.y, noteDraft!.about, author, text)
+                change((d) => ({ ...d, notes: [...(d.notes ?? []), note] }), { step: true })
+                setNoteDraft(null)
+                setOpenNote(note.id)
+              }}
+              onChange={(update) => change(update, { step: true })}
+              onOpen={showNote}
+              onClose={() => { setSide(null); setNoteDraft(null) }}
+              onStatus={say}
+            />
           ) : tab === 'photo' ? (
-            <PhotoPanel template={template} photo={doc.photos[slot] ?? doc.photos[0]} slot={slot} library={library} onSlot={setSlot} onLibrary={setLibrary} onPick={pickPhoto} onRemove={removePhoto} onPhoto={(partial) => patchPhoto(slot, partial)} />
+            <PhotoPanel spaces={photoSpaces(template, doc)} onAdd={() => addPart({ kind: 'photo' })} photo={doc.photos[slot] ?? doc.photos[0]} slot={slot} library={library} onSlot={setSlot} onLibrary={setLibrary} onPick={pickPhoto} onRemove={removePhoto} onPhoto={(partial) => patchPhoto(slot, partial)} />
           ) : tab === 'elements' ? (
-            <ElementsInspector doc={doc} template={template} library={library} onLayout={patchLayout} />
+            <>
+              {pickedBlocks.length === 0 ? <AddPanel onAdd={(what) => addPart(what)} /> : null}
+              <ElementsInspector doc={doc} template={template} library={library} onLayout={patchLayout} />
+            </>
           ) : tab === 'layout' ? (
             <>
               <LayoutInspector
@@ -565,6 +950,7 @@ export default function App() {
               onSelect={setSelectedCopy}
               onStyles={(copyStyles) => patchLayout({ copyStyles })}
               onCopy={patchCopy}
+              file={file}
               onReplaceAll={replaceAll}
               onFillContents={fillContents}
               onStatus={say}
@@ -582,12 +968,12 @@ export default function App() {
               onPage={(next) => setDoc(next, { step: true })}
               onRename={(name) => change((current) => ({ ...current, name }))}
               onStatus={say}
-              onChecks={() => setChecksOpen(true)}
+              onChecks={() => setSide('checks')}
             />
           )}
         </div>
-        {tab !== 'export' && !checksOpen && issues.length > 0 ? (
-          <button type="button" className={`check-summary is-foot${toFix.length ? '' : ' is-clear'}`} onClick={() => setChecksOpen(true)}>
+        {tab !== 'export' && !side && issues.length > 0 ? (
+          <button type="button" className={`check-summary is-foot${toFix.length ? '' : ' is-clear'}`} onClick={() => setSide('checks')}>
             {toFix.length ? `${toFix.length} to fix` : 'Nothing to fix'}
             {issues.length > toFix.length ? `, ${issues.length - toFix.length} worth a look` : ''}
           </button>
@@ -632,6 +1018,12 @@ export default function App() {
           <ComposeDialog onClose={() => setDialog(null)} onApply={applyCompose} />
         </Suspense>
       ) : null}
+      {dialog === 'template' ? (
+        <Suspense fallback={null}>
+          <SaveTemplateDialog doc={doc} template={template} own={mine.find((item) => item.id === doc.mine)} onSave={(item) => void keepTemplate(item)} onClose={() => setDialog(null)} />
+        </Suspense>
+      ) : null}
+      {menu ? <ContextMenu key={`${menu.x}${menu.y}`} {...menu} onClose={() => setMenu(null)} /> : null}
       {dialog === 'palette' ? <CommandPalette commands={commands} onClose={() => setDialog(null)} /> : null}
       {dialog === 'shortcuts' ? <ShortcutsDialog onClose={() => setDialog(null)} /> : null}
     </div>

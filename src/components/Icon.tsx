@@ -26,6 +26,8 @@ const PATHS = {
   keyboard: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M8 14h8',
   theme: 'M12 4a8 8 0 1 0 0 16zM12 4a8 8 0 0 1 0 16',
   file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+  note: 'M4 4h16v12h-9l-5 4v-4H4zM8 8h8M8 12h5',
+  save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-7h8v7',
 } as const
 
 export type IconName = keyof typeof PATHS

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { SURFACE_LABELS } from '../lib/brand'
 import { Accordion, Range, Segmented } from './ui'
 import { cloneLots, formatM2, makeLots, totalSqm } from '../lib/lots'
 import { SLOT_LABELS, SLOT_LAYOUT_KEY, slotsPresent } from '../lib/slots'
@@ -63,10 +64,7 @@ export function LayoutInspector({
         <Segmented
           label="Surface"
           value={doc.surface}
-          options={surfaces.map((surface) => [
-            surface,
-            surface === 'paper' ? 'Paper' : surface === 'basalt' ? 'Basalt' : surface === 'cobalt' ? 'Cobalt' : surface === 'mist' ? 'Mist' : 'White',
-          ])}
+          options={surfaces.map((surface) => [surface, SURFACE_LABELS[surface]])}
           onChange={(v) => onPatch({ surface: v as Surface })}
         />
         {template.accentAllowed ? (

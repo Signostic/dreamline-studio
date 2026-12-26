@@ -1,5 +1,7 @@
-import { templateById } from '../data/templates'
-import { checkCopy } from './brand'
+import { colourHex, contrast, READABLE } from '../data/brandKit'
+import { sizeById, templateById } from '../data/templates'
+import { blockInk, blocksOf, panelHex } from './blocks'
+import { checkCopy, ground } from './brand'
 import { slotsFor } from './copySlots'
 import type { DocumentPage, TemplateDef, TextSlot } from '../types'
 
@@ -50,7 +52,20 @@ export function checkPages(pages: DocumentPage[], boards: HTMLElement[]): Issue[
     }
 
     const photos = [...board.querySelectorAll<HTMLImageElement>('.photo-frame img')]
-    if (template.photoSlots > 0 && page.layout.photoOn !== false && page.photos.slice(0, template.photoSlots).some((photo) => !photo.src)) {
+    for (const block of blocksOf(template, page, sizeById(template, page.sizeId))) {
+      if (block.kind !== 'text' || block.hidden || !block.key || !page.copy[block.key]?.trim()) continue
+      const behind = panelHex(block.fill, page.surface) || block.on || ground(page.surface)
+      const ratio = contrast(blockInk(block, page.surface), behind)
+      if (ratio < READABLE) add({ level: 'fix', message: `${quote(page.copy[block.key])} is hard to read on its ground. Contrast is ${ratio.toFixed(1)} to 1.`, copyKey: block.key, tab: 'copy' })
+    }
+    for (const [id, style] of Object.entries(page.layout.copyStyles)) {
+      const hex = colourHex(style.colour)
+      const text = page.copy[id.split('~')[0]]
+      if (hex && text?.trim() && contrast(hex, ground(page.surface)) < READABLE) add({ level: 'look', message: `${quote(text)} may be hard to read on this page colour.`, copyKey: id, tab: 'copy' })
+    }
+    const own = template.blocks ? [] : page.photos.slice(0, template.photoSlots)
+    const added = [...board.querySelectorAll<HTMLElement>('.block-item[data-kind=photo] .photo-frame')]
+    if ((template.photoSlots > 0 && page.layout.photoOn !== false && own.some((photo) => !photo.src)) || added.some((frame) => !frame.querySelector('img'))) {
       add({ level: 'fix', message: 'A photo space is empty.', tab: 'photo' })
     }
     if (photos.some((photo) => photo.naturalWidth > 0 && photo.naturalWidth < photo.getBoundingClientRect().width * 0.9)) {

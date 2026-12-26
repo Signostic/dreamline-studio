@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { normaliseCopyStyle, normaliseCopyStyles, PLAIN_COPY } from './copyStyles'
-import type { CopyStyle } from '../types'
+import { colourHex, isHeadingFont, stylePx, typeStyle } from '../data/brandKit'
+import type { CopyStyle, SizeSpec } from '../types'
 
-type Page = { width: number; height: number }
+type Page = { width: number; height: number; medium?: SizeSpec['medium'] }
 type Styles = Record<string, CopyStyle>
 export type CopyRect = { id: string; left: number; right: number; top: number; bottom: number }
 export type AlignMode = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom'
@@ -23,7 +24,7 @@ const MARGIN = 0.07
 /** Every movable piece of copy on the page, in reading order. Text inside an element moves with the element. */
 export function copyItems(board: HTMLElement): HTMLElement[] {
   return [...board.querySelectorAll<HTMLElement>('[data-copy-item]')].filter(
-    (el) => !el.closest('.element-layer') && !el.querySelector('[data-copy-item]') && el.textContent?.trim(),
+    (el) => !el.closest('.element-layer, .block-item') && !el.querySelector('[data-copy-item]') && el.textContent?.trim(),
   )
 }
 
@@ -113,7 +114,7 @@ export function spaceCopy(rects: CopyRect[], ids: string[], axis: 'x' | 'y', sty
 function place(el: HTMLElement, style: CopyStyle | undefined, page: Page) {
   if (!style) {
     if (!el.dataset.placed) return
-    for (const key of ['position', 'left', 'top', 'zIndex', 'fontSize', 'display'] as const) el.style[key] = ''
+    for (const key of ['position', 'left', 'top', 'zIndex', 'fontSize', 'display', 'color', 'fontFamily', 'fontWeight', 'lineHeight', 'textAlign'] as const) el.style[key] = ''
     delete el.dataset.placed
     return
   }
@@ -122,9 +123,15 @@ function place(el: HTMLElement, style: CopyStyle | undefined, page: Page) {
   el.style.zIndex = '7'
   el.style.left = `${(style.dx / 100) * page.width}px`
   el.style.top = `${(style.dy / 100) * page.height}px`
-  el.style.fontSize = style.size === 100 ? '' : `${style.size}%`
+  const type = typeStyle(style.type)
+  el.style.fontSize = type ? `${stylePx(type, page as SizeSpec)}px` : style.size === 100 ? '' : `${style.size}%`
+  el.style.fontFamily = type ? (isHeadingFont(type.family) ? "'Red Hat Display', Arial, sans-serif" : "'Hanken Grotesk', Arial, sans-serif") : ''
+  el.style.fontWeight = String(style.weight ?? type?.weight ?? '')
+  el.style.lineHeight = type ? String(type.line) : ''
+  el.style.color = colourHex(style.colour)
+  el.style.textAlign = style.align === 'centre' ? 'center' : (style.align ?? '')
   // Its own block, so line spacing follows the new size.
-  el.style.display = style.size === 100 ? '' : el.parentElement?.childNodes.length === 1 ? 'block' : 'inline-block'
+  el.style.display = style.size === 100 && !type && !style.align ? '' : el.parentElement?.childNodes.length === 1 ? 'block' : 'inline-block'
 }
 
 /** Lets moved copy leave a cropped panel. Anything that crops a photo is left alone. */
@@ -196,7 +203,7 @@ export function useCopyPlacement(ref: RefObject<HTMLDivElement | null>, options:
     const clearGuides = () => guides.splice(0).forEach((el) => el.remove())
     const find = (target: EventTarget | null) => {
       const el = (target as HTMLElement | null)?.closest?.<HTMLElement>('[data-copy-id]') ?? null
-      return el && !el.closest('.element-layer') ? el : null
+      return el && !el.closest('.element-layer, .block-item') ? el : null
     }
     const scaleOf = () => board.getBoundingClientRect().width / board.offsetWidth || 1
 

@@ -1,8 +1,9 @@
 import { COMPANY, DATE_LINE, PROJECTS, STORY_LONG, STORY_SHORT } from './copy'
 import { A3, A4L, A4P, A5, DL, LI, LI_COVER, PT, PT34, SQ, SPREAD, STORY } from './sizes'
+import { LIBRARY } from './library'
 import { EXTRA_TEMPLATES } from './templates-extra'
 import { slotsPresent } from '../lib/slots'
-import type { StyleTag } from '../types'
+import type { Topic, StyleTag } from '../types'
 import { copyDefaultsFor } from '../lib/copySlots'
 import { mergeLayout } from '../lib/layout'
 import type { FormatId, LayoutState, SizeSpec, TemplateDef } from '../types'
@@ -666,6 +667,13 @@ function withTallPost(sizes: SizeSpec[]): SizeSpec[] {
   return sizes.flatMap((size) => (size.id === 'portrait' ? [size, PT34] : [size]))
 }
 
+const FAMILY_TOPIC: Record<string, Topic> = {
+  'bar-chart': 'chart', 'line-chart': 'chart', share: 'chart', 'lot-bars': 'chart', table: 'table', 'deal-sheet': 'table', timeline: 'timeline', progress: 'timeline', process: 'list', pipeline: 'timeline',
+  'compare-photos': 'compare', 'compare-rows': 'compare', contents: 'list', qa: 'questions', 'quote-edge': 'quote', statement: 'words', letter: 'words', marginalia: 'words', briefing: 'words', breather: 'words', chapter: 'cover', divider: 'cover', 'lot-divider': 'cover',
+  'hero-stat': 'figure', stat: 'figure', 'figure-grid': 'figure', impact: 'figure', invite: 'news', teaser: 'news', lockup: 'contact', 'slide-close': 'contact', 'slide-cover': 'cover', 'slide-point': 'list', sign: 'cover', risk: 'table', materials: 'photo', 'spec-columns': 'list', 'facts-stack': 'place', 'suburb-context': 'place', 'suburb-lockup': 'place', 'case-study': 'place',
+}
+const FIRST_TOPIC: Record<string, Topic> = { S01: 'photo', S02: 'photo', S03: 'figure', S04: 'words', S05: 'photo', S06: 'words', B01: 'cover', B02: 'photo', B03: 'photo', B04: 'photo', B05: 'place', B06: 'contact', R01: 'figure', R02: 'figure', R03: 'photo', R04: 'list', R05: 'timeline', L01: 'contact', L02: 'list', L03: 'words' }
+
 function enrich(template: TemplateDef): TemplateDef {
   const layout = mergeLayout({
     ...template.defaultLayout,
@@ -684,6 +692,7 @@ function enrich(template: TemplateDef): TemplateDef {
     sizes: withTallPost(template.sizes),
     accentAllowed: template.accentAllowed || isLotTemplate(template),
     tags: inferTags(template),
+    topic: template.topic ?? FIRST_TOPIC[template.id] ?? FAMILY_TOPIC[template.recipe?.family ?? ''] ?? (template.photoSlots > 0 ? 'photo' : 'words'),
     useFor: template.useFor ?? `Use for: ${template.job}`,
     defaultCopy: {
       ...copyDefaultsFor(template, layout),
@@ -708,7 +717,27 @@ function enrich(template: TemplateDef): TemplateDef {
 export const TEMPLATES: TemplateDef[] = [
   ...BASE_TEMPLATES,
   ...EXTRA_TEMPLATES,
-].map(enrich)
+].map(enrich).concat(LIBRARY.map(enrich))
+
+export const TOPICS: { id: Topic | 'all'; label: string }[] = [
+  { id: 'all', label: 'Any purpose' },
+  { id: 'blank', label: 'Blank pages' },
+  { id: 'cover', label: 'Covers and openers' },
+  { id: 'photo', label: 'Photos' },
+  { id: 'figure', label: 'Big numbers' },
+  { id: 'words', label: 'Words' },
+  { id: 'quote', label: 'Quotes' },
+  { id: 'list', label: 'Lists and steps' },
+  { id: 'chart', label: 'Charts' },
+  { id: 'table', label: 'Tables and prices' },
+  { id: 'timeline', label: 'Dates and progress' },
+  { id: 'place', label: 'Places, plans and maps' },
+  { id: 'people', label: 'People' },
+  { id: 'compare', label: 'Compare' },
+  { id: 'news', label: 'News and events' },
+  { id: 'questions', label: 'Questions' },
+  { id: 'contact', label: 'Contact and closing' },
+]
 
 const COUNT = {
   all: TEMPLATES.length,

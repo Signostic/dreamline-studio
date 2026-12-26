@@ -186,7 +186,7 @@ export function hairline(surface: Surface): string {
 /** The colour that leads on a ground: Cobalt on light, Lamp on dark. */
 export function leadColour(surface: Surface): string {
   if (isLight(surface)) return COLOUR.cobalt
-  return surface === 'cobalt' ? COLOUR.white : COLOUR.lightBlue
+  return surface === 'basalt' ? COLOUR.lightBlue : COLOUR.white
 }
 
 /** A page with even margins, a heading at the top and content that fills what is left. */

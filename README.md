@@ -4,6 +4,10 @@ Brand-locked marketing studio for Dreamline Developments. Search or filter a cur
 
 Work saves itself in the browser, with undo, named documents and backup files. Page checks list placeholders, text past the edge, soft photos and brand reminders before anything goes out. Whole documents export as PDF, print PDF with 3 mm bleed and crop marks, Word, or a ZIP of images. Press `?` in the studio for the keyboard shortcuts.
 
+Any page takes extra copy, photos, brand shapes, charts and tables, in the approved type sizes and tints from the brand guide. Right-click anything for quick actions. Save a page as your own layout, or start from a blank one. Review notes with tagged people travel inside the document file; there is no server, so nothing syncs by itself. Annual reports always end on the closing lockup.
+
+Most layouts are short recipes in `src/data/library/`, read by `src/lib/blocks.ts`, which explains the notation. `skips.ts` lists the sizes a layout is not offered in because its words do not fit.
+
 The studio itself lives in `src/App.tsx` and `src/studio/`, the artwork in `src/templates/`. `originals/` keeps the full-size photos and fonts behind the smaller files the site serves.
 
 Live site: [https://signostic.github.io/dreamline-studio/](https://signostic.github.io/dreamline-studio/)

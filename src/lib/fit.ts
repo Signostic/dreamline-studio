@@ -40,3 +40,39 @@ export function titleLines(text: string, width: number, size: number): number {
     return total + count
   }, 0)
 }
+
+/** Letter widths of Hanken Grotesk Regular, measured the same way. */
+const READING = [
+  26, 24, 34, 70, 56, 75, 69, 17, 22, 22, 40, 56, 24, 33, 24, 42, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 24, 24, 56, 56, 56, 52,
+  87, 64, 60, 70, 68, 58, 56, 73, 68, 25, 55, 63, 50, 84, 68, 75, 55, 77, 60, 56, 59, 66, 66, 96, 64, 60, 58, 26, 45, 26, 55, 40,
+  29, 54, 59, 52, 59, 54, 34, 51, 55, 23, 23, 53, 26, 83, 55, 58, 59, 59, 41, 47, 35, 55, 52, 75, 52, 52, 47, 24, 26, 24, 56,
+]
+
+/** How many lines some words take in either typeface, with a little room to spare. */
+export function countLines(text: string, width: number, size: number, heading: boolean, weight = 400): number {
+  const table = heading ? WIDTHS : READING
+  const spare = heading ? 1.01 : weight >= 600 ? 1.06 : 1.02
+  const measure = (word: string) => {
+    let total = 0
+    for (const char of word) total += table[char.charCodeAt(0) - 32] ?? 58
+    return (total / 100) * size * spare
+  }
+  const space = (table[0] / 100) * size
+  return text.split('\n').reduce((total, line) => {
+    let used = 0
+    let count = 1
+    for (const word of line.split(/\s+/).filter(Boolean)) {
+      const w = measure(word)
+      if (used > 0 && used + space + w > width) {
+        count += 1
+        used = w
+      } else used += (used > 0 ? space : 0) + w
+    }
+    return total + count
+  }, 0)
+}
+
+export function widestWord(text: string, size: number, heading: boolean): number {
+  const table = heading ? WIDTHS : READING
+  return Math.max(0, ...text.split(/\s+/).map((word) => [...word].reduce((sum, char) => sum + (table[char.charCodeAt(0) - 32] ?? 58), 0))) * size * 0.0102
+}

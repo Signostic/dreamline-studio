@@ -5,6 +5,8 @@ import { Steps } from './InfoCanvas'
 import { PhotoFrame } from '../components/PhotoFrame'
 import { ArchGraphic, cornerSafeArea } from '../components/ArchElements'
 import { ElementLayers } from '../components/ElementLayers'
+import { BlockLayer, type BlockHandlers } from '../components/BlockLayer'
+import { blocksOf } from '../lib/blocks'
 import {
   Logo,
   LotDrawing,
@@ -34,6 +36,7 @@ type Props = {
   onSelectElement?: (layerId: string) => void
   onMoveElement?: (layerId: string, x: number, y: number) => void
   onSelectPhoto?: (slot: number) => void
+  blockHandlers?: BlockHandlers
   brand?: import('../types').BrandProfile
   pageNumber?: number
   pageCount?: number
@@ -70,6 +73,7 @@ export const TemplateCanvas = memo(function TemplateCanvas({
   onSelectElement,
   onMoveElement,
   onSelectPhoto,
+  blockHandlers,
   brand,
   pageNumber,
   pageCount,
@@ -83,6 +87,12 @@ export const TemplateCanvas = memo(function TemplateCanvas({
     onSelect: onSelectCopy,
     onChange: onCopyStyles,
   })
+  const blocks = blocksOf(template, doc, size)
+  // On the first layouts, anything sent to the back goes behind the page's own artwork.
+  const behind = template.blocks ? [] : blocks.filter((block) => (block.z ?? 0) < 0)
+  const front = template.blocks ? blocks : blocks.filter((block) => (block.z ?? 0) >= 0)
+  // The running title gives way where artwork fills the head of the page.
+  const headTaken = Boolean(template.blocks) && blocks.some((block) => block.kind !== 'text' && !block.hidden && block.y < 2 && block.h > 3)
   const surface = doc.surface
   const s = socialScale(size)
   const colour = ink(surface)
@@ -124,7 +134,8 @@ export const TemplateCanvas = memo(function TemplateCanvas({
         ['--copy-y' as string]: `${doc.layout.copyOffsetY ?? 0}%`,
       }}
     >
-      {template.category === 'report' ? (
+      {behind.length > 0 ? <BlockLayer blocks={behind} doc={doc} size={size} interactive={interactive} handlers={blockHandlers} /> : null}
+      {template.category === 'report' && !headTaken ? (
         <Folio surface={surface} page={pageNumber} pages={pageCount} pad={pad(size)} />
       ) : null}
       {template.id === 'S01' && (
@@ -195,6 +206,7 @@ export const TemplateCanvas = memo(function TemplateCanvas({
           onPan={onPan}
         />
       ) : null}
+      {front.length > 0 ? <BlockLayer blocks={front} doc={doc} size={size} interactive={interactive} handlers={blockHandlers} /> : null}
       <ElementLayers doc={doc} size={size} surface={surface} photo={photo} />
       {doc.layout.showGiantNumber && !nativeHero ? (
         <div

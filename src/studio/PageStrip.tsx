@@ -1,8 +1,8 @@
 import { memo, useState } from 'react'
 import { IconButton } from '../components/ui'
 import { templateById } from '../data/templates'
-import { addPage, deletePage, duplicatePage, movePageTo } from '../lib/document'
-import { displaySize, makeDoc } from '../lib/pages'
+import { deletePage, duplicatePage, movePageTo } from '../lib/document'
+import { displaySize } from '../lib/pages'
 import { TemplateCanvas } from '../templates/TemplateCanvas'
 import type { BrandProfile, DocumentPage, StudioDocument } from '../types'
 
@@ -18,7 +18,9 @@ const Thumb = memo(function Thumb({ page, index, count, brand }: { page: Documen
   )
 })
 
-export function PageStrip({ document, brand, issues, onChange, onGo }: {
+export function PageStrip({ document, brand, issues, onChange, onGo, onAdd, onMenu }: {
+  onAdd: () => void
+  onMenu: (index: number, x: number, y: number) => void
   document: StudioDocument
   brand: BrandProfile
   issues: Set<number>
@@ -31,7 +33,7 @@ export function PageStrip({ document, brand, issues, onChange, onGo }: {
   return (
     <div className="pages-strip">
       <div className="pages-actions">
-        <IconButton icon="plus" label="Add page" onClick={() => onChange((d) => addPage(d, makeDoc(d.pages[d.activeIndex].templateId)))} />
+        <IconButton icon="plus" label="Add page" onClick={onAdd} />
         <IconButton icon="duplicate" label="Duplicate page" onClick={() => onChange(duplicatePage)} />
         <IconButton icon="left" label="Move page left" disabled={activeIndex === 0} onClick={() => onChange((d) => movePageTo(d, d.activeIndex, d.activeIndex - 1))} />
         <IconButton icon="right" label="Move page right" disabled={activeIndex === pages.length - 1} onClick={() => onChange((d) => movePageTo(d, d.activeIndex, d.activeIndex + 1))} />
@@ -47,6 +49,10 @@ export function PageStrip({ document, brand, issues, onChange, onGo }: {
             aria-label={`Page ${i + 1}, ${templateById(page.templateId).name}${issues.has(i) ? ', needs a fix' : ''}`}
             aria-current={i === activeIndex}
             onClick={() => onGo(i)}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              onMenu(i, event.clientX, event.clientY)
+            }}
             onDragStart={(event) => {
               event.dataTransfer.effectAllowed = 'move'
               event.dataTransfer.setData('text/plain', String(i))

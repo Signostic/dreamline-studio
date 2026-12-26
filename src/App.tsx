@@ -875,7 +875,7 @@ export default function App() {
           )}
 
           {tab === 'elements' && (
-            <ElementsInspector doc={doc} template={template} onLayout={patchLayout} />
+            <ElementsInspector doc={doc} template={template} library={library} onLayout={patchLayout} />
           )}
 
           {tab === 'layout' && (

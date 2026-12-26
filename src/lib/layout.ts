@@ -23,7 +23,7 @@ export const DEFAULT_LAYOUT: LayoutState = {
   panel: 'none',
   columns: 3,
   stages: 4,
-  stageStates: ['done', 'done', 'under-way', 'to-come', 'to-come', 'to-come', 'to-come'],
+  stageStates: ['done', 'done', 'under-way', 'to-come', 'to-come', 'to-come', 'to-come', 'to-come', 'to-come', 'to-come'],
   strip: 'horizontal',
   join: 'window',
   pairPos: 'centred',
@@ -90,20 +90,23 @@ export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
   merged.showFolio = merged.showFolio !== false
   merged.figureCount = clamp(merged.figureCount, 1, 8)
   merged.columns = clamp(merged.columns, 1, 4)
-  merged.stages = clamp(merged.stages, 2, 7)
+  merged.stages = clamp(merged.stages, 2, 10)
   merged.rowCount = clamp(merged.rowCount, 1, 8)
   merged.beliefCount = clamp(merged.beliefCount, 1, 8)
   merged.projectCount = clamp(merged.projectCount, 1, 8)
   merged.qaCount = clamp(merged.qaCount, 1, 6)
   merged.bulletCount = clamp(merged.bulletCount, 1, 8)
-  merged.buildingFloors = clamp(merged.buildingFloors, 2, 12)
-  merged.buildingBays = clamp(merged.buildingBays, 1, 6)
+  merged.buildingFloors = clamp(merged.buildingFloors, 2, 40)
+  merged.buildingBays = clamp(merged.buildingBays, 1, 40)
+  if (merged.buildingMode === 'cropped') merged.buildingMode = 'full'
   merged.accentIndex = Math.max(0, merged.accentIndex)
   merged.copyOffsetX = clamp(merged.copyOffsetX ?? 0, -25, 25)
   merged.copyOffsetY = clamp(merged.copyOffsetY ?? 0, -25, 25)
   merged.elements = cloneLayers(
-    normaliseLayers(partial?.elements ?? merged.elements, merged.archElement, merged.graphicCorner),
+    normaliseLayers(partial?.elements ?? merged.elements, merged.archElement, merged.graphicCorner, merged),
   )
+  if (merged.archElement === 'skyline-section') merged.archElement = 'massing-bars'
+  if (merged.archElement === 'giant-metric') merged.archElement = 'none'
   merged.selectedElementId =
     merged.elements.some((layer) => layer.id === merged.selectedElementId)
       ? merged.selectedElementId

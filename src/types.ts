@@ -34,6 +34,11 @@ export type BuildingMode =
   | 'single-wing'
   | 'twin-towers'
   | 'stacked'
+export type PhotoTreatment = 'original' | 'duotone' | 'monochrome' | 'grade' | 'selective'
+export type BarHeightMode = 'percent' | 'individual'
+export type AccentSide = 'left' | 'right' | 'top' | 'bottom'
+export type FrameSide = 'top' | 'right' | 'bottom' | 'left'
+export type PhotoFollow = 'background' | 'library'
 export type LotStyle = 'angled' | 'flat'
 export type SlotId = 'headline' | 'subhead' | 'body' | 'hero' | 'caption' | 'footer' | 'logo'
 export type PartStyle = 'solid' | 'striped' | 'outlined'
@@ -70,6 +75,88 @@ export type ArchElement =
 
 export type ArchElementKind = Exclude<ArchElement, 'none'>
 
+export type KeyFact = {
+  value: string
+  label: string
+}
+
+export type StageLabel = {
+  code: string
+  title: string
+}
+
+export type MassingBar = {
+  label: string
+  height: number
+}
+
+export type RatioSegment = {
+  value: number
+  label: string
+}
+
+export type ElementPhotoRef = {
+  follow: PhotoFollow
+  src: string
+  name: string
+  focalX: number
+  focalY: number
+  zoom: number
+}
+
+export type ElementSettings = {
+  floors: number
+  bays: number
+  buildingMode: BuildingMode
+  isoSlope: number
+  isoShear: number
+  photo: ElementPhotoRef
+  photoB: ElementPhotoRef
+  samePhoto: boolean
+  photoRotate: number
+  photoTreatment: PhotoTreatment
+  treatmentColour: PartColour
+  borderOn: boolean
+  borderWeight: number
+  facts: KeyFact[]
+  stages: number
+  stageLabels: StageLabel[]
+  stageLabelMatchAccent: boolean
+  quote: string
+  quoteSize: number
+  quoteColour: PartColour
+  barSide: AccentSide
+  barLength: number
+  barThickness: number
+  barOffset: number
+  datumMatchAccent: boolean
+  datumNumberColour: PartColour
+  bars: MassingBar[]
+  barHeightMode: BarHeightMode
+  barWidth: number
+  barNumberColour: PartColour
+  barNumberMatchAccent: boolean
+  frameSides: Record<FrameSide, boolean>
+  frameWidth: number
+  frameHeight: number
+  frameThickness: number
+  gridCols: number
+  gridRows: number
+  towerCount: number
+  podiumWidth: number
+  towerWidth: number
+  segments: RatioSegment[]
+  ratioMatchAccent: boolean
+  ratioKeepNumbers: boolean
+  fyStart: number
+  fyEnd: number
+  fyHighlight: number
+  accentSide: AccentSide
+  accentLength: number
+  regCols: number
+  regRows: number
+}
+
 export type ArchElementLayer = {
   id: string
   kind: ArchElementKind
@@ -78,6 +165,7 @@ export type ArchElementLayer = {
   scale: number
   angle: number
   hidden: boolean
+  settings: ElementSettings
 }
 
 export type SizeSpec = {

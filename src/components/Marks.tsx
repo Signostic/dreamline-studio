@@ -17,7 +17,7 @@ import {
 } from '../lib/parts'
 import { layerPartId } from '../lib/elements'
 import { useCanvas } from '../lib/canvas'
-import { stripePatternId, svgStrokeWidth } from '../lib/partPaint'
+import { stripePatternId } from '../lib/partPaint'
 import { styleForPart as readPartStyle } from '../lib/parts'
 import type { AccentChoice, BuildingMode, LandLot, LotColour, LotStyle, StageState, Surface } from '../types'
 
@@ -317,27 +317,35 @@ function isoWindow(
   w: number,
   h: number,
   slope: number,
+  shear = 0,
 ): string {
   const drop = w * slope
-  return `M${x.toFixed(2)} ${(y + h + drop).toFixed(2)} L${(x + w).toFixed(2)} ${(y + h).toFixed(2)} L${(x + w).toFixed(2)} ${y.toFixed(2)} L${x.toFixed(2)} ${(y + drop).toFixed(2)} Z`
+  const shift = h * (shear / 100)
+  return `M${x.toFixed(2)} ${(y + h + drop).toFixed(2)} L${(x + w).toFixed(2)} ${(y + h).toFixed(2)} L${(x + w + shift).toFixed(2)} ${y.toFixed(2)} L${(x + shift).toFixed(2)} ${(y + drop).toFixed(2)} Z`
 }
 
 function buildingWindows(
   floors: number,
   bays: number,
   mode: BuildingMode,
+  isoSlope = 54,
+  isoShear = 0,
 ): { d: string; id: string; floor: number }[] {
-  const floorCount = Math.max(2, Math.min(12, Math.round(floors)))
+  const floorCount = Math.max(2, Math.min(40, Math.round(floors)))
   const bayCount =
     mode === 'single-wing' || mode === 'stacked'
       ? 1
       : mode === 'twin-towers'
         ? 2
-        : Math.max(1, Math.min(6, Math.round(bays)))
-  const gap = 8
-  const paneH = Math.max(28, 92 - floorCount * 3)
-  const paneW = bayCount >= 4 ? 92 : 168
-  const slope = 0.54
+        : Math.max(1, Math.min(40, Math.round(bays)))
+  const dense = floorCount > 16 || bayCount > 8
+  const gap = dense ? Math.max(1, 6 - Math.floor(Math.max(floorCount, bayCount) / 10)) : 8
+  const paneH = Math.max(dense ? 6 : 18, Math.min(92, (dense ? 520 : 420) / floorCount - gap))
+  const paneW =
+    mode === 'twin-towers'
+      ? 168
+      : Math.max(dense ? 8 : 28, Math.min(bayCount >= 4 ? 92 : 168, (dense ? 520 : 420) / Math.max(bayCount, 1) - 8))
+  const slope = isoSlope / 100
   const windows: { d: string; id: string; floor: number }[] = []
 
   if (mode === 'stacked') {
@@ -345,7 +353,7 @@ function buildingWindows(
       const floor = floorCount - i
       const y = 18 + i * (paneH + gap)
       windows.push({
-        d: isoWindow(24, y, 280, paneH, 0.18),
+        d: isoWindow(24, y, 280, paneH, Math.min(0.18, Math.abs(slope) || 0.18), isoShear),
         id: `window-L${floor}`,
         floor,
       })
@@ -354,17 +362,18 @@ function buildingWindows(
   }
 
   const faces = mode === 'twin-towers' ? 2 : bayCount
+  const bayGap = mode === 'twin-towers' ? 62 : dense ? 6 : 18
   for (let bay = 0; bay < faces; bay += 1) {
     const faceSlope = bay >= Math.ceil(faces / 2) ? -slope : slope
     const originX =
       mode === 'twin-towers'
-        ? 18 + bay * 230
-        : 16 + bay * (paneW + 18)
+        ? 18 + bay * (paneW + bayGap)
+        : 16 + bay * (paneW + bayGap)
     for (let i = 0; i < floorCount; i += 1) {
       const floor = floorCount - i
       const y = 16 + i * (paneH + gap)
       windows.push({
-        d: isoWindow(originX, y, paneW, paneH, faceSlope),
+        d: isoWindow(originX, y, paneW, paneH, faceSlope, isoShear),
         id: buildingWindowId(bay, floor, faces),
         floor,
       })
@@ -380,6 +389,8 @@ export function WindowBuilding({
   bays,
   mode,
   partPrefix,
+  isoSlope,
+  isoShear,
 }: {
   surface: Surface
   accent?: boolean
@@ -389,22 +400,24 @@ export function WindowBuilding({
   bays?: number
   mode?: BuildingMode
   partPrefix?: string
+  isoSlope?: number
+  isoShear?: number
 }) {
   const canvas = useCanvas()
   const layout = canvas?.layout
   const fill = defaultPartFill(surface)
   const interactive = Boolean(canvas?.interactive)
-  const floorCount = Math.max(2, Math.min(12, floors ?? layout?.buildingFloors ?? 4))
-  const buildingMode = mode ?? layout?.buildingMode ?? 'full'
+  const floorCount = Math.max(2, Math.min(40, floors ?? layout?.buildingFloors ?? 4))
+  const rawMode = mode ?? layout?.buildingMode ?? 'full'
+  const buildingMode = rawMode === 'cropped' ? 'full' : rawMode
   const bayCount =
     buildingMode === 'single-wing' || buildingMode === 'stacked'
       ? 1
       : buildingMode === 'twin-towers'
         ? 2
-        : (bays ?? layout?.buildingBays ?? 2)
+        : Math.max(1, Math.min(40, bays ?? layout?.buildingBays ?? 2))
   const outline = buildingMode === 'outline'
-  const cropped = buildingMode === 'cropped'
-  const windows = buildingWindows(floorCount, bayCount, buildingMode)
+  const windows = buildingWindows(floorCount, bayCount, buildingMode, isoSlope ?? 54, isoShear ?? 0)
   const points = windows.flatMap((win) =>
     [...win.d.matchAll(/-?\d+(?:\.\d+)?/g)].map((match, index, all) =>
       index % 2 === 0 ? [Number(match[0]), Number(all[index + 1]?.[0] ?? 0)] : null,
@@ -416,9 +429,20 @@ export function WindowBuilding({
   const maxY = Math.max(...points.map((point) => point[1]), 100) + 12
   const width = Math.max(maxX - minX, 1)
   const height = Math.max(maxY - minY, 1)
-  const viewBox = cropped
-    ? `${minX + width * 0.12} ${minY + height * 0.08} ${width * 0.78} ${height * 0.78}`
-    : `${minX} ${minY} ${width} ${height}`
+  const viewBox = `${minX} ${minY} ${width} ${height}`
+  const outlineId = partPrefix ? layerPartId(partPrefix, 'building-outline') : 'building-outline'
+  const outlineChosen =
+    colourForPart(layout ?? ({} as never), outlineId) !== 'default'
+      ? colourForPart(layout ?? ({} as never), outlineId)
+      : colourForPart(layout ?? ({} as never), 'building-outline')
+  const outlineColour = partFill(
+    surface,
+    outlineChosen,
+    outline ? (isLight(surface) ? COLOUR.basalt : COLOUR.paper) : 'none',
+  )
+  const outlineStyle = styleForPart(layout, outlineId, styleForPart(layout, 'building-outline', outline ? 'outlined' : 'solid'))
+  const dense = floorCount > 16 || bayCount > 8
+  const hairStroke = dense ? 0.55 : outline ? 1.6 : 1.05
 
   return (
     <svg
@@ -427,35 +451,38 @@ export function WindowBuilding({
       style={style}
       aria-hidden={!interactive}
     >
-      {buildingMode === 'twin-towers' ? (
-        <line
-          x1={(minX + maxX) / 2}
-          y1={minY + 8}
-          x2={(minX + maxX) / 2}
-          y2={maxY - 8}
-          stroke={fill}
-          strokeWidth="0.8"
-          opacity="0.35"
-        />
-      ) : null}
       {windows.map((win) => {
         const partId = partPrefix ? layerPartId(partPrefix, win.id) : win.id
-        const selected = layout?.selectedPart === partId || layout?.selectedPart === win.id
+        const selected = interactive && (layout?.selectedPart === partId || layout?.selectedPart === win.id)
         const chosen =
           colourForPart(layout ?? ({} as never), partId) !== 'default'
             ? colourForPart(layout ?? ({} as never), partId)
             : colourForPart(layout ?? ({} as never), win.id)
         const painted = partFill(surface, chosen, fill)
-        const cobaltDefault = chosen === 'default' && (win.id === 'window-R3' || win.id === 'window-L3')
-        const colour = cobaltDefault && win.id.endsWith('3') && win.id.includes('R')
-          ? isLight(surface)
-            ? COLOUR.cobalt
-            : COLOUR.paper
-          : painted
+        const colour =
+          chosen === 'default' && win.id === 'window-R3'
+            ? isLight(surface)
+              ? COLOUR.cobalt
+              : COLOUR.paper
+            : painted
         const shape = styleForPart(layout, partId, chosen === 'default' ? styleForPart(layout, win.id, 'solid') : 'solid')
         const patternId = stripePatternId(partId, colour)
         const windowFill =
           outline || shape === 'outlined' ? 'none' : shape === 'striped' ? `url(#${patternId})` : colour
+        const perimeter =
+          outlineColour !== 'none'
+            ? outlineColour
+            : outline || shape === 'outlined' || shape === 'striped'
+              ? colour
+              : 'none'
+        const strokeWidth =
+          selected
+            ? Math.max(1.2, hairStroke)
+            : perimeter === 'none'
+              ? 0
+              : outlineStyle === 'striped'
+                ? Math.max(0.8, hairStroke)
+                : hairStroke
         return (
           <g key={partId}>
             {shape === 'striped' && !outline ? (
@@ -469,8 +496,9 @@ export function WindowBuilding({
           <path
             d={win.d}
             fill={windowFill}
-            stroke={selected ? COLOUR.cobalt : outline || shape === 'outlined' || shape === 'striped' ? colour : 'none'}
-            strokeWidth={svgStrokeWidth(shape, selected) || (outline ? 1.6 : 0)}
+            stroke={selected ? COLOUR.cobalt : perimeter}
+            strokeWidth={strokeWidth}
+            strokeDasharray={!selected && outlineStyle === 'striped' && perimeter !== 'none' ? '5 3' : undefined}
             className={interactive ? 'is-clickable' : undefined}
             data-part={partId}
             onClick={(event) => {

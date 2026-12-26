@@ -1,7 +1,6 @@
 import { COMPANY, DATE_LINE, PROJECTS, STORY_LONG, STORY_SHORT } from './copy'
 import { A3, A4L, A4P, A5, DL, LI, LI_COVER, PT, SQ, SPREAD, STORY } from './sizes'
 import { EXTRA_TEMPLATES } from './templates-extra'
-import { MORE_TEMPLATES } from './templates-300'
 import { slotsPresent } from '../lib/slots'
 import type { StyleTag } from '../types'
 import { copyDefaultsFor } from '../lib/copySlots'
@@ -15,6 +14,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Window reveal',
     category: 'social',
     job: 'A lit window inside a quieter dusk photo.',
+    useFor: 'Use for: Square dusk post with one lit window and a short caption',
     sizes: [SQ, PT],
     defaultSize: 'square',
     surfaces: ['basalt', 'cobalt', 'paper'],
@@ -38,6 +38,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Dusk split',
     category: 'social',
     job: 'A large photo with a calm colour base.',
+    useFor: 'Use for: Portrait dusk split with photo above a colour base',
     sizes: [PT, SQ],
     defaultSize: 'portrait',
     surfaces: ['basalt', 'cobalt', 'paper'],
@@ -63,6 +64,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Giant figure',
     category: 'social',
     job: 'One true figure, read in a second.',
+    useFor: 'Use for: Giant lot-count figure beside a subdivision drawing',
     sizes: [SQ, PT, LI],
     defaultSize: 'square',
     surfaces: ['cobalt', 'basalt', 'paper'],
@@ -92,6 +94,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Belief card',
     category: 'social',
     job: 'One belief, or all five in stacked bands.',
+    useFor: 'Use for: Belief card with one line, or five stacked belief bands',
     sizes: [PT, SQ, STORY],
     defaultSize: 'portrait',
     surfaces: ['paper', 'mist', 'cobalt', 'basalt'],
@@ -115,6 +118,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Project showcase',
     category: 'social',
     job: 'Landscape split for LinkedIn.',
+    useFor: 'Use for: LinkedIn project showcase with photo beside a finding',
     sizes: [LI, LI_COVER],
     defaultSize: 'linkedin',
     surfaces: ['paper', 'basalt', 'cobalt'],
@@ -140,6 +144,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Loud line',
     category: 'social',
     job: 'A whole page of colour and one line.',
+    useFor: 'Use for: Full-colour social page with one loud line',
     sizes: [SQ, LI, STORY],
     defaultSize: 'square',
     surfaces: ['cobalt', 'basalt', 'paper'],
@@ -165,6 +170,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Masked hero cover',
     category: 'brochure',
     job: 'Cover with the brand window over a dusk photo.',
+    useFor: 'Use for: Full-bleed dusk brochure cover with vertical title band',
     sizes: [A4P, SPREAD],
     defaultSize: 'a4-portrait',
     surfaces: ['cobalt', 'basalt'],
@@ -182,7 +188,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
       name: COMPANY.name,
       descriptor: COMPANY.descriptor,
     },
-    defaultLayout: { maskAnchor: 'lower-left', maskWidth: 72, maskMirror: false },
+    defaultLayout: { maskAnchor: 'lower-left', maskWidth: 38, maskMirror: false },
   },
   {
     id: 'B02',
@@ -190,6 +196,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'L-frame feature',
     category: 'brochure',
     job: 'Photo inside an L of solid colour.',
+    useFor: 'Use for: Brochure feature with photo inside an L of colour',
     sizes: [SPREAD, A4P],
     defaultSize: 'a4-spread',
     surfaces: ['cobalt', 'basalt', 'mist', 'paper'],
@@ -215,6 +222,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Twin window pairing',
     category: 'brochure',
     job: 'Two facing window masks, one pair of photos.',
+    useFor: 'Use for: Spread pairing two facing window photographs',
     sizes: [SPREAD],
     defaultSize: 'a4-spread',
     surfaces: ['paper', 'basalt', 'cobalt'],
@@ -240,6 +248,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Asymmetric editorial story',
     category: 'brochure',
     job: 'Photo page beside two reading columns.',
+    useFor: 'Use for: Editorial story with a photo page beside two reading columns',
     sizes: [SPREAD, A4P],
     defaultSize: 'a4-spread',
     surfaces: ['paper', 'white'],
@@ -267,6 +276,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Project facts spread',
     category: 'brochure',
     job: 'Four projects, equal columns.',
+    useFor: 'Use for: Four-project facts spread in equal columns',
     sizes: [SPREAD],
     defaultSize: 'a4-spread',
     surfaces: ['paper', 'mist'],
@@ -312,6 +322,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Closing lockup',
     category: 'brochure',
     job: 'Last page: contact, main line, logo once.',
+    useFor: 'Use for: Brochure closer with contact, main line and logo once',
     sizes: [A4P, A4L],
     defaultSize: 'a4-portrait',
     surfaces: ['cobalt', 'basalt'],
@@ -341,6 +352,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Three-speed snapshot',
     category: 'report',
     job: 'Heading, figures, then body. Built for skimmers.',
+    useFor: 'Use for: Annual snapshot with heading, figures, then body',
     sizes: [A4P, A4L],
     defaultSize: 'a4-portrait',
     surfaces: ['paper', 'basalt'],
@@ -380,6 +392,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Figure and finding',
     category: 'report',
     job: 'One large figure with its meaning beside it.',
+    useFor: 'Use for: Report page with one giant figure and its finding',
     sizes: [A4P],
     defaultSize: 'a4-portrait',
     surfaces: ['paper', 'basalt'],
@@ -407,6 +420,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Split narrative',
     category: 'report',
     job: 'Body text beside a masked dusk photo.',
+    useFor: 'Use for: Report narrative beside a masked dusk photograph',
     sizes: [A4P, A4L],
     defaultSize: 'a4-portrait',
     surfaces: ['paper'],
@@ -432,6 +446,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Side-by-side comparison',
     category: 'report',
     job: 'Two or three options in equal solid panels.',
+    useFor: 'Use for: Landowner mailer comparing 3 sale options',
     sizes: [A4P, A4L],
     defaultSize: 'a4-portrait',
     surfaces: ['paper'],
@@ -465,6 +480,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Milestone strip',
     category: 'report',
     job: 'Progress as the lot shape, with a word for each state.',
+    useFor: 'Use for: Milestone strip showing where a project stands',
     sizes: [A4L, A4P],
     defaultSize: 'a4-landscape',
     surfaces: ['paper', 'basalt'],
@@ -498,6 +514,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Landowner feature card',
     category: 'landowner',
     job: 'Direct mail card: front line, back message, logo once.',
+    useFor: 'Use for: DL landowner card with front line and back message',
     sizes: [DL, A5],
     defaultSize: 'dl',
     surfaces: ['cobalt', 'basalt'],
@@ -528,6 +545,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Joint venture partner sheet',
     category: 'landowner',
     job: 'A4 sheet for builders and developers.',
+    useFor: 'Use for: A4 joint-venture sheet for builders and developers',
     sizes: [A4P],
     defaultSize: 'a4-portrait',
     surfaces: ['paper'],
@@ -568,6 +586,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
     name: 'Project release poster',
     category: 'landowner',
     job: 'Poster or site sign: photo above, colour panel below.',
+    useFor: 'Use for: A3 release poster with photo above a colour panel',
     sizes: [A3, A4P],
     defaultSize: 'a3',
     surfaces: ['cobalt', 'basalt'],
@@ -659,6 +678,7 @@ function enrich(template: TemplateDef): TemplateDef {
     ...template,
     accentAllowed: template.accentAllowed || isLotTemplate(template),
     tags: inferTags(template),
+    useFor: template.useFor ?? `Use for: ${template.job}`,
     defaultCopy: {
       ...copyDefaultsFor(template, layout),
       ...(template.id === 'R01'
@@ -679,14 +699,32 @@ function enrich(template: TemplateDef): TemplateDef {
   return withSlots
 }
 
-export const TEMPLATES: TemplateDef[] = [...BASE_TEMPLATES, ...EXTRA_TEMPLATES, ...MORE_TEMPLATES].map(enrich)
+const KEEP_EXTRA = new Set([
+  'S07', 'S08', 'S09', 'S10', 'S12', 'S13', 'S14', 'S15', 'S16', 'S17', 'S19', 'S20', 'S21', 'S23',
+  'B07', 'B08', 'B09', 'B10', 'B11', 'B12', 'B13', 'B14', 'B15', 'B16', 'B17', 'B18', 'B19', 'B20', 'B21', 'B23', 'B24',
+  'R06', 'R07', 'R08', 'R09', 'R10', 'R11', 'R12', 'R13', 'R14', 'R15', 'R16', 'R17', 'R18', 'R19', 'R20', 'R25',
+  'L04', 'L05', 'L06', 'L07', 'L08', 'L10', 'L11', 'L13', 'L14', 'L16', 'L23',
+])
+
+export const TEMPLATES: TemplateDef[] = [
+  ...BASE_TEMPLATES,
+  ...EXTRA_TEMPLATES.filter((template) => KEEP_EXTRA.has(template.id)),
+].map(enrich)
+
+const COUNT = {
+  all: TEMPLATES.length,
+  social: TEMPLATES.filter((t) => t.category === 'social').length,
+  brochure: TEMPLATES.filter((t) => t.category === 'brochure').length,
+  report: TEMPLATES.filter((t) => t.category === 'report').length,
+  landowner: TEMPLATES.filter((t) => t.category === 'landowner').length,
+}
 
 export const CATEGORIES: { id: TemplateDef['category'] | 'all'; label: string }[] = [
-  { id: 'all', label: 'All 300' },
-  { id: 'social', label: 'Social 75' },
-  { id: 'brochure', label: 'Brochures 75' },
-  { id: 'report', label: 'Annual report 75' },
-  { id: 'landowner', label: 'Landowner 75' },
+  { id: 'all', label: `All ${COUNT.all}` },
+  { id: 'social', label: `Social ${COUNT.social}` },
+  { id: 'brochure', label: `Brochures ${COUNT.brochure}` },
+  { id: 'report', label: `Annual report ${COUNT.report}` },
+  { id: 'landowner', label: `Landowner ${COUNT.landowner}` },
 ]
 
 export const STYLE_FILTERS: { id: StyleTag | 'all'; label: string }[] = [

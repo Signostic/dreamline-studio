@@ -17,6 +17,8 @@ import {
 } from '../lib/parts'
 import { layerPartId } from '../lib/elements'
 import { useCanvas } from '../lib/canvas'
+import { stripePatternId, svgStrokeWidth } from '../lib/partPaint'
+import { styleForPart as readPartStyle } from '../lib/parts'
 import type { AccentChoice, BuildingMode, LandLot, LotColour, LotStyle, StageState, Surface } from '../types'
 
 export function Logo({
@@ -28,13 +30,24 @@ export function Logo({
   height: number
   stacked?: boolean
 }) {
+  const canvas = useCanvas()
+  const brand = canvas?.brand
+  const custom = isLight(surface) ? brand?.logo : brand?.logoDark || brand?.logo
+  const src = custom || logoSrc(surface, stacked)
+  const alt = brand?.companyName || 'Dreamline Developments'
   return (
     <img
       className="brand-logo"
       data-slot="logo"
-      src={logoSrc(surface, stacked)}
-      alt="Dreamline Developments"
-      style={{ height, width: 'fit-content', maxWidth: '100%' }}
+      src={src}
+      alt={alt}
+      style={{
+        height,
+        width: 'auto',
+        maxWidth: '100%',
+        objectFit: 'contain',
+        objectPosition: 'left center',
+      }}
     />
   )
 }
@@ -154,7 +167,12 @@ export function LotGrid({
             ? colourForPart(layout ?? ({} as never), partId)
             : colourForPart(layout ?? ({} as never), localId),
         )
-        const text = inkOnFill(fill)
+        const shape = readPartStyle(layout, partId, readPartStyle(layout, localId, 'solid'))
+        const patternId = stripePatternId(partId, fill)
+        const paintFill = shape === 'outlined' ? 'none' : shape === 'striped' ? `url(#${patternId})` : fill
+        const paintStroke = selected ? COLOUR.cobalt : shape === 'solid' ? hairline : fill
+        const paintWidth = selected ? 2.2 : shape === 'outlined' ? 2.25 : shape === 'striped' ? 1.5 : 1
+        const text = shape === 'outlined' ? fill : inkOnFill(fill)
         const onClick = (event: MouseEvent<SVGGElement>) => {
           if (!interactive) return
           event.stopPropagation()
@@ -179,12 +197,18 @@ export function LotGrid({
                 <clipPath id={clipId}>
                   <polygon points={parcel.points} />
                 </clipPath>
+                {shape === 'striped' ? (
+                  <pattern id={patternId} patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(-45)">
+                    <rect width="10" height="10" fill="transparent" />
+                    <rect width="5" height="10" fill={fill} />
+                  </pattern>
+                ) : null}
               </defs>
               <polygon
                 points={parcel.points}
-                fill={fill}
-                stroke={selected ? COLOUR.cobalt : hairline}
-                strokeWidth={selected ? 1.6 : 1}
+                fill={paintFill}
+                stroke={paintStroke}
+                strokeWidth={paintWidth}
                 strokeLinejoin="miter"
               />
               {showNumbers || showSqmHere ? (
@@ -234,14 +258,22 @@ export function LotGrid({
             data-part={partId}
             onClick={onClick}
           >
+            {shape === 'striped' ? (
+              <defs>
+                <pattern id={patternId} patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(-45)">
+                  <rect width="10" height="10" fill="transparent" />
+                  <rect width="5" height="10" fill={fill} />
+                </pattern>
+              </defs>
+            ) : null}
             <rect
               x={box.x}
               y={box.y}
               width={box.w}
               height={box.h}
-              fill={fill}
-              stroke={selected ? COLOUR.cobalt : hairline}
-              strokeWidth={selected ? 1.6 : 1}
+              fill={paintFill}
+              stroke={paintStroke}
+              strokeWidth={paintWidth}
             />
             {showNumbers || showSqmHere ? (
               <>
@@ -421,14 +453,24 @@ export function WindowBuilding({
             : COLOUR.paper
           : painted
         const shape = styleForPart(layout, partId, chosen === 'default' ? styleForPart(layout, win.id, 'solid') : 'solid')
+        const patternId = stripePatternId(partId, colour)
+        const windowFill =
+          outline || shape === 'outlined' ? 'none' : shape === 'striped' ? `url(#${patternId})` : colour
         return (
+          <g key={partId}>
+            {shape === 'striped' && !outline ? (
+              <defs>
+                <pattern id={patternId} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(-45)">
+                  <rect width="8" height="8" fill="transparent" />
+                  <rect width="4" height="8" fill={colour} />
+                </pattern>
+              </defs>
+            ) : null}
           <path
-            key={partId}
             d={win.d}
-            fill={outline || shape === 'outlined' ? 'none' : colour}
-            stroke={selected ? COLOUR.cobalt : outline || shape === 'outlined' ? colour : 'none'}
-            strokeWidth={outline || selected || shape === 'outlined' ? 1.6 : 0}
-            strokeDasharray={shape === 'striped' ? '7 5' : undefined}
+            fill={windowFill}
+            stroke={selected ? COLOUR.cobalt : outline || shape === 'outlined' || shape === 'striped' ? colour : 'none'}
+            strokeWidth={svgStrokeWidth(shape, selected) || (outline ? 1.6 : 0)}
             className={interactive ? 'is-clickable' : undefined}
             data-part={partId}
             onClick={(event) => {
@@ -437,6 +479,7 @@ export function WindowBuilding({
               canvas?.onSelectPart?.(partId, event.clientX, event.clientY)
             }}
           />
+          </g>
         )
       })}
     </svg>
@@ -482,7 +525,8 @@ export function ProgressLot({
           ? COLOUR.paper
           : COLOUR.cobalt
   const stroke = fill
-  const clipId = `stripe-${uid}`
+  const clipId = `stripe-${uid}-${(partId || localId || 'stage').replace(/[^a-zA-Z0-9_-]/g, '_')}`
+  const patternId = stripePatternId(partId || localId || uid, fill)
   const interactive = Boolean(canvas?.interactive)
   const shape = styleForPart(
     canvas?.layout,
@@ -507,22 +551,18 @@ export function ProgressLot({
             <clipPath id={clipId}>
               <path d={LOT_PATH} />
             </clipPath>
+            <pattern id={patternId} patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(-45)">
+              <rect width="10" height="10" fill="transparent" />
+              <rect width="5" height="10" fill={fill} />
+            </pattern>
           </defs>
-          <g clipPath={`url(#${clipId})`}>
-            {Array.from({ length: 10 }, (_, i) => (
-              <polygon
-                key={i}
-                points={`${-30 + i * 28},0 ${-18 + i * 28},0 ${62 + i * 28},193 ${50 + i * 28},193`}
-                fill={fill}
-              />
-            ))}
-          </g>
+          <path d={LOT_PATH} fill={`url(#${patternId})`} />
           <path d={LOT_PATH} fill="none" stroke={stroke} strokeWidth="1.5" />
         </>
       ) : shape === 'solid' ? (
         <path d={LOT_PATH} fill={fill} />
       ) : (
-        <path d={LOT_PATH} fill="none" stroke={stroke} strokeWidth="1.5" />
+        <path d={LOT_PATH} fill="none" stroke={stroke} strokeWidth="2.25" />
       )}
     </svg>
   )

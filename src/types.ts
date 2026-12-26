@@ -171,6 +171,8 @@ export type LayoutState = {
   projectCount: number
   qaCount: number
   bulletCount: number
+  copyOffsetX: number
+  copyOffsetY: number
 }
 
 export type SlotKind = 'title' | 'body' | 'caption' | 'figure' | 'label'
@@ -270,12 +272,24 @@ export type Recipe = {
   graphic?: boolean
 }
 
+export type BrandProfile = {
+  id: string
+  name: string
+  companyName: string
+  website: string
+  email: string
+  logo: string
+  logoDark: string
+  builtIn?: boolean
+}
+
 export type TemplateDef = {
   id: string
   code: string
   name: string
   category: Category
   job: string
+  useFor?: string
   sizes: SizeSpec[]
   defaultSize: string
   surfaces: Surface[]

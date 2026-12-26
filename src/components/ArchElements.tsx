@@ -3,7 +3,8 @@ import { PhotoFrame } from './PhotoFrame'
 import { LotGrid, ProgressLot, WindowBuilding } from './Marks'
 import { EditableText, useCanvas } from '../lib/canvas'
 import { COLOUR, ink, isLight, windowClip } from '../lib/brand'
-import { colourForPart, defaultPartFill, partFill } from '../lib/parts'
+import { colourForPart, defaultPartFill, partFill, styleForPart } from '../lib/parts'
+import { htmlPartPaint, stripePatternId } from '../lib/partPaint'
 import { ELEMENT_KINDS, layerPartId } from '../lib/elements'
 import { HeroNumber } from './HeroNumber'
 import type {
@@ -11,6 +12,7 @@ import type {
   BuildingMode,
   GraphicCorner,
   LandLot,
+  PartStyle,
   PhotoState,
   StageState,
   Surface,
@@ -184,6 +186,20 @@ export function ArchGraphic({
   }
   const selectedOf = (id: string) =>
     layout?.selectedPart === pid(id) || layout?.selectedPart === id
+  const styleOf = (id: string): PartStyle =>
+    styleForPart(layout, pid(id), styleForPart(layout, id, 'solid'))
+  const htmlPaint = (id: string, colour: string) => htmlPartPaint(styleOf(id), colour)
+  const svgPaint = (id: string, colour: string) => {
+    const shape = styleOf(id)
+    const patternId = stripePatternId(pid(id), colour)
+    return {
+      shape,
+      patternId,
+      fill: shape === 'outlined' ? 'none' : shape === 'striped' ? `url(#${patternId})` : colour,
+      stroke: shape === 'solid' ? 'none' : colour,
+      strokeWidth: shape === 'outlined' ? 2.25 : shape === 'striped' ? 1.5 : 0,
+    }
+  }
 
   if (element === 'none') return null
 
@@ -204,7 +220,7 @@ export function ArchGraphic({
             style={{
               width: '100%',
               height: '100%',
-              background: partFill(surface, colourOf('reveal-0'), fill),
+              ...htmlPaint('reveal-0', partFill(surface, colourOf('reveal-0'), fill)),
               clipPath: windowClip(false),
             }}
           />
@@ -239,11 +255,7 @@ export function ArchGraphic({
                   style={{
                     width: '100%',
                     height: '100%',
-                    background: partFill(
-                      surface,
-                      colourOf(id),
-                      i === 1 ? COLOUR.cobalt : fill,
-                    ),
+                    ...htmlPaint(id, partFill(surface, colourOf(id), i === 1 ? COLOUR.cobalt : fill)),
                     clipPath: windowClip(i === 1),
                   }}
                 />
@@ -281,13 +293,27 @@ export function ArchGraphic({
           data-part={pid('frame-v')}
           className={interactive ? 'is-clickable' : undefined}
           onClick={(event) => clickPrefixed(event, 'frame-v', canvas, partPrefix)}
-          style={{ position: 'absolute', left: 0, top: 0, width: 2, height: '100%', background: v }}
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: styleOf('frame-v') === 'outlined' ? 8 : 6,
+            height: '100%',
+            ...htmlPaint('frame-v', v),
+          }}
         />
         <div
           data-part={pid('frame-h')}
           className={interactive ? 'is-clickable' : undefined}
           onClick={(event) => clickPrefixed(event, 'frame-h', canvas, partPrefix)}
-          style={{ position: 'absolute', left: 0, bottom: 0, width: '100%', height: 2, background: h }}
+          style={{
+            position: 'absolute',
+            left: 0,
+            bottom: 0,
+            width: '100%',
+            height: styleOf('frame-h') === 'outlined' ? 8 : 6,
+            ...htmlPaint('frame-h', h),
+          }}
         />
       </div>
     )
@@ -315,7 +341,7 @@ export function ArchGraphic({
                 style={{
                   flex: 1,
                   height: `${h * 100}%`,
-                  background: colour,
+                  ...htmlPaint(id, colour),
                   outline: selected ? `1.5px solid ${COLOUR.cobalt}` : 'none',
                   outlineOffset: 3,
                 }}
@@ -364,11 +390,11 @@ export function ArchGraphic({
                 onClick={(event) => clickPrefixed(event, id, canvas, partPrefix)}
                 style={{
                   position: 'absolute',
-                  left: -3,
+                  left: -4,
                   top: `${i * 24}%`,
-                  width: 7,
-                  height: 7,
-                  background: colour,
+                  width: 10,
+                  height: 10,
+                  ...htmlPaint(id, colour),
                 }}
               />
             )
@@ -437,8 +463,32 @@ export function ArchGraphic({
             <line x1="12" y1={20 + i * 40} x2="188" y2={20 + i * 40} stroke={hair} strokeWidth="0.7" />
           </g>
         ))}
-        <rect x="96" y="96" width="8" height="8" fill={accent} />
-        <line x1="100" y1="12" x2="100" y2="188" stroke={accent} strokeWidth="1.2" />
+        {styleOf('grid-accent') === 'striped' ? (
+          <defs>
+            <pattern id={stripePatternId(pid('grid-accent'), accent)} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(-45)">
+              <rect width="8" height="8" fill="transparent" />
+              <rect width="4" height="8" fill={accent} />
+            </pattern>
+          </defs>
+        ) : null}
+        <rect
+          x="96"
+          y="96"
+          width="8"
+          height="8"
+          fill={svgPaint('grid-accent', accent).fill}
+          stroke={svgPaint('grid-accent', accent).stroke === 'none' ? accent : svgPaint('grid-accent', accent).stroke}
+          strokeWidth={styleOf('grid-accent') === 'solid' ? 0 : 1.5}
+        />
+        <line
+          x1="100"
+          y1="12"
+          x2="100"
+          y2="188"
+          stroke={accent}
+          strokeWidth={styleOf('grid-accent') === 'outlined' ? 2.25 : 1.2}
+          strokeDasharray={styleOf('grid-accent') === 'striped' ? '6 4' : undefined}
+        />
         {element === 'north-datum' ? (
           <text x="100" y="198" textAnchor="middle" fill={inkColour} fontSize="11" fontFamily="Hanken Grotesk, Arial, sans-serif">
             N
@@ -469,7 +519,7 @@ export function ArchGraphic({
           data-part={pid('quote-bar')}
           className={interactive ? 'is-clickable' : undefined}
           onClick={(event) => clickPrefixed(event, 'quote-bar', canvas, partPrefix)}
-          style={{ width: 3, background: bar, flex: '0 0 auto' }}
+          style={{ width: styleOf('quote-bar') === 'outlined' ? 8 : 6, flex: '0 0 auto', ...htmlPaint('quote-bar', bar) }}
         />
         <div className="t-title" style={{ fontSize: 22, lineHeight: 1.15, color: inkColour, padding: '10px 0' }}>
           <EditableText value={quote || 'Life, better placed'} copyKey="pull" />
@@ -505,23 +555,33 @@ export function ArchGraphic({
         {heights.map((h, i) => {
           const id = `sky-${i}`
           const colour = partFill(surface, colourOf(id), i === 2 ? COLOUR.cobalt : fill)
+          const paint = svgPaint(id, colour)
           const w = 48
           const x = 18 + i * 60
           const barH = 140 * h
           return (
+            <g key={id}>
+              {paint.shape === 'striped' ? (
+                <defs>
+                  <pattern id={paint.patternId} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(-45)">
+                    <rect width="8" height="8" fill="transparent" />
+                    <rect width="4" height="8" fill={colour} />
+                  </pattern>
+                </defs>
+              ) : null}
             <rect
-              key={id}
               data-part={pid(id)}
               className={interactive ? 'is-clickable' : undefined}
               x={x}
               y={168 - barH}
               width={w}
               height={barH}
-              fill={colour}
-              stroke={selectedOf(id) ? COLOUR.cobalt : 'none'}
-              strokeWidth={selectedOf(id) ? 1.5 : 0}
+              fill={paint.fill}
+              stroke={selectedOf(id) ? COLOUR.cobalt : paint.stroke}
+              strokeWidth={selectedOf(id) ? 2 : paint.strokeWidth}
               onClick={(event) => clickPrefixed(event, id, canvas, partPrefix)}
             />
+            </g>
           )
         })}
       </svg>
@@ -539,17 +599,27 @@ export function ArchGraphic({
       <svg viewBox="0 0 280 180" style={style} aria-hidden={!interactive}>
         {tiers.map((tier, i) => {
           const colour = partFill(surface, colourOf(tier.id), i === 0 ? fill : COLOUR.cobalt)
+          const paint = svgPaint(tier.id, colour)
           return (
+            <g key={tier.id}>
+              {paint.shape === 'striped' ? (
+                <defs>
+                  <pattern id={paint.patternId} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(-45)">
+                    <rect width="8" height="8" fill="transparent" />
+                    <rect width="4" height="8" fill={colour} />
+                  </pattern>
+                </defs>
+              ) : null}
             <polygon
-              key={tier.id}
               data-part={pid(tier.id)}
               className={interactive ? 'is-clickable' : undefined}
               points={`${tier.x},${tier.y + 18} ${tier.x + tier.w},${tier.y} ${tier.x + tier.w},${tier.y + tier.h} ${tier.x},${tier.y + tier.h + 18}`}
-              fill={colour}
-              stroke={selectedOf(tier.id) ? COLOUR.cobalt : hair}
-              strokeWidth="1"
+              fill={paint.fill}
+              stroke={selectedOf(tier.id) ? COLOUR.cobalt : paint.stroke === 'none' ? hair : paint.stroke}
+              strokeWidth={selectedOf(tier.id) ? 2 : Math.max(1, paint.strokeWidth)}
               onClick={(event) => clickPrefixed(event, tier.id, canvas, partPrefix)}
             />
+            </g>
           )
         })}
       </svg>
@@ -575,7 +645,7 @@ export function ArchGraphic({
                 onClick={(event) => clickPrefixed(event, id, canvas, partPrefix)}
                 style={{
                   width: `${share * 100}%`,
-                  background: colour,
+                  ...htmlPaint(id, colour),
                   outline: selectedOf(id) ? `1.5px solid ${COLOUR.cobalt}` : 'none',
                   outlineOffset: 2,
                   marginLeft: left === 0 ? 0 : 2,
@@ -613,7 +683,7 @@ export function ArchGraphic({
                   top: 16,
                   width: 12,
                   height: 12,
-                  background: colour,
+                  ...htmlPaint(id, colour),
                   outline: selectedOf(id) ? `1.5px solid ${COLOUR.cobalt}` : 'none',
                 }}
               />
@@ -654,7 +724,7 @@ export function ArchGraphic({
               className={interactive ? 'is-clickable' : undefined}
               onClick={(event) => clickPrefixed(event, id, canvas, partPrefix)}
               style={{
-                background: colour,
+                ...htmlPaint(id, colour),
                 outline: selectedOf(id) ? `1.5px solid ${COLOUR.cobalt}` : `1px solid ${hair}`,
                 minHeight: 10,
               }}
@@ -678,7 +748,7 @@ export function ArchGraphic({
           data-part={pid('fact-rule')}
           className={interactive ? 'is-clickable' : undefined}
           onClick={(event) => clickPrefixed(event, 'fact-rule', canvas, partPrefix)}
-          style={{ height: 3, background: rule, marginBottom: 10 }}
+          style={{ height: styleOf('fact-rule') === 'outlined' ? 8 : 6, marginBottom: 10, ...htmlPaint('fact-rule', rule) }}
         />
         {facts.map((fact, i) => {
           const id = `fact-${i}`
@@ -726,14 +796,24 @@ export function ArchGraphic({
             <line x1={x - 8} y1={y} x2={x + 8} y2={y} stroke={inkColour} strokeWidth="1" />
           </g>
         ))}
+        {styleOf('reg-accent') === 'striped' ? (
+          <defs>
+            <pattern id={stripePatternId(pid('reg-accent'), accent)} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(-45)">
+              <rect width="8" height="8" fill="transparent" />
+              <rect width="4" height="8" fill={accent} />
+            </pattern>
+          </defs>
+        ) : null}
         <rect
           data-part={pid('reg-accent')}
           className={interactive ? 'is-clickable' : undefined}
           x="18"
-          y="206"
+          y="204"
           width="64"
-          height="4"
-          fill={accent}
+          height="8"
+          fill={svgPaint('reg-accent', accent).fill}
+          stroke={svgPaint('reg-accent', accent).stroke === 'none' ? 'none' : accent}
+          strokeWidth={svgPaint('reg-accent', accent).strokeWidth}
           onClick={(event) => clickPrefixed(event, 'reg-accent', canvas, partPrefix)}
         />
       </svg>

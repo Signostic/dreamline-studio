@@ -1,4 +1,5 @@
 import { useRef, type CSSProperties } from 'react'
+import { useCanvas } from '../lib/canvas'
 import type { PhotoState } from '../types'
 
 type Props = {
@@ -7,8 +8,10 @@ type Props = {
   treated?: boolean
   interactive?: boolean
   onPan?: (focalX: number, focalY: number) => void
+  onSelect?: () => void
   className?: string
   style?: CSSProperties
+  slot?: number
 }
 
 export function PhotoFrame({
@@ -17,16 +20,29 @@ export function PhotoFrame({
   treated,
   interactive,
   onPan,
+  onSelect,
   className,
   style,
+  slot,
 }: Props) {
   const drag = useRef<{ x: number; y: number; fx: number; fy: number } | null>(null)
+  const canvas = useCanvas()
+
+  const selectSlot = () => {
+    onSelect?.()
+    if (slot != null) canvas?.onSelectPhoto?.(slot)
+  }
 
   return (
     <div
       className={`photo-frame${interactive ? ' is-live' : ''}${className ? ` ${className}` : ''}`}
+      data-photo-slot={slot}
       style={{ ...style, clipPath }}
+      onClick={() => {
+        if (interactive) selectSlot()
+      }}
       onPointerDown={(e) => {
+        if (interactive) selectSlot()
         if (!interactive || !onPan) return
         e.currentTarget.setPointerCapture(e.pointerId)
         drag.current = { x: e.clientX, y: e.clientY, fx: photo.focalX, fy: photo.focalY }
@@ -47,6 +63,7 @@ export function PhotoFrame({
         drag.current = null
       }}
     >
+      {photo.src ? (
       <img
         src={photo.src}
         alt=""
@@ -58,6 +75,7 @@ export function PhotoFrame({
           filter: treated ? 'grayscale(1) brightness(0.78) contrast(1.04)' : undefined,
         }}
       />
+      ) : null}
       {treated ? <div className="blue-grey-wash" /> : null}
     </div>
   )

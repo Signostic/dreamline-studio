@@ -1,19 +1,13 @@
 import { useState, type ReactNode } from 'react'
-import { BUILDING_MODES } from './ArchElements'
-import { ELEMENT_KINDS, SNAP_POSITIONS, elementLabel, makeLayer, selectedLayer } from '../lib/elements'
 import { cloneLots, formatM2, makeLots, totalSqm } from '../lib/lots'
-import { colourForPart, isStyleablePart, listArchParts, PART_COLOURS, PART_STYLES, styleForPart } from '../lib/parts'
 import { SLOT_LABELS, SLOT_LAYOUT_KEY, slotsPresent } from '../lib/slots'
 import type {
   AccentChoice,
-  ArchElementKind,
   ControlId,
   GiantColour,
   LayoutState,
   LotColour,
   LotStyle,
-  PartColour,
-  PartStyle,
   StudioDoc,
   Surface,
   TemplateDef,
@@ -110,13 +104,10 @@ export function LayoutInspector({
     canvas: true,
     type: true,
     giant: false,
-    elements: true,
     lots: false,
     photo: false,
   })
   const toggle = (key: string) => setOpen((current) => ({ ...current, [key]: !current[key] }))
-  const layer = selectedLayer(doc.layout)
-  const parts = listArchParts(doc.layout, template)
   const showLots = lotTemplate || doc.layout.elements.some((item) => item.kind === 'lot-grid')
   const showPhoto =
     template.photoSlots > 0 ||
@@ -124,20 +115,6 @@ export function LayoutInspector({
     controls.includes('photoSide') ||
     controls.includes('photoSideAll') ||
     controls.includes('split')
-  const showBuilding =
-    layer?.kind === 'building' ||
-    layer?.kind === 'facade-matrix' ||
-    doc.layout.graphic ||
-    template.id === 'S06' ||
-    template.recipe?.family === 'lockup'
-
-  const patchLayer = (partial: Partial<NonNullable<typeof layer>>) => {
-    if (!layer) return
-    onLayout({
-      elements: doc.layout.elements.map((item) => (item.id === layer.id ? { ...item, ...partial } : item)),
-      selectedElementId: layer.id,
-    })
-  }
 
   return (
     <div className="panel-block inspector-accordions">
@@ -186,6 +163,23 @@ export function LayoutInspector({
           ]}
           onChange={(v) => onLayout({ typeScale: v as LayoutState['typeScale'] })}
         />
+        <Range
+          label={`Copy X offset ${doc.layout.copyOffsetX}%`}
+          min={-25}
+          max={25}
+          value={doc.layout.copyOffsetX}
+          onChange={(n) => onLayout({ copyOffsetX: n })}
+        />
+        <Range
+          label={`Copy Y offset ${doc.layout.copyOffsetY}%`}
+          min={-25}
+          max={25}
+          value={doc.layout.copyOffsetY}
+          onChange={(n) => onLayout({ copyOffsetY: n })}
+        />
+        <button type="button" className="ghost" onClick={() => onLayout({ copyOffsetX: 0, copyOffsetY: 0 })}>
+          Reset copy position
+        </button>
         <Segmented
           label="Text alignment"
           value={doc.layout.textAlign}
@@ -271,194 +265,6 @@ export function LayoutInspector({
         )}
       </Accordion>
 
-      <Accordion title={`Elements (${doc.layout.elements.length})`} open={open.elements} onToggle={() => toggle('elements')}>
-        <div className="field">
-          <span className="label">Add element</span>
-          <div className="element-picker">
-            {ELEMENT_KINDS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  const next = makeLayer(item.id as ArchElementKind, {
-                    x: 50 + doc.layout.elements.length * 4,
-                    y: 50 + doc.layout.elements.length * 3,
-                  })
-                  onLayout({
-                    elements: [...doc.layout.elements, next],
-                    selectedElementId: next.id,
-                    archElement: next.kind,
-                    graphic: true,
-                    drawing: item.id === 'lot-grid' ? true : doc.layout.drawing,
-                  })
-                }}
-              >
-                + {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {doc.layout.elements.length === 0 ? (
-          <p className="hint">No elements yet — click + Add element</p>
-        ) : (
-          <div className="layer-list">
-            {doc.layout.elements.map((item, index) => (
-              <div key={item.id} className={`layer-row${item.id === doc.layout.selectedElementId ? ' is-on' : ''}`}>
-                <button type="button" className="ghost" onClick={() => onLayout({ selectedElementId: item.id })}>
-                  {elementLabel(item.kind)}
-                  {item.hidden ? ' · hidden' : ''}
-                </button>
-                <div className="layer-actions">
-                  <button
-                    type="button"
-                    title="Move up"
-                    onClick={() => {
-                      if (index === 0) return
-                      const elements = [...doc.layout.elements]
-                      ;[elements[index - 1], elements[index]] = [elements[index], elements[index - 1]]
-                      onLayout({ elements })
-                    }}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    title="Move down"
-                    onClick={() => {
-                      if (index === doc.layout.elements.length - 1) return
-                      const elements = [...doc.layout.elements]
-                      ;[elements[index + 1], elements[index]] = [elements[index], elements[index + 1]]
-                      onLayout({ elements })
-                    }}
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    title="Duplicate"
-                    onClick={() => {
-                      const copy = makeLayer(item.kind, { ...item, id: undefined, x: item.x + 6, y: item.y + 6 })
-                      onLayout({ elements: [...doc.layout.elements, copy], selectedElementId: copy.id })
-                    }}
-                  >
-                    Duplicate
-                  </button>
-                  <button type="button" title="Hide or show" onClick={() => onLayout({
-                    elements: doc.layout.elements.map((layerItem) =>
-                      layerItem.id === item.id ? { ...layerItem, hidden: !layerItem.hidden } : layerItem,
-                    ),
-                  })}>
-                    {item.hidden ? 'Show' : 'Hide'}
-                  </button>
-                  <button
-                    type="button"
-                    title="Delete"
-                    onClick={() => {
-                      const elements = doc.layout.elements.filter((layerItem) => layerItem.id !== item.id)
-                      onLayout({
-                        elements,
-                        selectedElementId: elements[0]?.id ?? '',
-                        archElement: elements[0]?.kind ?? 'none',
-                      })
-                    }}
-                  >
-                    ×
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        {layer ? (
-          <>
-            <p className="hint">Selected: {elementLabel(layer.kind)}. Drag it on the page, or use the sliders.</p>
-            <div className="segmented">
-              {SNAP_POSITIONS.map((snap) => (
-                <button key={snap.id} type="button" onClick={() => patchLayer({ x: snap.x, y: snap.y })}>
-                  {snap.label}
-                </button>
-              ))}
-            </div>
-            <Range label={`X position ${Math.round(layer.x)}%`} min={0} max={100} value={Math.round(layer.x)} onChange={(n) => patchLayer({ x: n })} />
-            <Range label={`Y position ${Math.round(layer.y)}%`} min={0} max={100} value={Math.round(layer.y)} onChange={(n) => patchLayer({ y: n })} />
-            <Range label={`Scale ${Math.round(layer.scale)}%`} min={35} max={200} value={Math.round(layer.scale)} onChange={(n) => patchLayer({ scale: n })} />
-            <Range label={`Angle ${Math.round(layer.angle)}°`} min={-45} max={45} value={Math.round(layer.angle)} onChange={(n) => patchLayer({ angle: n })} />
-          </>
-        ) : null}
-        {showBuilding ? (
-          <>
-            <Segmented
-              label="Building mode"
-              value={doc.layout.buildingMode}
-              options={BUILDING_MODES.map((mode) => [mode.id, mode.label])}
-              onChange={(v) => onLayout({ buildingMode: v as LayoutState['buildingMode'] })}
-            />
-            <Range
-              label={`Building floors ${doc.layout.buildingFloors}`}
-              min={2}
-              max={12}
-              value={doc.layout.buildingFloors}
-              onChange={(n) => onLayout({ buildingFloors: n })}
-            />
-            <Range
-              label={`Building bays ${doc.layout.buildingBays}`}
-              min={1}
-              max={6}
-              value={doc.layout.buildingBays}
-              onChange={(n) => onLayout({ buildingBays: n })}
-            />
-          </>
-        ) : null}
-        {parts.length > 0 ? (
-          <div className="field">
-            <span className="label">Element parts</span>
-            <p className="hint">Click a part on the page, or set its colour here.</p>
-            {parts.map((part) => (
-              <div className={`part-edit${doc.layout.selectedPart === part.id ? ' is-on' : ''}`} id={`part-row-${part.id}`} key={part.id}>
-                <button type="button" className="ghost" onClick={() => onLayout({ selectedPart: part.id })}>
-                  {part.label}
-                </button>
-                {isStyleablePart(part.id) ? (
-                  <div className="segmented">
-                    {PART_STYLES.map((style) => (
-                      <button
-                        key={style.id}
-                        type="button"
-                        className={styleForPart(doc.layout, part.id) === style.id ? 'is-on' : ''}
-                        onClick={() =>
-                          onLayout({
-                            partStyles: { ...doc.layout.partStyles, [part.id]: style.id as PartStyle },
-                            selectedPart: part.id,
-                          })
-                        }
-                      >
-                        {style.label}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-                <div className="swatch-row">
-                  {PART_COLOURS.map((swatch) => (
-                    <button
-                      key={swatch.id}
-                      type="button"
-                      title={swatch.label}
-                      className={colourForPart(doc.layout, part.id) === swatch.id ? 'is-on' : ''}
-                      style={{ background: swatch.hex || '#8D949D' }}
-                      onClick={() =>
-                        onLayout({
-                          partColours: { ...doc.layout.partColours, [part.id]: swatch.id as PartColour },
-                          selectedPart: part.id,
-                        })
-                      }
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </Accordion>
 
       {showLots ? (
         <Accordion title="Smart Land Lots" open={open.lots || showLots} onToggle={() => toggle('lots')}>

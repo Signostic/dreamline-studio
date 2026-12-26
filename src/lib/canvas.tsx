@@ -7,7 +7,8 @@ import {
 import { resolveCopyKey } from './copySlots'
 import { scaleFactor } from './layout'
 import { slotForKey } from './slots'
-import type { LayoutState, PartColour, StudioDoc } from '../types'
+import type { BrandProfile, LayoutState, PartColour, StudioDoc } from '../types'
+import { DEFAULT_BRAND } from './brandProfile'
 
 export type CanvasEdit = {
   interactive: boolean
@@ -19,6 +20,8 @@ export type CanvasEdit = {
   onSelectElement?: (layerId: string) => void
   onMoveElement?: (layerId: string, x: number, y: number) => void
   onPartColour?: (partId: string, colour: PartColour) => void
+  brand: BrandProfile
+  onSelectPhoto?: (slot: number) => void
 }
 
 const CanvasContext = createContext<CanvasEdit | null>(null)
@@ -92,13 +95,14 @@ export function EditableText({
 export function canvasValue(
   doc: StudioDoc,
   interactive: boolean | undefined,
-  handlers: Omit<CanvasEdit, 'interactive' | 'copy' | 'layout'>,
+  handlers: Omit<CanvasEdit, 'interactive' | 'copy' | 'layout' | 'brand'> & { brand?: BrandProfile },
 ): CanvasEdit {
   return {
     interactive: Boolean(interactive),
     copy: doc.copy,
     layout: doc.layout,
     ...handlers,
+    brand: handlers.brand ?? DEFAULT_BRAND,
   }
 }
 

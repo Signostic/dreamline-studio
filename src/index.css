@@ -311,6 +311,24 @@ img {
   background: #dfe3e8;
 }
 
+.update-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 18px;
+  background: #14171c;
+  color: #f4f6f8;
+  border-bottom: 1px solid #323943;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.update-bar .solid {
+  min-height: 32px;
+  padding: 6px 12px;
+}
+
 .stage {
   flex: 1;
   min-height: 0;
@@ -348,9 +366,14 @@ img {
 }
 
 .lot-drawing,
-.window-building {
+.window-building,
+.lot-grid {
   max-width: 100%;
   height: auto;
+}
+
+.building-crop {
+  overflow: hidden;
 }
 
 .photo-frame {
@@ -406,6 +429,7 @@ img {
 .editable-text {
   outline: none;
   cursor: text;
+  pointer-events: auto;
 }
 
 .artboard .editable-text:focus {

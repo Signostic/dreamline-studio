@@ -79,7 +79,7 @@ const BASE_TEMPLATES: TemplateDef[] = [
       credit: PROJECTS[2].line,
       drawingNote: 'Drawing, not a survey plan.',
     },
-    defaultLayout: { figurePos: 'left', drawing: true, drawingSide: 'right' },
+    defaultLayout: { figurePos: 'left', drawing: true, drawingSide: 'right', lotStyle: 'angled' },
   },
   {
     id: 'S04',

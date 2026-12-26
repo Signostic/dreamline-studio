@@ -32,9 +32,47 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(respond(request))
 })
 
+function isHtmlNavigation(request) {
+  if (request.mode === 'navigate') return true
+  const url = new URL(request.url)
+  return (
+    url.pathname === BASE ||
+    url.pathname === BASE.slice(0, -1) ||
+    url.pathname === `${BASE}index.html` ||
+    url.pathname.endsWith('/index.html')
+  )
+}
+
+function isCacheFirstAsset(url) {
+  if (url.pathname.startsWith(`${BASE}assets/`)) return true
+  return /\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|webmanifest)$/i.test(url.pathname)
+}
+
 async function respond(request) {
-  const cached = await caches.match(request, { ignoreSearch: true })
-  if (cached) return cached
+  if (isHtmlNavigation(request)) {
+    try {
+      const response = await fetch(request)
+      if (response.ok) {
+        const cache = await caches.open(CACHE)
+        await cache.put(request, response.clone())
+        await cache.put(`${BASE}index.html`, response.clone())
+      }
+      return response
+    } catch (error) {
+      const fallback =
+        (await caches.match(request, { ignoreSearch: true })) ||
+        (await caches.match(`${BASE}index.html`)) ||
+        (await caches.match(BASE))
+      if (fallback) return fallback
+      throw error
+    }
+  }
+
+  const url = new URL(request.url)
+  if (isCacheFirstAsset(url)) {
+    const cached = await caches.match(request, { ignoreSearch: true })
+    if (cached) return cached
+  }
 
   try {
     const response = await fetch(request)
@@ -44,11 +82,8 @@ async function respond(request) {
     }
     return response
   } catch (error) {
-    if (request.mode === 'navigate') {
-      const fallback =
-        (await caches.match(`${BASE}index.html`)) || (await caches.match(BASE))
-      if (fallback) return fallback
-    }
+    const cached = await caches.match(request, { ignoreSearch: true })
+    if (cached) return cached
     throw error
   }
 }

@@ -8,9 +8,10 @@ import {
   isLight,
   logoSrc,
 } from '../lib/brand'
-import { formatSqm, parcelLayout, totalSqm } from '../lib/lots'
+import { angledParcelLayout, formatM2, formatSqm, parcelLayout, totalSqm } from '../lib/lots'
 import { useCanvas } from '../lib/canvas'
-import type { AccentChoice, LandLot, LotColour, StageState, Surface } from '../types'
+import { BuildingGraphic } from './BuildingGraphic'
+import type { AccentChoice, LandLot, LotColour, LotStyle, StageState, Surface } from '../types'
 
 export function Logo({
   surface,
@@ -61,6 +62,13 @@ function lotFill(surface: Surface, colour: LotColour, accent: string): string {
   return isLight(surface) ? COLOUR.basalt : COLOUR.paper
 }
 
+function lotLabelInk(fill: string): { label: string; meta: string } {
+  if (fill === COLOUR.paper || fill === COLOUR.mist || fill === COLOUR.lamp) {
+    return { label: COLOUR.basalt, meta: COLOUR.basalt }
+  }
+  return { label: COLOUR.white, meta: COLOUR.mist }
+}
+
 export function LotMark({
   surface,
   style,
@@ -87,15 +95,26 @@ export function LotDrawing({
   lots,
   accent,
   choice,
+  lotStyle,
 }: {
   surface: Surface
   style?: CSSProperties
   lots?: LandLot[]
   accent?: boolean
   choice?: AccentChoice
+  lotStyle?: LotStyle
 }) {
   if (lots && lots.length > 0) {
-    return <LotGrid surface={surface} lots={lots} style={style} accent={accent} choice={choice} />
+    return (
+      <LotGrid
+        surface={surface}
+        lots={lots}
+        style={style}
+        accent={accent}
+        choice={choice}
+        lotStyle={lotStyle}
+      />
+    )
   }
   const fill = isLight(surface) ? '#14171C' : '#F4F6F8'
   return (
@@ -122,6 +141,7 @@ export function LotGrid({
   accent,
   choice,
   showLabels = true,
+  lotStyle,
 }: {
   surface: Surface
   lots: LandLot[]
@@ -129,14 +149,18 @@ export function LotGrid({
   accent?: boolean
   choice?: AccentChoice
   showLabels?: boolean
+  lotStyle?: LotStyle
 }) {
   const canvas = useCanvas()
   const accentHex = accentColour(surface, choice)
   const accentOn = Boolean(accent)
   const width = 640
   const height = 400
+  const mode = lotStyle ?? canvas?.layout.lotStyle ?? 'angled'
   const boxes = parcelLayout(lots, width, height, 8)
+  const angled = angledParcelLayout(lots, width, height, 10)
   const interactive = Boolean(canvas?.interactive)
+  const stroke = isLight(surface) ? COLOUR.paper : COLOUR.basalt
 
   return (
     <svg
@@ -147,41 +171,103 @@ export function LotGrid({
       aria-label={`${lots.length} land lots, ${formatSqm(totalSqm(lots))} in all`}
     >
       {lots.map((lot, i) => {
-        const box = boxes[i]
-        if (!box) return null
         const selected =
           canvas?.layout.accentTarget === 'lot' && canvas.layout.accentIndex === i
-        const fill = lotFill(
+        const resolvedFill = lotFill(
           surface,
-          lot.colour === 'default' && accentOn && selected ? 'accent' : lot.colour,
+          lot.colour !== 'default' ? lot.colour : accentOn && selected ? 'accent' : 'default',
           accentHex,
         )
+        const ink = lotLabelInk(resolvedFill)
+        const onClick = (event: MouseEvent<SVGGElement>) => {
+          if (!interactive) return
+          event.stopPropagation()
+          canvas?.onLotClick?.(i)
+          canvas?.onAccentTarget?.('lot', i)
+        }
+
+        if (mode === 'angled') {
+          const parcel = angled[i]
+          if (!parcel) return null
+          const show = showLabels && parcel.w > 42 && parcel.h > 26
+          const labelSize = Math.max(11, Math.min(20, parcel.w * 0.16, parcel.h * 0.28))
+          const metaSize = Math.max(10, Math.min(15, labelSize - 3))
+          const clipId = `lot-clip-${lot.id}`
+          return (
+            <g
+              key={lot.id}
+              className={interactive ? 'is-clickable' : undefined}
+              onClick={onClick}
+            >
+              <defs>
+                <clipPath id={clipId}>
+                  <polygon points={parcel.points} />
+                </clipPath>
+              </defs>
+              <polygon
+                className="lot-parcel"
+                points={parcel.points}
+                fill={resolvedFill}
+                stroke={selected ? accentHex : stroke}
+                strokeWidth={selected ? 5 : 2.5}
+                strokeLinejoin="miter"
+              />
+              {show ? (
+                <g clipPath={`url(#${clipId})`}>
+                  <text
+                    x={parcel.cx}
+                    y={parcel.cy - 3}
+                    textAnchor="middle"
+                    fill={ink.label}
+                    fontFamily="Hanken Grotesk, Arial, sans-serif"
+                    fontSize={labelSize}
+                    fontWeight="600"
+                  >
+                    {lot.label}
+                  </text>
+                  {parcel.h > 38 ? (
+                    <text
+                      x={parcel.cx}
+                      y={parcel.cy + metaSize + 3}
+                      textAnchor="middle"
+                      fill={ink.meta}
+                      fontFamily="Hanken Grotesk, Arial, sans-serif"
+                      fontSize={metaSize}
+                    >
+                      {formatM2(lot.sqm)}
+                    </text>
+                  ) : null}
+                </g>
+              ) : null}
+            </g>
+          )
+        }
+
+        const box = boxes[i]
+        if (!box) return null
+        const show = showLabels && box.w > 54 && box.h > 36
         return (
           <g
             key={lot.id}
             className={interactive ? 'is-clickable' : undefined}
-            onClick={(event: MouseEvent<SVGGElement>) => {
-              if (!interactive) return
-              event.stopPropagation()
-              canvas?.onLotClick?.(i)
-              canvas?.onAccentTarget?.('lot', i)
-            }}
+            onClick={onClick}
           >
             <rect
+              className="lot-parcel"
               x={box.x}
               y={box.y}
               width={box.w}
               height={box.h}
-              fill={fill}
-              stroke={selected ? accentHex : isLight(surface) ? COLOUR.paper : COLOUR.basalt}
+              fill={resolvedFill}
+              stroke={selected ? accentHex : stroke}
               strokeWidth={selected ? 6 : 3}
             />
-            {showLabels && box.w > 54 && box.h > 36 ? (
+            {show ? (
               <>
                 <text
                   x={box.x + 10}
                   y={box.y + 22}
-                  fill={fill === COLOUR.paper || fill === COLOUR.mist || fill === COLOUR.lamp ? COLOUR.basalt : COLOUR.white}
+                  fill={ink.label}
                   fontFamily="Hanken Grotesk, Arial, sans-serif"
                   fontSize="16"
                   fontWeight="600"
@@ -191,11 +277,11 @@ export function LotGrid({
                 <text
                   x={box.x + 10}
                   y={box.y + 42}
-                  fill={fill === COLOUR.paper || fill === COLOUR.mist || fill === COLOUR.lamp ? COLOUR.basalt : COLOUR.mist}
+                  fill={ink.meta}
                   fontFamily="Hanken Grotesk, Arial, sans-serif"
                   fontSize="13"
                 >
-                  {formatSqm(lot.sqm)}
+                  {formatM2(lot.sqm)}
                 </text>
               </>
             ) : null}
@@ -205,17 +291,6 @@ export function LotGrid({
     </svg>
   )
 }
-
-const BUILDING_WINDOWS = [
-  'M16.00 215.19 L201.51 99.27 L201.51 16.00 L16.00 154.94 L16.00 215.19',
-  'M16.00 315.92 L201.51 238.67 L201.51 155.40 L16.00 255.68 L16.00 315.92',
-  'M16.00 416.60 L201.51 378.00 L201.51 294.73 L16.00 356.41 L16.00 416.60',
-  'M16.00 517.33 L201.51 517.33 L201.51 434.06 L16.00 457.15 L16.00 517.33',
-  'M419.02 215.19 L233.50 99.27 L233.50 16.00 L419.02 154.94 L419.02 215.19',
-  'M419.02 315.92 L233.50 238.67 L233.50 155.40 L419.02 255.68 L419.02 315.92',
-  'M419.02 416.60 L233.50 378.00 L233.50 294.73 L419.02 356.41 L419.02 416.60',
-  'M419.02 517.33 L233.50 517.33 L233.50 434.06 L419.02 457.15 L419.02 517.33',
-]
 
 export function WindowBuilding({
   surface,
@@ -232,52 +307,15 @@ export function WindowBuilding({
   floors?: number
   bays?: number
 }) {
-  const canvas = useCanvas()
-  const fill = surface === 'cobalt' || surface === 'basalt' ? '#F4F6F8' : '#14171C'
-  const cobalt = isLight(surface) ? '#2450E0' : '#F4F6F8'
-  const accentHex = accentColour(surface, choice)
-  const interactive = Boolean(canvas?.interactive)
-  const targetIndex =
-    canvas?.layout.accentTarget === 'window' || canvas?.layout.accentTarget === 'auto'
-      ? canvas.layout.accentIndex
-      : 5
-  const floorCount = floors ?? canvas?.layout.buildingFloors ?? 4
-  const bayCount = bays ?? canvas?.layout.buildingBays ?? 2
-  const visible = BUILDING_WINDOWS.filter((_, i) => {
-    const bay = i < 4 ? 0 : 1
-    const floor = i % 4
-    return bay < bayCount && floor < floorCount
-  })
-
   return (
-    <svg
-      className="window-building"
-      viewBox="0 0 435.02 533.33"
+    <BuildingGraphic
+      surface={surface}
+      accent={accent}
       style={style}
-      aria-hidden={!interactive}
-    >
-      {BUILDING_WINDOWS.map((d, i) => {
-        const bay = i < 4 ? 0 : 1
-        const floor = i % 4
-        if (bay >= bayCount || floor >= floorCount) return null
-        const lit = accent && i === targetIndex
-        const defaultCobalt = !accent && i === 5
-        return (
-          <path
-            key={d}
-            d={d}
-            fill={lit ? accentHex : defaultCobalt ? cobalt : fill}
-            className={interactive ? 'is-clickable' : undefined}
-            onClick={(event) => {
-              if (!interactive) return
-              event.stopPropagation()
-              canvas?.onAccentTarget?.('window', i)
-            }}
-          />
-        )
-      })}
-      {visible.length === 0 ? <path d={BUILDING_WINDOWS[0]} fill={fill} /> : null}
-    </svg>
+      choice={choice}
+      floors={floors}
+      bays={bays}
+    />
   )
 }
 

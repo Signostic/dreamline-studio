@@ -1,7 +1,9 @@
 import { COMPANY, DATE_LINE, PROJECTS, STORY_LONG, STORY_SHORT } from './copy'
 import { A3, A4L, A4P, A5, DL, LI, LI_COVER, PT, SQ, SPREAD, STORY } from './sizes'
 import { EXTRA_TEMPLATES } from './templates-extra'
-import type { FormatId, SizeSpec, TemplateDef } from '../types'
+import { copyDefaultsFor } from '../lib/copySlots'
+import { mergeLayout } from '../lib/layout'
+import type { FormatId, LayoutState, SizeSpec, TemplateDef } from '../types'
 
 const BASE_TEMPLATES: TemplateDef[] = [
   {
@@ -582,7 +584,48 @@ const BASE_TEMPLATES: TemplateDef[] = [
   },
 ]
 
-export const TEMPLATES: TemplateDef[] = [...BASE_TEMPLATES, ...EXTRA_TEMPLATES]
+function isLotTemplate(template: TemplateDef): boolean {
+  const family = template.recipe?.family
+  return (
+    family === 'lot-bars' ||
+    family === 'lot-divider' ||
+    template.id === 'S03' ||
+    template.id === 'B05' ||
+    template.id === 'L01' ||
+    template.id === 'R02' ||
+    template.id === 'R13'
+  )
+}
+
+function enrich(template: TemplateDef): TemplateDef {
+  const layout = mergeLayout({
+    ...template.defaultLayout,
+    figureCount:
+      template.defaultLayout.figureCount ??
+      template.recipe?.figures ??
+      (template.id === 'R01' ? 3 : 4),
+    columns: template.defaultLayout.columns ?? template.recipe?.columns ?? 3,
+    projectCount: template.id === 'B05' ? 4 : template.defaultLayout.projectCount,
+    beliefCount: template.id === 'S04' || template.recipe?.family === 'belief-stack' ? 5 : 5,
+    archElement: template.defaultLayout.archElement ?? 'none',
+  } as Partial<LayoutState>)
+  return {
+    ...template,
+    accentAllowed: template.accentAllowed || isLotTemplate(template),
+    defaultCopy: {
+      ...copyDefaultsFor(template, layout),
+      ...(template.id === 'R01'
+        ? { exampleNote: 'Example figures stay marked until a true result is supplied.' }
+        : {}),
+      ...(template.id === 'R04'
+        ? { optionsNote: 'Draft options, for Ben to confirm.' }
+        : {}),
+    },
+    defaultLayout: { ...template.defaultLayout, ...layout },
+  }
+}
+
+export const TEMPLATES: TemplateDef[] = [...BASE_TEMPLATES, ...EXTRA_TEMPLATES].map(enrich)
 
 export const CATEGORIES: { id: TemplateDef['category'] | 'all'; label: string }[] = [
   { id: 'all', label: 'All 100' },

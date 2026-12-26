@@ -1146,7 +1146,7 @@ export const EXTRA_TEMPLATES: TemplateDef[] = [
     defaultSurface: 'paper',
     photoSlots: 0,
     logo: 'none',
-    accentAllowed: false,
+    accentAllowed: true,
     slots: [
       slot('heading', 'Heading', 'title', 40),
       slot('body', 'Body', 'body', 220, true),

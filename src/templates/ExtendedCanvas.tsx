@@ -1,7 +1,10 @@
 import type { CSSProperties } from 'react'
 import { PhotoFrame } from '../components/PhotoFrame'
-import { Logo, LotDrawing, LotMark, ProgressLot, WindowBuilding } from '../components/Marks'
-import { BELIEF_LINES, BELIEFS, ground, ink, mutedInk, pt, windowClip } from '../lib/brand'
+import { ArchGraphic, cornerSafeArea } from '../components/ArchElements'
+import { Logo, LotDrawing, LotMark, ProgressLot } from '../components/Marks'
+import { EditableText, useCanvas, useTextAlign, useTypeScale } from '../lib/canvas'
+import { accentColour, accentIsOn, ground, ink, mutedInk, pt, windowClip } from '../lib/brand'
+import { formatSqm, totalSqm } from '../lib/lots'
 import type { LayoutState, PhotoState, SizeSpec, StudioDoc, Surface, TemplateDef } from '../types'
 
 type Props = {
@@ -12,7 +15,6 @@ type Props = {
   onPan?: (slot: number, x: number, y: number) => void
 }
 
-const LOTS = [760, 1735, 2112, 2206, 2113, 5004]
 const WINDOW_RATIO = 192.53 / 217.51
 
 function copy(doc: StudioDoc, key: string, fallback = ''): string {
@@ -61,15 +63,19 @@ function Title({
   size,
   color,
   style,
+  copyKey,
 }: {
   children: string
   size: number
   color: string
   style?: CSSProperties
+  copyKey?: string
 }) {
+  const scale = useTypeScale()
+  const align = useTextAlign()
   return (
-    <div className="t-title" style={{ fontSize: size, color, lineHeight: 1.05, ...style }}>
-      {children}
+    <div className="t-title" style={{ fontSize: size * scale, color, lineHeight: 1.05, textAlign: align, ...style }}>
+      <EditableText value={children} copyKey={copyKey} multiline />
     </div>
   )
 }
@@ -80,19 +86,31 @@ function Body({
   color,
   weight = 400,
   style,
+  copyKey,
 }: {
   children: string
   size: number
   color: string
   weight?: number
   style?: CSSProperties
+  copyKey?: string
 }) {
+  const scale = useTypeScale()
+  const align = useTextAlign()
   return (
     <div
       className="t-body"
-      style={{ fontSize: size, color, fontWeight: weight, lineHeight: 1.45, whiteSpace: 'pre-line', ...style }}
+      style={{
+        fontSize: size * scale,
+        color,
+        fontWeight: weight,
+        lineHeight: 1.45,
+        whiteSpace: 'pre-line',
+        textAlign: align,
+        ...style,
+      }}
     >
-      {children}
+      <EditableText value={children} copyKey={copyKey} multiline />
     </div>
   )
 }
@@ -217,6 +235,7 @@ function JoinBite({
 }
 
 function Mark({ template, doc, size }: { template: TemplateDef; doc: StudioDoc; size: SizeSpec }) {
+  if (!doc.layout.showLogo) return null
   if (template.logo === 'svg') {
     return <Logo surface={doc.surface} height={size.medium === 'social' ? 32 * unit(size) : 28} />
   }
@@ -236,6 +255,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
   const layout = doc.layout
   const p = pad(size)
   const inkColour = ink(surface)
+  const canvas = useCanvas()
 
   if (family === 'window-reveal') {
     const panel = template.recipe?.panel ?? 'bottom'
@@ -502,12 +522,11 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
     const grounds: Surface[] = ['paper', 'mist', 'cobalt', 'basalt', 'paper']
     return (
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-        {BELIEFS.map((belief, i) => {
-          const g = grounds[i]
-          const meta = BELIEF_LINES[belief]
+        {Array.from({ length: layout.beliefCount }, (_, i) => {
+          const g = grounds[i % grounds.length]
           return (
             <div
-              key={belief}
+              key={i}
               style={{
                 flex: 1,
                 background: ground(g),
@@ -517,13 +536,13 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
                 justifyContent: 'center',
               }}
             >
-              <Title size={titleSize(size, 42, 18)} color={ink(g)}>
-                {belief}
+              <Title size={titleSize(size, 42, 18)} color={ink(g)} copyKey={`belief${i + 1}`}>
+                {copy(doc, `belief${i + 1}`)}
               </Title>
-              <Body size={bodySize(size, 24, 12)} color={ink(g)} style={{ marginTop: 4 }}>
-                {`${meta.line}${meta.draft ? ' Draft.' : ''}`}
+              <Body size={bodySize(size, 24, 12)} color={ink(g)} style={{ marginTop: 4 }} copyKey={`beliefLine${i + 1}`}>
+                {copy(doc, `beliefLine${i + 1}`)}
               </Body>
-              {i === BELIEFS.length - 1 ? (
+              {i === layout.beliefCount - 1 ? (
                 <div style={{ marginTop: 16 }}>
                   <Mark template={template} doc={doc} size={size} />
                 </div>
@@ -553,7 +572,13 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
             />
           ) : null}
           {layout.drawing ? (
-            <LotDrawing surface={surface} style={{ width: template.photoSlots > 0 ? '28%' : '42%', alignSelf: 'center' }} />
+            <LotDrawing
+              surface={surface}
+              lots={layout.lots}
+              accent={accentIsOn(doc.accentChoice, doc.accent)}
+              choice={doc.accentChoice}
+              style={{ width: template.photoSlots > 0 ? '36%' : '46%', alignSelf: 'center' }}
+            />
           ) : (
             <LotMark surface={surface} style={{ width: '22%', alignSelf: 'center' }} />
           )}
@@ -574,7 +599,11 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
   if (family === 'progress' || family === 'process') {
     const n = family === 'process' ? Math.max(layout.stages, 5) : layout.stages
     const vertical = family === 'process' ? layout.strip !== 'horizontal' : layout.strip === 'vertical'
-    const words = { done: 'Done', 'under-way': 'Under way', 'to-come': 'To come' }
+    const words = {
+      done: copy(doc, 'stateDone', 'Done'),
+      'under-way': copy(doc, 'stateUnderWay', 'Under way'),
+      'to-come': copy(doc, 'stateToCome', 'To come'),
+    }
     return (
       <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', flexDirection: 'column' }}>
         <Title size={titleSize(size, 48, 24)} color={inkColour}>
@@ -594,13 +623,25 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
             const state = layout.stageStates[i] ?? (i === 0 ? 'done' : i === 1 ? 'under-way' : 'to-come')
             return (
               <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'center', flex: vertical ? undefined : 1 }}>
-                <ProgressLot state={family === 'process' ? 'to-come' : state} surface={surface} uid={`${template.id}-${i}`} />
+                <ProgressLot
+                  state={family === 'process' ? 'to-come' : state}
+                  surface={surface}
+                  uid={`${template.id}-${i}`}
+                  accent={accentIsOn(doc.accentChoice, doc.accent)}
+                  choice={doc.accentChoice}
+                  active={layout.accentTarget === 'stage' && layout.accentIndex === i}
+                  index={i}
+                />
                 <div>
-                  <Body size={bodySize(size, 26, 13)} color={inkColour} weight={600}>
+                  <Body size={bodySize(size, 26, 13)} color={inkColour} weight={600} copyKey={`s${i + 1}`}>
                     {copy(doc, `s${i + 1}`)}
                   </Body>
                   {family === 'progress' ? (
-                    <Body size={bodySize(size, 22, 12)} color={inkColour}>
+                    <Body
+                      size={bodySize(size, 22, 12)}
+                      color={inkColour}
+                      copyKey={state === 'done' ? 'stateDone' : state === 'under-way' ? 'stateUnderWay' : 'stateToCome'}
+                    >
                       {words[state]}
                     </Body>
                   ) : null}
@@ -678,6 +719,10 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
 
   if (family === 'statement' || family === 'invite') {
     const justify = layout.textPos === 'bottom' ? 'flex-end' : layout.textPos === 'centre' ? 'center' : 'flex-start'
+    const safe =
+      (layout.drawing || template.recipe?.graphic) && layout.graphicCorner !== 'off'
+        ? cornerSafeArea(layout.graphicCorner, size.width, size.height, p, 0.3)
+        : null
     return (
       <div
         style={{
@@ -690,10 +735,19 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
           gap: 16,
         }}
       >
-        {layout.drawing || template.recipe?.graphic ? (
-          <LotDrawing
+        {safe ? (
+          <ArchGraphic
+            element={layout.archElement === 'none' ? 'lot-grid' : layout.archElement}
             surface={surface}
-            style={{ position: 'absolute', right: p, bottom: p, width: '42%', height: 'auto' }}
+            accent={accentIsOn(doc.accentChoice, doc.accent)}
+            choice={doc.accentChoice}
+            lots={layout.lots}
+            stages={layout.stages}
+            stageStates={layout.stageStates}
+            quote={copy(doc, 'title', copy(doc, 'heading'))}
+            floors={layout.buildingFloors}
+            bays={layout.buildingBays}
+            style={safe.graphic}
           />
         ) : null}
         {template.photoSlots > 0 ? (
@@ -705,23 +759,40 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
             width="54%"
           />
         ) : null}
-        <Title size={titleSize(size, 64, 26)} color={inkColour} style={{ position: 'relative', maxWidth: '86%' }}>
+        <Title
+          size={titleSize(size, 64, 26)}
+          color={inkColour}
+          style={safe ? safe.text : { position: 'relative', maxWidth: '86%' }}
+        >
           {copy(doc, 'title', copy(doc, 'heading'))}
         </Title>
-        <Body size={bodySize(size, 28, 13)} color={inkColour} style={{ position: 'relative', maxWidth: '86%' }}>
+        <Body
+          size={bodySize(size, 28, 13)}
+          color={inkColour}
+          style={safe ? safe.text : { position: 'relative', maxWidth: '86%' }}
+        >
           {copy(doc, 'body')}
         </Body>
         {copy(doc, 'when') ? (
-          <Body size={bodySize(size, 26, 13)} color={inkColour} weight={600} style={{ position: 'relative' }}>
+          <Body
+            size={bodySize(size, 26, 13)}
+            color={inkColour}
+            weight={600}
+            style={safe ? safe.text : { position: 'relative' }}
+          >
             {copy(doc, 'when')}
           </Body>
         ) : null}
         {copy(doc, 'contact') ? (
-          <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ position: 'relative' }}>
+          <Body
+            size={bodySize(size, 22, 12)}
+            color={inkColour}
+            style={safe ? safe.text : { position: 'relative' }}
+          >
             {copy(doc, 'contact')}
           </Body>
         ) : null}
-        <div style={{ position: 'relative' }}>
+        <div style={safe ? safe.text : { position: 'relative' }}>
           <Mark template={template} doc={doc} size={size} />
         </div>
       </div>
@@ -852,7 +923,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
   }
 
   if (family === 'spec-columns' || family === 'deal-sheet' || family === 'risk') {
-    const n = template.recipe?.columns ?? layout.columns
+    const n = layout.columns || template.recipe?.columns || 3
     const stacked = size.height > size.width && n >= 3
     return (
       <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', flexDirection: 'column' }}>
@@ -967,12 +1038,12 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
           style={{
             marginTop: 20,
             display: 'grid',
-            gridTemplateColumns: row ? 'repeat(4, minmax(0, 1fr))' : '1fr',
+            gridTemplateColumns: row ? `repeat(${Math.min(layout.projectCount, 4)}, minmax(0, 1fr))` : '1fr',
             gap: row ? 16 : 18,
             flex: 1,
           }}
         >
-          {[1, 2, 3, 4].map((n) => (
+          {Array.from({ length: layout.projectCount }, (_, i) => i + 1).map((n) => (
             <div key={n} style={{ minWidth: 0, display: 'flex', gap: 12 }}>
               {family === 'pipeline' ? (
                 <LotMark
@@ -997,6 +1068,10 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
 
   if (family === 'lockup') {
     const logoRight = layout.logoPos === 'lower-right'
+    const safe =
+      layout.graphic && layout.graphicCorner !== 'off'
+        ? cornerSafeArea(layout.graphicCorner, size.width, size.height, p, 0.26)
+        : null
     return (
       <div
         style={{
@@ -1008,14 +1083,22 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
           justifyContent: layout.textPos === 'centre' ? 'center' : 'space-between',
         }}
       >
-        {layout.graphic ? (
-          <WindowBuilding
+        {safe ? (
+          <ArchGraphic
+            element={layout.archElement === 'none' ? 'building' : layout.archElement}
             surface={surface}
-            accent={false}
-            style={{ position: 'absolute', width: size.width * 0.28, top: p, right: p }}
+            accent={accentIsOn(doc.accentChoice, doc.accent)}
+            choice={doc.accentChoice}
+            lots={layout.lots}
+            stages={layout.stages}
+            stageStates={layout.stageStates}
+            quote={copy(doc, 'mainLine', copy(doc, 'heading'))}
+            floors={layout.buildingFloors}
+            bays={layout.buildingBays}
+            style={safe.graphic}
           />
         ) : null}
-        <div style={{ position: 'relative', maxWidth: '68%' }}>
+        <div style={safe ? safe.text : { position: 'relative', maxWidth: '68%' }}>
           <Title size={titleSize(size, 56, 32)} color={inkColour}>
             {copy(doc, 'heading')}
           </Title>
@@ -1025,7 +1108,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
         </div>
         <div
           style={{
-            position: 'relative',
+            ...(safe ? safe.text : { position: 'relative' }),
             display: 'flex',
             flexDirection: logoRight ? 'row-reverse' : 'row',
             justifyContent: 'space-between',
@@ -1034,7 +1117,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
             marginTop: 28,
           }}
         >
-          <Logo surface={surface} height={36} />
+          {layout.showLogo ? <Logo surface={surface} height={36} /> : <span />}
           <div style={{ textAlign: logoRight ? 'left' : 'right', maxWidth: '62%' }}>
             <Body size={bodySize(size, 24, 13)} color={inkColour}>
               {copy(doc, 'contact')}
@@ -1056,7 +1139,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
   }
 
   if (family === 'figure-grid') {
-    const count = template.recipe?.figures ?? 4
+    const count = layout.figureCount || template.recipe?.figures || 4
     const cols = template.recipe?.grid === '1x4' ? 4 : 2
     return (
       <div style={{ position: 'absolute', inset: 0, padding: p, display: 'flex', gap: 24 }}>
@@ -1119,12 +1202,12 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
           {copy(doc, 'heading')}
         </Title>
         <div style={{ marginTop: 28, display: 'flex', flexDirection: 'column', gap: 22 }}>
-          {[1, 2, 3].map((n) => (
+          {Array.from({ length: layout.rowCount }, (_, i) => i + 1).map((n) => (
             <div key={n} style={{ display: 'grid', gridTemplateColumns: '32% 1fr', gap: 16 }}>
-              <Title size={titleSize(size, 26, 16)} color={inkColour}>
+              <Title size={titleSize(size, 26, 16)} color={inkColour} copyKey={`c${n}name`}>
                 {copy(doc, `c${n}name`)}
               </Title>
-              <Body size={bodySize(size, 24, 12)} color={inkColour}>
+              <Body size={bodySize(size, 24, 12)} color={inkColour} copyKey={`c${n}text`}>
                 {copy(doc, `c${n}text`)}
               </Body>
             </div>
@@ -1135,7 +1218,9 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
   }
 
   if (family === 'lot-bars') {
-    const max = Math.max(...LOTS)
+    const lots = layout.lots
+    const max = Math.max(...lots.map((lot) => lot.sqm), 1)
+    const accentHex = accentColour(surface, doc.accentChoice)
     return (
       <div style={{ position: 'absolute', inset: 0, padding: p }}>
         <Title size={titleSize(size, 40, 26)} color={inkColour}>
@@ -1144,19 +1229,60 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
         <Body size={bodySize(size, 24, 13)} color={inkColour} style={{ marginTop: 12, maxWidth: '90%' }}>
           {copy(doc, 'body')}
         </Body>
-        <div style={{ marginTop: 28, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {LOTS.map((sqm) => (
-            <div key={sqm} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{ width: `${(sqm / max) * 72}%`, height: 18, background: '#2450E0' }} />
-              <Body size={bodySize(size, 22, 12)} color={inkColour}>
-                {`${sqm.toLocaleString('en-AU')} sqm`}
-              </Body>
-            </div>
-          ))}
+        <div style={{ marginTop: 28, display: 'flex', flexDirection: 'column', gap: lots.length > 10 ? 8 : 12 }}>
+          {lots.map((lot, i) => {
+            const fill =
+              lot.colour === 'accent'
+                ? accentHex
+                : lot.colour === 'basalt'
+                  ? '#14171C'
+                  : lot.colour === 'mist'
+                    ? '#DFE3E8'
+                    : lot.colour === 'cobalt'
+                      ? '#2450E0'
+                      : layout.accentTarget === 'lot' && layout.accentIndex === i && accentIsOn(doc.accentChoice, doc.accent)
+                        ? accentHex
+                        : '#2450E0'
+            return (
+              <div
+                key={lot.id}
+                className="lot-bar-row"
+                style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  canvas?.onLotClick?.(i)
+                  canvas?.onAccentTarget?.('lot', i)
+                }}
+                data-lot-index={i}
+              >
+                <div style={{ width: 72, flex: '0 0 auto' }}>
+                  <Body size={bodySize(size, 20, 12)} color={inkColour}>
+                    {lot.label}
+                  </Body>
+                </div>
+                <div
+                  data-lot-bar={i}
+                  style={{
+                    width: `${Math.max(6, (lot.sqm / max) * 62)}%`,
+                    height: lots.length > 12 ? 12 : 18,
+                    background: fill,
+                  }}
+                />
+                <Body size={bodySize(size, 22, 12)} color={inkColour}>
+                  {formatSqm(lot.sqm)}
+                </Body>
+              </div>
+            )
+          })}
         </div>
-        <Body size={bodySize(size, 22, 12)} color={mutedInk(surface)} style={{ marginTop: 16 }}>
-          {copy(doc, 'drawingNote')}
+        <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ marginTop: 16 }} copyKey="totalLabel">
+          {`${copy(doc, 'totalLabel', 'Total area')}: ${formatSqm(totalSqm(lots))}`}
         </Body>
+        {layout.showCaption ? (
+          <Body size={bodySize(size, 22, 12)} color={mutedInk(surface)} style={{ marginTop: 8 }}>
+            {copy(doc, 'drawingNote')}
+          </Body>
+        ) : null}
       </div>
     )
   }
@@ -1199,9 +1325,15 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
 
   if (family === 'qa') {
     const bands = copy(doc, 'q1')
-      ? [1, 2, 3].map((n) => ({ title: copy(doc, `q${n}`), text: copy(doc, `a${n}`) }))
-      : [1, 2, 3].map((n) => ({ title: '', text: copy(doc, `c${n}text`) }))
-    const grounds: Surface[] = ['mist', 'paper', 'cobalt']
+      ? Array.from({ length: layout.qaCount }, (_, i) => ({
+          title: copy(doc, `q${i + 1}`),
+          text: copy(doc, `a${i + 1}`),
+        }))
+      : Array.from({ length: layout.qaCount }, (_, i) => ({
+          title: '',
+          text: copy(doc, `c${i + 1}text`),
+        }))
+    const grounds: Surface[] = ['mist', 'paper', 'cobalt', 'basalt', 'paper', 'mist']
     return (
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: p }}>

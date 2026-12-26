@@ -395,6 +395,49 @@ img {
   height: 28px;
 }
 
+.accent-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+}
+
+.editable-text {
+  outline: none;
+  cursor: text;
+}
+
+.artboard .editable-text:focus {
+  outline: 2px solid #2450e0;
+  outline-offset: 2px;
+}
+
+.is-clickable {
+  cursor: pointer;
+}
+
+.lot-edit {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.lot-edit input,
+.lot-edit select,
+.field select {
+  width: 100%;
+  background: #1b1f26;
+  color: var(--white);
+  border: 1px solid #3d4550;
+  padding: 8px 10px;
+}
+
+.list-controls {
+  margin-bottom: 8px;
+}
+
 .lot-drawing,
 .lot-mark,
 .window-building,

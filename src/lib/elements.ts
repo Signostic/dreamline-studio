@@ -5,6 +5,7 @@ import type {
   GraphicCorner,
   LayoutState,
 } from '../types'
+import { cloneSettings, defaultSettings, normaliseSettings } from './elementSettings'
 
 export const ELEMENT_KINDS: { id: ArchElementKind; label: string }[] = [
   { id: 'building', label: 'Isometric building' },
@@ -19,8 +20,6 @@ export const ELEMENT_KINDS: { id: ArchElementKind; label: string }[] = [
   { id: 'l-frame', label: 'Hairline frame' },
   { id: 'stepped-facade', label: 'Stepped facade' },
   { id: 'north-datum', label: 'North datum' },
-  { id: 'giant-metric', label: 'Giant metric block' },
-  { id: 'skyline-section', label: 'Skyline section profile' },
   { id: 'podium-tower', label: 'Podium and tower massing' },
   { id: 'ratio-split', label: '100% ratio split bar' },
   { id: 'milestone-axis', label: 'Year / milestone axis' },
@@ -37,6 +36,18 @@ export const SNAP_POSITIONS: { id: string; label: string; x: number; y: number }
   { id: 'lower-right', label: 'Bottom right', x: 82, y: 82 },
 ]
 
+const LEGACY_KIND: Record<string, ArchElementKind | null> = {
+  'skyline-section': 'massing-bars',
+  'giant-metric': null,
+}
+
+export function mapLegacyKind(kind: string | undefined): ArchElementKind | null {
+  if (!kind || kind === 'none') return null
+  if (kind in LEGACY_KIND) return LEGACY_KIND[kind]
+  if (ELEMENT_KINDS.some((item) => item.id === kind)) return kind as ArchElementKind
+  return null
+}
+
 export function elementLabel(kind: ArchElementKind): string {
   return ELEMENT_KINDS.find((item) => item.id === kind)?.label ?? kind
 }
@@ -51,6 +62,7 @@ export function cornerToPoint(corner: GraphicCorner): { x: number; y: number } {
 export function makeLayer(
   kind: ArchElementKind,
   partial?: Partial<ArchElementLayer>,
+  layout?: LayoutState,
 ): ArchElementLayer {
   return {
     id: partial?.id ?? `el-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -58,28 +70,38 @@ export function makeLayer(
     x: clamp(partial?.x ?? 78, 0, 100),
     y: clamp(partial?.y ?? 78, 0, 100),
     scale: clamp(partial?.scale ?? 100, 35, 200),
-    angle: clamp(partial?.angle ?? 0, -45, 45),
+    angle: clamp(partial?.angle ?? 0, -180, 180),
     hidden: Boolean(partial?.hidden),
+    settings: normaliseSettings(kind, partial?.settings ?? defaultSettings(kind, layout), layout),
   }
 }
 
 export function cloneLayers(layers: ArchElementLayer[]): ArchElementLayer[] {
-  return layers.map((layer) => ({ ...layer }))
+  return layers.map((layer) => ({
+    ...layer,
+    settings: cloneSettings(layer.settings ?? defaultSettings(layer.kind)),
+  }))
 }
 
 export function normaliseLayers(
   layers: ArchElementLayer[] | undefined,
   fallbackKind: ArchElement,
   corner: GraphicCorner,
+  layout?: LayoutState,
 ): ArchElementLayer[] {
   if (layers && layers.length > 0) {
     return layers
-      .filter((layer) => layer && layer.kind && layer.kind !== ('none' as ArchElementKind))
-      .map((layer) => makeLayer(layer.kind, layer))
+      .map((layer) => {
+        const kind = mapLegacyKind(layer?.kind)
+        if (!kind) return null
+        return makeLayer(kind, { ...layer, kind }, layout)
+      })
+      .filter((layer): layer is ArchElementLayer => Boolean(layer))
   }
-  if (fallbackKind !== 'none') {
+  const mapped = mapLegacyKind(fallbackKind)
+  if (mapped) {
     const point = cornerToPoint(corner === 'off' ? 'lower-right' : corner)
-    return [makeLayer(fallbackKind, { id: 'el-seed', ...point })]
+    return [makeLayer(mapped, { id: 'el-seed', ...point }, layout)]
   }
   return []
 }
@@ -101,6 +123,22 @@ export function splitPartId(partId: string): { layerId: string; localId: string 
 export function isStagePart(partId: string): boolean {
   const { localId } = splitPartId(partId)
   return localId.startsWith('stage-') || /^stage-\d+$/.test(partId)
+}
+
+export function patchLayerSettings(
+  layers: ArchElementLayer[],
+  layerId: string,
+  partial: Partial<ArchElementLayer['settings']>,
+  layout?: LayoutState,
+): ArchElementLayer[] {
+  return layers.map((layer) =>
+    layer.id === layerId
+      ? {
+          ...layer,
+          settings: normaliseSettings(layer.kind, { ...layer.settings, ...partial }, layout),
+        }
+      : layer,
+  )
 }
 
 function clamp(n: number, min: number, max: number): number {

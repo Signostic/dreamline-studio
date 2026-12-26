@@ -82,15 +82,17 @@ export function ElementLayers({
               surface={surface}
               lots={layout.lots}
               photo={photo}
+              photos={doc.photos}
               stages={layout.stages}
               stageStates={layout.stageStates}
               quote={doc.copy.pull || doc.copy.finding || doc.copy.title}
-              floors={layout.buildingFloors}
-              bays={layout.buildingBays}
-              mode={layout.buildingMode}
+              floors={layer.settings?.floors ?? layout.buildingFloors}
+              bays={layer.settings?.bays ?? layout.buildingBays}
+              mode={layer.settings?.buildingMode ?? layout.buildingMode}
               partPrefix={layer.id}
               metric={doc.copy.figure || '112'}
               metricUnit={doc.copy.figureUnit || 'apartments'}
+              layer={layer}
               style={{ width: '100%', height: '100%' }}
             />
           </div>

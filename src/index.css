@@ -501,6 +501,12 @@ img {
   flex: 0 0 auto;
 }
 
+.element-layer .progress-lot {
+  width: 100%;
+  max-width: 54px;
+  height: auto;
+}
+
 .inspector {
   overflow: auto;
   padding: 0 0 24px;
@@ -995,6 +1001,83 @@ img {
   gap: 8px;
   align-items: center;
   margin-bottom: 6px;
+}
+
+.mini-accordion {
+  border-top: 1px solid #323943;
+  margin: 8px 0 10px;
+}
+
+.mini-accordion-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: transparent;
+  color: var(--white);
+  border: 0;
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.mini-accordion-body {
+  padding-bottom: 6px;
+}
+
+.fact-edit,
+.lot-edit {
+  display: grid;
+  grid-template-columns: 72px 1fr auto;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.fact-edit input,
+.lot-edit input,
+.lot-edit select {
+  width: 100%;
+  background: #1b1f26;
+  color: var(--white);
+  border: 1px solid #3d4550;
+  padding: 6px 8px;
+}
+
+.fact-edit button {
+  border: 1px solid #3d4550;
+  background: #1b1f26;
+  color: var(--paper);
+  width: 32px;
+}
+
+.element-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.element-photo-grid button {
+  border: 1px solid #3d4550;
+  background: #1b1f26;
+  padding: 0;
+  height: 48px;
+  overflow: hidden;
+}
+
+.element-photo-grid button.is-on {
+  border-color: var(--cobalt);
+}
+
+.element-photo-grid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.treated-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .stepper input {

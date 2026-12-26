@@ -1,6 +1,15 @@
 import { COLOUR, isLight } from './brand'
 import { layerPartId } from './elements'
-import type { LayoutState, PartColour, PartStyle, StageState, Surface, TemplateDef } from '../types'
+import { fyLabel, fyList, settingsOf } from './elementSettings'
+import type {
+  ArchElementLayer,
+  LayoutState,
+  PartColour,
+  PartStyle,
+  StageState,
+  Surface,
+  TemplateDef,
+} from '../types'
 
 export const PART_COLOURS: { id: PartColour; label: string; hex: string }[] = [
   { id: 'default', label: 'Auto', hex: '' },
@@ -53,16 +62,22 @@ export function buildingWindowId(bay: number, floor: number, bays: number): stri
   return `window-B${bay + 1}F${floor}`
 }
 
-export function buildingParts(layout: LayoutState): ArchPart[] {
-  const floors = Math.max(2, Math.min(12, layout.buildingFloors || 4))
-  const mode = layout.buildingMode ?? 'full'
+export function buildingParts(layout: LayoutState, layer?: ArchElementLayer): ArchPart[] {
+  const settings = layer ? settingsOf(layer, layout) : undefined
+  const floors = Math.max(2, Math.min(40, settings?.floors ?? layout.buildingFloors ?? 4))
+  const mode = settings?.buildingMode ?? layout.buildingMode ?? 'full'
   const bays =
     mode === 'single-wing' || mode === 'stacked'
       ? 1
       : mode === 'twin-towers'
         ? 2
-        : Math.max(1, Math.min(6, layout.buildingBays || 2))
-  const parts: ArchPart[] = []
+        : Math.max(1, Math.min(40, settings?.bays ?? layout.buildingBays ?? 2))
+  const parts: ArchPart[] = [{ id: 'building-outline', label: 'Outer outline' }]
+  const windowCount = floors * (mode === 'twin-towers' ? 2 : bays)
+  if (windowCount > 48) {
+    parts.push({ id: 'window-selected', label: 'Selected window' })
+    return parts
+  }
   for (let floor = floors; floor >= 1; floor -= 1) {
     if (mode === 'stacked' || bays === 1) {
       parts.push({ id: `window-L${floor}`, label: `Storey ${floor}` })
@@ -80,8 +95,9 @@ export function buildingParts(layout: LayoutState): ArchPart[] {
   return parts
 }
 
-export function partsForKind(kind: string, layout: LayoutState): ArchPart[] {
-  if (kind === 'building') return buildingParts(layout)
+export function partsForKind(kind: string, layout: LayoutState, layer?: ArchElementLayer): ArchPart[] {
+  const settings = layer ? settingsOf(layer, layout) : undefined
+  if (kind === 'building') return buildingParts(layout, layer)
   if (kind === 'lot-grid') {
     return layout.lots.map((lot, i) => ({
       id: `lot-${i}`,
@@ -89,9 +105,11 @@ export function partsForKind(kind: string, layout: LayoutState): ArchPart[] {
     }))
   }
   if (kind === 'stage-strip') {
-    return Array.from({ length: layout.stages }, (_, i) => ({
+    const stages = settings?.stages ?? layout.stages
+    const labels = settings?.stageLabels
+    return Array.from({ length: stages }, (_, i) => ({
       id: `stage-${i}`,
-      label: `Stage ${i + 1}`,
+      label: labels?.[i]?.title || labels?.[i]?.code || `Stage ${i + 1}`,
     }))
   }
   if (kind === 'elevation-ruler') {
@@ -101,21 +119,34 @@ export function partsForKind(kind: string, layout: LayoutState): ArchPart[] {
     }))
   }
   if (kind === 'massing-bars' || kind === 'stepped-facade') {
-    return Array.from({ length: 4 }, (_, i) => ({
+    const bars = kind === 'massing-bars' ? settings?.bars : undefined
+    const count = bars?.length ?? 4
+    return Array.from({ length: count }, (_, i) => ({
       id: `bar-${i}`,
-      label: `Bar ${i + 1}`,
+      label: bars?.[i]?.label || `Bar ${i + 1}`,
     }))
   }
   if (kind === 'l-frame') {
     return [
-      { id: 'frame-v', label: 'Vertical bar' },
-      { id: 'frame-h', label: 'Horizontal bar' },
+      { id: 'frame-top', label: 'Top' },
+      { id: 'frame-right', label: 'Right' },
+      { id: 'frame-bottom', label: 'Bottom' },
+      { id: 'frame-left', label: 'Left' },
     ]
   }
   if (kind === 'site-grid' || kind === 'north-datum') {
-    return [{ id: 'grid-accent', label: 'Accent intersection' }]
+    return [
+      { id: 'grid-accent', label: 'Accent intersection' },
+      { id: 'grid-h', label: 'Horizontal lines' },
+    ]
   }
-  if (kind === 'twin-windows' || kind === 'skewed-window') {
+  if (kind === 'skewed-window') {
+    return [
+      { id: 'aperture-border', label: 'Border' },
+      { id: 'aperture-treatment', label: 'Photo treatment' },
+    ]
+  }
+  if (kind === 'twin-windows') {
     return [
       { id: 'reveal-0', label: 'Aperture 1' },
       { id: 'reveal-1', label: 'Aperture 2' },
@@ -124,34 +155,28 @@ export function partsForKind(kind: string, layout: LayoutState): ArchPart[] {
   if (kind === 'pull-quote') {
     return [{ id: 'quote-bar', label: 'Accent bar' }]
   }
-  if (kind === 'giant-metric') {
-    return [{ id: 'metric-figure', label: 'Giant figure' }]
-  }
-  if (kind === 'skyline-section') {
-    return Array.from({ length: 5 }, (_, i) => ({
-      id: `sky-${i}`,
-      label: `Tower ${i + 1}`,
-    }))
-  }
   if (kind === 'podium-tower') {
+    const towers = settings?.towerCount ?? 3
     return [
       { id: 'podium', label: 'Podium' },
-      { id: 'tower-low', label: 'Tower lower' },
-      { id: 'tower-mid', label: 'Tower mid' },
-      { id: 'tower-high', label: 'Tower upper' },
+      ...Array.from({ length: towers }, (_, i) => ({
+        id: `tower-${i}`,
+        label: `Tower ${i + 1}`,
+      })),
     ]
   }
   if (kind === 'ratio-split') {
-    return [
-      { id: 'ratio-0', label: 'Segment 1' },
-      { id: 'ratio-1', label: 'Segment 2' },
-      { id: 'ratio-2', label: 'Segment 3' },
-    ]
+    const segments = settings?.segments ?? [{}, {}, {}]
+    return segments.map((_, i) => ({
+      id: `ratio-${i}`,
+      label: `Segment ${i + 1}`,
+    }))
   }
   if (kind === 'milestone-axis') {
-    return Array.from({ length: 5 }, (_, i) => ({
+    const years = fyList(settings?.fyStart ?? 22, settings?.fyEnd ?? 26)
+    return years.map((year, i) => ({
       id: `mile-${i}`,
-      label: `Milestone ${i + 1}`,
+      label: fyLabel(year),
     }))
   }
   if (kind === 'facade-matrix') {
@@ -166,11 +191,10 @@ export function partsForKind(kind: string, layout: LayoutState): ArchPart[] {
     return parts
   }
   if (kind === 'key-fact-stack') {
+    const facts = settings?.facts ?? [{}, {}, {}]
     return [
       { id: 'fact-rule', label: 'Accent rule' },
-      { id: 'fact-0', label: 'Fact 1' },
-      { id: 'fact-1', label: 'Fact 2' },
-      { id: 'fact-2', label: 'Fact 3' },
+      ...facts.map((_, i) => ({ id: `fact-${i}`, label: `Fact ${i + 1}` })),
     ]
   }
   if (kind === 'registration-grid') {
@@ -209,7 +233,7 @@ export function listArchParts(layout: LayoutState, template?: TemplateDef): Arch
 
   for (const layer of layout.elements ?? []) {
     if (layer.hidden) continue
-    for (const part of partsForKind(layer.kind, layout)) {
+    for (const part of partsForKind(layer.kind, layout, layer)) {
       add({
         id: layerPartId(layer.id, part.id),
         label: `${part.label}`,

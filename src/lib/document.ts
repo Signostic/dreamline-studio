@@ -47,13 +47,13 @@ export function deletePage(doc: StudioDocument): StudioDocument {
   return { ...doc, pages, activeIndex: Math.max(0, doc.activeIndex - 1) }
 }
 
-export function movePage(doc: StudioDocument, dir: -1 | 1): StudioDocument {
-  const next = doc.activeIndex + dir
-  if (next < 0 || next >= doc.pages.length) return doc
+/** Moves a page to a new place and keeps it open. */
+export function movePageTo(doc: StudioDocument, from: number, to: number): StudioDocument {
+  if (from === to || to < 0 || to >= doc.pages.length) return doc
   const pages = [...doc.pages]
-  const [item] = pages.splice(doc.activeIndex, 1)
-  pages.splice(next, 0, item)
-  return { ...doc, pages, activeIndex: next }
+  const [item] = pages.splice(from, 1)
+  pages.splice(to, 0, item)
+  return { ...doc, pages, activeIndex: to }
 }
 
 export function brandNotes(doc: StudioDocument): string[] {

@@ -95,6 +95,10 @@ export type ArchElement =
   | 'facade-matrix'
   | 'key-fact-stack'
   | 'registration-grid'
+  | 'bar-chart'
+  | 'trend-line'
+  | 'callout'
+  | 'scale-bar'
 
 export type ArchElementKind = Exclude<ArchElement, 'none'>
 
@@ -128,6 +132,12 @@ export type ElementPhotoRef = {
 }
 
 export type ElementSettings = {
+  /** Chart rows, one a line as Label: value. */
+  data: string
+  dataUnit: string
+  /** Which mark leads, counted from 1. 0 picks it for you. */
+  dataLead: number
+  scaleLength: number
   floors: number
   bays: number
   buildingMode: BuildingMode
@@ -218,6 +228,7 @@ export type ArchElementLayer = {
   scale: number
   angle: number
   hidden: boolean
+  locked?: boolean
   settings: ElementSettings
   initial?: LayerSnapshot
 }
@@ -385,13 +396,13 @@ export type ControlId =
   | 'cardView'
   | 'photoOn'
   | 'photoTopSide'
+  | 'leadMark'
 
 export type Family =
   | 'window-reveal'
   | 'dusk-split'
   | 'twin-window'
   | 'stat'
-  | 'belief-stack'
   | 'quote-edge'
   | 'lot-divider'
   | 'progress'
@@ -426,7 +437,17 @@ export type Family =
   | 'sign'
   | 'invite'
   | 'briefing'
-  | 'photo-card'
+  | 'contents'
+  | 'bar-chart'
+  | 'line-chart'
+  | 'share'
+  | 'table'
+  | 'timeline'
+  | 'case-study'
+  | 'divider'
+  | 'slide-cover'
+  | 'slide-point'
+  | 'slide-close'
 
 export type Recipe = {
   family: Family

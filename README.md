@@ -2,6 +2,10 @@
 
 Brand-locked marketing studio for Dreamline Developments. Search or filter a curated library of structurally distinct templates, pick or upload photos including WebP, place architectural elements one at a time, reword the standard copy, switch a sub-entity name and logo, and export PNG, WebP or PDF. Smart Compose turns pasted copy into a paced multi-page document.
 
+Work saves itself in the browser, with undo, named documents and backup files. Page checks list placeholders, text past the edge, soft photos and brand reminders before anything goes out. Whole documents export as PDF, print PDF with 3 mm bleed and crop marks, Word, or a ZIP of images. Press `?` in the studio for the keyboard shortcuts.
+
+The studio itself lives in `src/App.tsx` and `src/studio/`, the artwork in `src/templates/`. `originals/` keeps the full-size photos and fonts behind the smaller files the site serves.
+
 Live site: [https://signostic.github.io/dreamline-studio/](https://signostic.github.io/dreamline-studio/)
 
 ## Run

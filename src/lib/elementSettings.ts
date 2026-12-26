@@ -180,6 +180,10 @@ export function defaultSettings(kind?: ArchElementKind, layout?: LayoutState): E
   const bays = clamp(layout?.buildingBays ?? 2, 1, 40)
   const stages = clamp(layout?.stages ?? 4, 2, 10)
   return {
+    data: kind === 'trend-line' ? 'FY22: 10\nFY23: 14\nFY24: 13\nFY25: 19\nFY26: 24' : 'Sky Gardens: 112\n1 Trudgian Street: 42\n58 Menser Street: 23\nWeedon Street: 6',
+    dataUnit: kind === 'trend-line' ? 'Example figures' : 'Homes or lots',
+    dataLead: 0,
+    scaleLength: 20,
     floors,
     bays,
     buildingMode: layout?.buildingMode === 'cropped' ? 'full' : (layout?.buildingMode ?? 'full'),
@@ -205,12 +209,12 @@ export function defaultSettings(kind?: ArchElementKind, layout?: LayoutState): E
     stages,
     stageLabels: defaultStageLabels(stages),
     stageLabelMatchAccent: false,
-    quote: 'Life, better placed',
-    quoteSize: 22,
+    quote: kind === 'callout' ? 'Name the detail' : 'Life, better placed',
+    quoteSize: kind === 'callout' ? 18 : 34,
     quoteColour: 'default',
     barSide: 'left',
-    barLength: 100,
-    barThickness: 6,
+    barLength: kind === 'callout' ? 60 : 100,
+    barThickness: kind === 'callout' ? 2 : 6,
     barPosition: 0,
     barGap: 16,
     datumMatchAccent: false,
@@ -272,6 +276,10 @@ export function normaliseSettings(
 ): ElementSettings {
   const base = defaultSettings(kind, layout)
   const merged = { ...base, ...(partial ?? {}) }
+  merged.data = String(merged.data ?? base.data)
+  merged.dataUnit = String(merged.dataUnit ?? '')
+  merged.dataLead = clamp(merged.dataLead, 0, 20)
+  merged.scaleLength = clamp(merged.scaleLength, 1, 1000)
   merged.floors = clamp(merged.floors, 2, 40)
   merged.bays = clamp(merged.bays, 1, 40)
   merged.buildingMode = merged.buildingMode === 'cropped' ? 'full' : merged.buildingMode || 'full'

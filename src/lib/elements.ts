@@ -26,6 +26,18 @@ export const ELEMENT_KINDS: { id: ArchElementKind; label: string }[] = [
   { id: 'facade-matrix', label: 'Facade window rhythm' },
   { id: 'key-fact-stack', label: 'Editorial key-fact stack' },
   { id: 'registration-grid', label: 'Monograph registration grid' },
+  { id: 'bar-chart', label: 'Bar chart' },
+  { id: 'trend-line', label: 'Trend line' },
+  { id: 'callout', label: 'Callout label' },
+  { id: 'scale-bar', label: 'Scale bar' },
+]
+
+/** How the picker groups the elements. */
+export const ELEMENT_GROUPS: { label: string; kinds: ArchElementKind[] }[] = [
+  { label: 'Data', kinds: ['bar-chart', 'trend-line', 'key-fact-stack', 'ratio-split', 'massing-bars', 'milestone-axis', 'stage-strip'] },
+  { label: 'Buildings and land', kinds: ['building', 'lot-grid', 'podium-tower', 'facade-matrix'] },
+  { label: 'Photo and type', kinds: ['skewed-window', 'twin-windows', 'pull-quote', 'callout'] },
+  { label: 'Drawing marks', kinds: ['l-frame', 'elevation-ruler', 'scale-bar', 'north-datum', 'site-grid', 'registration-grid'] },
 ]
 
 export const SNAP_POSITIONS: { id: string; label: string; x: number; y: number }[] = [
@@ -78,6 +90,7 @@ export function makeLayer(
     scale: clamp(partial?.scale ?? 100, SCALE_MIN, SCALE_MAX),
     angle: clamp(partial?.angle ?? 0, -180, 180),
     hidden: Boolean(partial?.hidden),
+    locked: Boolean(partial?.locked),
     settings: normaliseSettings(kind, partial?.settings ?? defaultSettings(kind, layout), layout),
   }
   layer.initial = partial?.initial ?? {
@@ -123,10 +136,6 @@ export function normaliseLayers(
   return []
 }
 
-export function selectedLayer(layout: LayoutState): ArchElementLayer | undefined {
-  return layout.elements.find((layer) => layer.id === layout.selectedElementId) ?? layout.elements[0]
-}
-
 export function layerPartId(layerId: string, partId: string): string {
   return `${layerId}::${partId}`
 }
@@ -135,11 +144,6 @@ export function splitPartId(partId: string): { layerId: string; localId: string 
   const index = partId.indexOf('::')
   if (index === -1) return { layerId: '', localId: partId }
   return { layerId: partId.slice(0, index), localId: partId.slice(index + 2) }
-}
-
-export function isStagePart(partId: string): boolean {
-  const { localId } = splitPartId(partId)
-  return localId.startsWith('stage-') || /^stage-\d+$/.test(partId)
 }
 
 export function patchLayerSettings(

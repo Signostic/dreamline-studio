@@ -7,7 +7,8 @@ export function loadDrafts(): Draft[] {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return []
-    const parsed = JSON.parse(raw) as Draft[]
+    // Drafts from before the photos were made smaller still name the old files.
+    const parsed = JSON.parse(raw.replace(/(photos\/evening\/[\w-]+)\.jpg/g, '$1.webp')) as Draft[]
     return Array.isArray(parsed)
       ? parsed.map((draft) => ({ ...draft, doc: hydrateDoc(draft.doc) }))
       : []

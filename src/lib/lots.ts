@@ -31,16 +31,6 @@ export function totalSqm(lots: LandLot[]): number {
   return lots.reduce((sum, lot) => sum + Math.max(0, Number(lot.sqm) || 0), 0)
 }
 
-export function lotShare(lot: LandLot, lots: LandLot[]): number {
-  const total = totalSqm(lots)
-  if (total <= 0) return 1 / Math.max(lots.length, 1)
-  return Math.max(0, Number(lot.sqm) || 0) / total
-}
-
-export function formatSqm(n: number): string {
-  return `${Math.round(n).toLocaleString('en-AU')} sqm`
-}
-
 export function formatM2(n: number): string {
   return `${Math.round(n).toLocaleString('en-AU')} m²`
 }

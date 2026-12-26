@@ -65,20 +65,9 @@ export function logoSrc(surface: Surface, stacked = false): string {
   return stacked ? assetUrl('/system/logo/stacked.svg') : assetUrl('/system/logo/horizontal.svg')
 }
 
-export function accentColour(surface: Surface, choice?: AccentChoice): string {
-  if (choice === 'coral') return COLOUR.coral
-  if (choice === 'lamp') return COLOUR.lamp
-  if (choice === 'cobalt') return COLOUR.cobalt
-  return isLight(surface) ? COLOUR.coral : COLOUR.lamp
-}
-
 export function accentIsOn(choice: AccentChoice | undefined, legacy?: boolean): boolean {
   if (choice) return choice !== 'off'
   return Boolean(legacy)
-}
-
-export function accentInk(surface: Surface): string {
-  return isLight(surface) ? COLOUR.white : COLOUR.basalt
 }
 
 export function windowClip(mirror: boolean): string {
@@ -210,11 +199,4 @@ export function checkCopy(copy: Record<string, string>, titleKeys: string[]): Br
   }
 
   return flags
-}
-
-export function windowGraphic(surface: Surface, accent: boolean): string {
-  if (surface === 'cobalt' && accent) {
-    return assetUrl('/system/graphics/shape-window-building-on-cobalt.svg')
-  }
-  return assetUrl('/system/graphics/shape-window-building.svg')
 }

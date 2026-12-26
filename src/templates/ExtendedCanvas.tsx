@@ -1,224 +1,119 @@
-import type { CSSProperties } from 'react'
-import { PhotoFrame } from '../components/PhotoFrame'
+import type { CSSProperties, ReactNode } from 'react'
 import { ArchGraphic, cornerSafeArea } from '../components/ArchElements'
-import { Logo, LotDrawing, LotMark, ProgressLot } from '../components/Marks'
-import { EditableText, slotAttr, useCanvas, useTextAlign, useTypeScale } from '../lib/canvas'
-import { accentIsOn, COLOUR, ground, ink, mutedInk, pt, windowClip } from '../lib/brand'
-import { formatM2, totalSqm } from '../lib/lots'
+import { LotDrawing, LotMark, Logo } from '../components/Marks'
 import { HeroNumber } from '../components/HeroNumber'
+import { useCanvas } from '../lib/canvas'
+import { accentIsOn, COLOUR, ground, ink, mutedInk, windowClip } from '../lib/brand'
+import { fitTitle, titleLines } from '../lib/fit'
+import { formatM2, totalSqm } from '../lib/lots'
 import { colourForPart, partFill } from '../lib/parts'
-import type { LayoutState, PhotoState, SizeSpec, StudioDoc, Surface, TemplateDef } from '../types'
+import { hasInfoView, InfoCanvas } from './InfoCanvas'
+import {
+  Body,
+  copyOf,
+  hairline,
+  Mark,
+  maskStyle,
+  pad,
+  Page,
+  Photo,
+  Rule,
+  Title,
+  typeSize,
+  unit,
+  WINDOW_RATIO,
+  WindowPhoto,
+  type CanvasProps,
+} from './kit'
+import type { Family, SizeSpec, StudioDoc, Surface } from '../types'
 
-type Props = {
-  template: TemplateDef
-  size: SizeSpec
-  doc: StudioDoc
-  interactive?: boolean
-  onPan?: (slot: number, x: number, y: number) => void
+const VIEWS: Partial<Record<Family, (props: CanvasProps) => ReactNode>> = {
+  'window-reveal': WindowReveal,
+  'dusk-split': PhotoSplit,
+  teaser: PhotoSplit,
+  'quote-edge': PhotoSplit,
+  chapter: PhotoSplit,
+  sign: Sign,
+  'twin-window': TwinWindow,
+  'compare-photos': ComparePhotos,
+  'lot-divider': LotDivider,
+  lframe: LFrame,
+  statement: Statement,
+  invite: Statement,
+  'photo-band': PhotoBand,
+  materials: PhotoBand,
+  'stepped-strip': PhotoBand,
+  'suburb-lockup': Suburb,
+  'suburb-context': Suburb,
+  'side-column': Suburb,
+  'apartment-frame': MaskedPage,
+  breather: MaskedPage,
+  impact: MaskedPage,
+  lockup: Lockup,
+  'lot-bars': LotBars,
+  briefing: Briefing,
 }
 
-const WINDOW_RATIO = 192.53 / 217.51
-
-function copy(doc: StudioDoc, key: string, fallback = ''): string {
-  return doc.copy[key] ?? fallback
+export function ExtendedCanvas(props: CanvasProps) {
+  const family = props.template.recipe?.family
+  if (hasInfoView(family)) return <InfoCanvas {...props} />
+  const View = family && VIEWS[family]
+  return View ? <View {...props} /> : null
 }
 
-function distinctLines(doc: StudioDoc, keys: string[], title = ''): string[] {
-  const seen = new Set(title.trim() ? [title.trim()] : [])
-  const lines: string[] = []
-  for (const key of keys) {
-    const value = copy(doc, key).trim()
-    if (!value || seen.has(value)) continue
-    seen.add(value)
-    lines.push(value)
+/** Reads the copy a layout needs, skipping lines that repeat the title or each other. */
+function distinct(doc: StudioDoc, keys: string[], title: string): { key: string; text: string }[] {
+  const seen = new Set([title.trim()])
+  return keys.flatMap((key) => {
+    const text = copyOf(doc, key).trim()
+    if (!text || seen.has(text)) return []
+    seen.add(text)
+    return [{ key, text }]
+  })
+}
+
+function titleOf(doc: StudioDoc): { key: string; text: string } {
+  const key = ['title', 'heading', 'mainLine', 'project'].find((name) => doc.copy[name] != null) ?? 'title'
+  return { key, text: copyOf(doc, key) }
+}
+
+function frame({ size, doc, template }: CanvasProps) {
+  const p = pad(size)
+  return {
+    p,
+    report: template.category === 'report',
+    top: template.category === 'report' ? p + 40 : p,
+    surface: doc.surface,
+    colour: ink(doc.surface),
+    title: titleOf(doc),
+    layout: doc.layout,
+    wide: size.width > size.height,
+    gap: size.medium === 'social' ? 28 * unit(size) : 24,
   }
-  return lines
 }
 
-function teaserLines(doc: StudioDoc): string[] {
-  const title = copy(doc, 'title', copy(doc, 'heading', copy(doc, 'project')))
-  return distinctLines(doc, ['line', 'caption', 'body', 'contact', 'web'], title)
-}
-
-function photoAt(doc: StudioDoc, index: number): PhotoState {
-  return doc.photos[index] ?? doc.photos[0]
-}
-
-function unit(size: SizeSpec): number {
-  return size.medium === 'social' ? size.width / 1080 : 1
-}
-
-function pad(size: SizeSpec): number {
-  return size.medium === 'print' ? Math.round(size.width * 0.07) : Math.round(56 * unit(size))
-}
-
-function titleSize(size: SizeSpec, socialPx: number, printPt: number): number {
-  return size.medium === 'social' ? socialPx * unit(size) : pt(printPt)
-}
-
-function bodySize(size: SizeSpec, socialPx: number, printPt: number): number {
-  return size.medium === 'social' ? socialPx * unit(size) : pt(printPt)
-}
-
-function Title({
-  children,
-  size,
-  color,
-  style,
-  copyKey,
-  slot,
-}: {
-  children: string
-  size: number
-  color: string
-  style?: CSSProperties
-  copyKey?: string
-  slot?: string
-}) {
-  const scale = useTypeScale()
-  const align = useTextAlign()
-  return (
-    <div className="t-title" {...slotAttr(copyKey, slot ?? 'headline')} style={{ fontSize: size * scale, color, lineHeight: 1.05, textAlign: align, ...style }}>
-      <EditableText value={children} copyKey={copyKey} multiline />
-    </div>
-  )
-}
-
-function Body({
-  children,
-  size,
-  color,
-  weight = 400,
-  style,
-  copyKey,
-  slot,
-}: {
-  children: string
-  size: number
-  color: string
-  weight?: number
-  style?: CSSProperties
-  copyKey?: string
-  slot?: string
-}) {
-  const scale = useTypeScale()
-  const align = useTextAlign()
-  return (
-    <div
-      className="t-body"
-      {...slotAttr(copyKey, slot ?? 'body')}
-      style={{
-        fontSize: size * scale,
-        color,
-        fontWeight: weight,
-        lineHeight: 1.45,
-        whiteSpace: 'pre-line',
-        textAlign: align,
-        ...style,
-      }}
-    >
-      <EditableText value={children} copyKey={copyKey} multiline />
-    </div>
-  )
-}
-
-function maskStyle(
-  anchor: LayoutState['maskAnchor'],
-  widthPct: number,
-  canvasW: number,
-  canvasH: number,
-): CSSProperties {
-  const w = (widthPct / 100) * canvasW
-  const h = w * WINDOW_RATIO
-  const map: Record<string, CSSProperties> = {
-    'upper-left': { top: canvasH * 0.08, left: canvasW * 0.04 },
-    'upper-right': { top: canvasH * 0.08, right: canvasW * 0.04 },
-    'lower-left': { bottom: canvasH * 0.1, left: canvasW * 0.04 },
-    'lower-right': { bottom: canvasH * 0.1, right: canvasW * 0.04 },
-    centre: { top: (canvasH - h) / 2, left: (canvasW - w) / 2 },
-    left: { top: canvasH * 0.22, left: canvasW * 0.04 },
-    right: { top: canvasH * 0.22, right: canvasW * 0.04 },
+/** Splits the page between photo and panel, on whichever side the photo sits. */
+function splitBoxes(size: SizeSpec, side: string, share: number) {
+  const vertical = side === 'left' || side === 'right'
+  const first = side !== 'bottom' && side !== 'right'
+  const box = (from: number, length: number): CSSProperties =>
+    vertical
+      ? { position: 'absolute', top: 0, bottom: 0, left: `${from * 100}%`, width: `${length * 100}%` }
+      : { position: 'absolute', left: 0, right: 0, top: `${from * 100}%`, height: `${length * 100}%` }
+  return {
+    vertical,
+    first,
+    photo: box(first ? 0 : 1 - share, share),
+    panel: box(first ? share : 0, 1 - share),
+    panelW: vertical ? size.width * (1 - share) : size.width,
+    panelH: vertical ? size.height : size.height * (1 - share),
+    photoW: vertical ? size.width * share : size.width,
+    photoH: vertical ? size.height : size.height * share,
   }
-  return { position: 'absolute', width: w, height: h, ...map[anchor] }
 }
 
-function Photo({
-  doc,
-  slot,
-  interactive,
-  onPan,
-  clip,
-  style,
-}: {
-  doc: StudioDoc
-  slot: number
-  interactive?: boolean
-  onPan?: (slot: number, x: number, y: number) => void
-  clip?: string
-  style?: CSSProperties
-}) {
-  return (
-    <PhotoFrame
-      photo={photoAt(doc, slot)}
-      clipPath={clip}
-      interactive={interactive}
-      slot={slot}
-      onPan={interactive && onPan ? (x, y) => onPan(slot, x, y) : undefined}
-      style={style}
-    />
-  )
-}
-
-function WindowPhoto({
-  doc,
-  slot,
-  interactive,
-  onPan,
-  mirror,
-  width,
-}: {
-  doc: StudioDoc
-  slot: number
-  interactive?: boolean
-  onPan?: (slot: number, x: number, y: number) => void
-  mirror?: boolean
-  width: number | string
-}) {
-  return (
-    <Photo
-      doc={doc}
-      slot={slot}
-      interactive={interactive}
-      onPan={onPan}
-      clip={windowClip(Boolean(mirror))}
-      style={{
-        width,
-        aspectRatio: '217.51 / 192.53',
-        height: 'auto',
-        flex: '0 0 auto',
-      }}
-    />
-  )
-}
-
-function JoinBite({
-  surface,
-  photoFirst,
-  vertical,
-  photoW,
-  photoH,
-}: {
-  surface: Surface
-  photoFirst: boolean
-  vertical: boolean
-  photoW: number
-  photoH: number
-}) {
-  const biteW = Math.min(
-    Math.min(photoW, photoH) * 0.42,
-    (vertical ? photoW : photoH) * 0.34,
-    260,
-  )
+function JoinBite({ surface, first, vertical, w, h }: { surface: Surface; first: boolean; vertical: boolean; w: number; h: number }) {
+  const biteW = Math.min(Math.min(w, h) * 0.42, (vertical ? w : h) * 0.34, 260)
   const biteH = biteW * WINDOW_RATIO
   return (
     <div
@@ -227,1366 +122,500 @@ function JoinBite({
         width: biteW,
         height: biteH,
         background: ground(surface),
-        clipPath: windowClip(!photoFirst),
+        clipPath: windowClip(!first),
         ...(vertical
-          ? {
-              top: (photoH - biteH) / 2,
-              [photoFirst ? 'right' : 'left']: -biteW * 0.18,
-            }
-          : {
-              left: (photoW - biteW) / 2,
-              [photoFirst ? 'bottom' : 'top']: -biteH * 0.18,
-            }),
+          ? { top: (h - biteH) / 2, [first ? 'right' : 'left']: -biteW * 0.18 }
+          : { left: (w - biteW) / 2, [first ? 'bottom' : 'top']: -biteH * 0.18 }),
       }}
     />
   )
 }
 
-function Mark({ template, doc, size }: { template: TemplateDef; doc: StudioDoc; size: SizeSpec }) {
-  const canvas = useCanvas()
-  if (!doc.layout.showLogo) return null
-  if (template.logo === 'svg') {
-    return <Logo surface={doc.surface} height={size.medium === 'social' ? 32 * unit(size) : 28} />
-  }
-  if (template.logo === 'name') {
-    return (
-      <Body size={bodySize(size, 28, 11)} color={ink(doc.surface)} weight={600}>
-        {copy(doc, 'name', canvas?.brand?.companyName || 'Dreamline Developments')}
-      </Body>
-    )
-  }
-  return null
+function WindowReveal(props: CanvasProps) {
+  const { template, doc, size, interactive, onPan } = props
+  const { p, surface, colour, layout, title } = frame(props)
+  const panel = template.recipe?.panel ?? 'bottom'
+  const side = panel === 'left' || panel === 'right'
+  const inner = side ? size.width * 0.38 - p : size.width - p * 3
+  const lines = distinct(doc, ['line', 'body', 'caption', 'descriptor', 'contact'], title.text)
+  return (
+    <>
+      <Photo doc={doc} slot={0} style={{ position: 'absolute', inset: 0 }} />
+      <div style={{ position: 'absolute', inset: 0, background: COLOUR.basalt, opacity: 0.42 }} />
+      <div style={maskStyle(layout.maskAnchor, layout.maskWidth, size.width, size.height)}>
+        <Photo doc={doc} slot={0} interactive={interactive} onPan={onPan} clip={windowClip(layout.maskMirror)} style={{ width: '100%', height: '100%' }} />
+      </div>
+      <div
+        style={{
+          position: 'absolute',
+          background: ground(surface),
+          padding: p * 0.5,
+          ...(side
+            ? { top: p, bottom: p, [panel]: p, width: '38%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }
+            : { left: p, right: p, [panel === 'top' ? 'top' : 'bottom']: p }),
+        }}
+      >
+        <Title size={fitTitle(title.text, inner, size.height * (side ? 0.5 : 0.2), typeSize(size, 112, side ? 38 : 48))} color={colour} copyKey={title.key}>
+          {title.text}
+        </Title>
+        {lines.map((line, i) => (
+          <Body key={line.key} size={typeSize(size, 34, 14)} color={i === 0 ? colour : mutedInk(surface)} copyKey={line.key} style={{ marginTop: i === 0 ? 14 : 8 }}>
+            {line.text}
+          </Body>
+        ))}
+        {template.logo !== 'none' ? <div style={{ marginTop: p * 0.4 }}><Mark template={template} doc={doc} size={size} /></div> : null}
+      </div>
+    </>
+  )
 }
 
-export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Props) {
-  const family = template.recipe?.family
-  const surface = doc.surface
-  const layout = doc.layout
-  const p = pad(size)
-  const topPad = template.category === 'report' ? p + 28 : p
-  const inkColour = ink(surface)
-  const canvas = useCanvas()
-
-  if (family === 'window-reveal') {
-    const panel = template.recipe?.panel ?? 'bottom'
-    const sidePanel = panel === 'left' || panel === 'right'
-    const title = copy(
-      doc,
-      'title',
-      copy(doc, 'heading', copy(doc, 'belief', copy(doc, 'mainLine', copy(doc, 'project')))),
-    )
-    const lines = distinctLines(doc, ['line', 'body', 'caption', 'descriptor', 'contact'], title)
-    return (
-      <>
-        <Photo doc={doc} slot={0} style={{ position: 'absolute', inset: 0 }} />
-        <div style={{ position: 'absolute', inset: 0, background: '#14171c', opacity: 0.28 }} />
-        <div style={maskStyle(layout.maskAnchor, layout.maskWidth, size.width, size.height)}>
-          <Photo
-            doc={doc}
-            slot={0}
-            interactive={interactive}
-            onPan={onPan}
-            clip={windowClip(layout.maskMirror)}
-            style={{ width: '100%', height: '100%' }}
-          />
-        </div>
-        <div
-          style={{
-            position: 'absolute',
-            background: ground(surface),
-            padding: p * 0.45,
-            ...(sidePanel
-              ? {
-                  top: p,
-                  bottom: p,
-                  left: panel === 'left' ? p : undefined,
-                  right: panel === 'right' ? p : undefined,
-                  width: '38%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                }
-              : {
-                  left: p,
-                  right: p,
-                  top: panel === 'top' ? p : undefined,
-                  bottom: panel === 'top' ? undefined : p,
-                }),
-          }}
-        >
-          <Title size={titleSize(size, sidePanel ? 48 : 72, 28)} color={inkColour}>
-            {title}
+function PhotoSplit(props: CanvasProps) {
+  const { template, doc, size, interactive, onPan } = props
+  const { p, surface, colour, layout, title } = frame(props)
+  const share = (layout.splitRatio || template.recipe?.photoShare || 62) / 100
+  const box = splitBoxes(size, layout.photoSide, share)
+  const inset = Math.min(p, box.panelH * 0.14, box.panelW * 0.12)
+  const lines = distinct(doc, ['line', 'caption', 'body', 'contact', 'web'], title.text)
+  const words = lines.reduce((total, line) => total + line.text.length, 0)
+  const room = box.panelH - inset * 2 - (template.logo === 'none' ? 0 : 60 * unit(size))
+  return (
+    <>
+      <div style={{ ...box.photo, overflow: 'hidden' }}>
+        <Photo doc={doc} slot={0} interactive={interactive} onPan={onPan} style={{ width: '100%', height: '100%' }} />
+        {layout.join === 'window' ? <JoinBite surface={surface} first={box.first} vertical={box.vertical} w={box.photoW} h={box.photoH} /> : null}
+      </div>
+      <div style={{ ...box.panel, background: ground(surface), padding: inset, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20 }}>
+        <div>
+          <Title size={fitTitle(title.text, box.panelW - inset * 2, room * (words > 160 ? 0.4 : 0.6), typeSize(size, 124, 54))} color={colour} copyKey={title.key}>
+            {title.text}
           </Title>
           {lines.map((line, i) => (
-            <Body
-              key={`${line}-${i}`}
-              size={bodySize(size, 28, 12)}
-              color={i === 0 ? inkColour : mutedInk(surface)}
-              style={{ marginTop: i === 0 ? 12 : 8 }}
-            >
-              {line}
+            <Body key={line.key} size={typeSize(size, i === 0 ? 34 : 28, i === 0 ? 14 : 12)} color={i === 0 ? colour : mutedInk(surface)} copyKey={line.key} style={{ marginTop: i === 0 ? 14 : 10 }}>
+              {line.text}
             </Body>
-          ))}
-          <div style={{ marginTop: 16 }}>
-            <Mark template={template} doc={doc} size={size} />
-          </div>
-        </div>
-      </>
-    )
-  }
-
-  if (family === 'dusk-split' || family === 'teaser' || family === 'quote-edge' || family === 'chapter') {
-    const side = layout.photoSide
-    const vertical = side === 'left' || side === 'right'
-    const photoFirst = side !== 'bottom' && side !== 'right'
-    const share = (layout.splitRatio || template.recipe?.photoShare || 62) / 100
-    const photoW = vertical ? size.width * share : size.width
-    const photoH = vertical ? size.height : size.height * share
-    return (
-      <>
-        <div
-          style={{
-            position: 'absolute',
-            overflow: 'hidden',
-            ...(vertical
-              ? {
-                  top: 0,
-                  bottom: 0,
-                  left: photoFirst ? 0 : `${(1 - share) * 100}%`,
-                  width: `${share * 100}%`,
-                }
-              : {
-                  left: 0,
-                  right: 0,
-                  top: photoFirst ? 0 : `${(1 - share) * 100}%`,
-                  height: `${share * 100}%`,
-                }),
-          }}
-        >
-          <Photo
-            doc={doc}
-            slot={0}
-            interactive={interactive}
-            onPan={onPan}
-            style={{ width: '100%', height: '100%' }}
-          />
-          {layout.join === 'window' ? (
-            <JoinBite
-              surface={surface}
-              photoFirst={photoFirst}
-              vertical={vertical}
-              photoW={photoW}
-              photoH={photoH}
-            />
-          ) : null}
-        </div>
-        <div
-          style={{
-            position: 'absolute',
-            background: ground(surface),
-            color: inkColour,
-            padding: p * 0.7,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'flex-start',
-            justifyContent: layout.textPos === 'bottom' ? 'flex-end' : 'space-between',
-            ...(vertical
-              ? {
-                  top: 0,
-                  bottom: 0,
-                  left: photoFirst ? `${share * 100}%` : 0,
-                  width: `${(1 - share) * 100}%`,
-                }
-              : {
-                  left: 0,
-                  right: 0,
-                  top: photoFirst ? `${share * 100}%` : 0,
-                  height: `${(1 - share) * 100}%`,
-                }),
-          }}
-        >
-          <div>
-            <Title size={titleSize(size, family === 'quote-edge' ? 54 : 64, 28)} color={inkColour}>
-              {copy(doc, 'title', copy(doc, 'heading', copy(doc, 'project')))}
-            </Title>
-            {teaserLines(doc).map((line, i) => (
-              <Body
-                key={`${line}-${i}`}
-                size={bodySize(size, i === 0 ? 28 : 24, i === 0 ? 13 : 12)}
-                color={i === 0 ? inkColour : mutedInk(surface)}
-                style={{ marginTop: i === 0 ? 12 : 8 }}
-              >
-                {line}
-              </Body>
-            ))}
-          </div>
-          <Mark template={template} doc={doc} size={size} />
-        </div>
-      </>
-    )
-  }
-
-  if (family === 'twin-window' || family === 'compare-photos') {
-    const stacked = family === 'twin-window' && size.height > size.width
-    const masked = family === 'twin-window'
-    const innerW = size.width - p * 2
-    const gapPx = ((layout.gap || 4) / 100) * innerW
-    const reserved = p * 2 + titleSize(size, 52, 24) * 2.2 + bodySize(size, 24, 11) * 4 + 88
-    const maxPhotoH = stacked ? Math.max(120, (size.height - reserved) / 2) : size.height * 0.62
-    const photoW = stacked
-      ? Math.min(innerW * 0.92, maxPhotoH / WINDOW_RATIO)
-      : Math.min((innerW - gapPx) / 2, maxPhotoH / WINDOW_RATIO)
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <Title size={titleSize(size, 52, 24)} color={inkColour}>
-          {copy(doc, 'title', copy(doc, 'heading'))}
-        </Title>
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: stacked ? 'column' : 'row',
-            justifyContent: 'center',
-            alignItems: stacked ? 'center' : 'stretch',
-            gap: `${layout.gap || 4}%`,
-            minHeight: 0,
-          }}
-        >
-          {[0, 1].map((slot) => (
-            <div
-              key={slot}
-              style={{
-                flex: stacked ? undefined : 1,
-                width: stacked ? photoW : undefined,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'center',
-                minWidth: 0,
-              }}
-            >
-              {masked ? (
-                <WindowPhoto
-                  doc={doc}
-                  slot={slot}
-                  interactive={interactive}
-                  onPan={onPan}
-                  mirror={slot === 1}
-                  width="100%"
-                />
-              ) : (
-                <Photo
-                  doc={doc}
-                  slot={slot}
-                  interactive={interactive}
-                  onPan={onPan}
-                  style={{ width: '100%', flex: 1, minHeight: 0 }}
-                />
-              )}
-              <Body size={bodySize(size, 24, 11)} color={inkColour} style={{ marginTop: 8 }}>
-                {copy(doc, slot === 0 ? 'captionA' : 'captionB')}
-              </Body>
-            </div>
           ))}
         </div>
         <Mark template={template} doc={doc} size={size} />
       </div>
-    )
-  }
+    </>
+  )
+}
 
-  if (family === 'stat' || family === 'hero-stat') {
-    const align = layout.figurePos === 'centre' ? 'center' : layout.figurePos === 'right' ? 'flex-end' : 'flex-start'
-    return (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ flex: 1, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: align }}>
-            <HeroNumber
-              value={copy(doc, 'figure')}
-              unit={copy(doc, 'figureUnit')}
-              surface={surface}
-              size={size.medium === 'social' ? 180 : 168}
-              colour={layout.giantColour}
-            />
-            <Title size={titleSize(size, 48, 22)} color={inkColour} copyKey="finding" slot="subhead" style={{ marginTop: 12, maxWidth: '86%' }}>
-              {copy(doc, 'finding')}
-            </Title>
-            <Body size={bodySize(size, 28, 13)} color={inkColour} style={{ marginTop: 16, maxWidth: '86%' }}>
-              {copy(doc, 'credit', copy(doc, 'body'))}
-            </Body>
-          </div>
-          {template.logo !== 'none' ? (
-            <div style={{ paddingTop: 16 }}>
-              <Mark template={template} doc={doc} size={size} />
-            </div>
-          ) : null}
+/** Read from a moving car, so everything is scaled to the height of the board. */
+function Sign(props: CanvasProps) {
+  const { doc, size, interactive, onPan } = props
+  const { surface, colour, layout } = frame(props)
+  const h = size.height
+  const box = splitBoxes(size, layout.photoSide === 'right' ? 'right' : 'left', (layout.splitRatio || 46) / 100)
+  const inset = h * 0.1
+  const name = copyOf(doc, 'project', copyOf(doc, 'title'))
+  const line = copyOf(doc, 'line', copyOf(doc, 'caption'))
+  const w = box.panelW - inset * 2
+  return (
+    <>
+      <div style={box.photo}><Photo doc={doc} slot={0} interactive={interactive} onPan={onPan} style={{ width: '100%', height: '100%' }} /></div>
+      <div style={{ ...box.panel, background: ground(surface), padding: inset, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+        <div>
+          <Title size={fitTitle(name, w, h * 0.34, h * 0.24)} color={colour} copyKey="project">{name}</Title>
+          <Title size={fitTitle(line, w, h * 0.2, h * 0.075)} color={colour} copyKey="line" style={{ marginTop: h * 0.035 }}>{line}</Title>
         </div>
-        {template.photoSlots > 0 ? (
-          <Photo
-            doc={doc}
-            slot={0}
-            interactive={interactive}
-            onPan={onPan}
-            style={{ width: '100%', height: `${layout.splitRatio || 28}%` }}
-          />
-        ) : null}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: h * 0.04 }}>
+          {layout.showLogo ? <Logo surface={surface} height={h * 0.1} /> : null}
+          <Title size={fitTitle(copyOf(doc, 'web'), w, h * 0.1, h * 0.07)} color={colour} copyKey="web" slot="footer">{copyOf(doc, 'web')}</Title>
+        </div>
       </div>
-    )
-  }
+    </>
+  )
+}
 
-  if (family === 'belief-stack') {
-    const grounds: Surface[] = ['paper', 'mist', 'cobalt', 'basalt', 'paper']
-    return (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-        {Array.from({ length: layout.beliefCount }, (_, i) => {
-          const g = grounds[i % grounds.length]
+function TwinWindow(props: CanvasProps) {
+  const { template, doc, size, interactive, onPan } = props
+  const { p, report, surface, colour, title, gap } = frame(props)
+  const wide = size.width >= size.height
+  const inner = size.width - p * 2
+  const titlePx = fitTitle(title.text, inner, size.height * 0.16, typeSize(size, 88, 40))
+  const caption = typeSize(size, 28, 12)
+  const spare = size.height - p * 2 - (report ? 40 : 0) - titlePx * 1.05 * titleLines(title.text, inner, titlePx) - caption * 2.6 - gap * 2.2 - (template.logo === 'none' ? 0 : 68 * unit(size))
+  // Windows that lean the same way nest, so the second sits half a window lower, as in the logo.
+  const nest = 0.52
+  const w = wide ? (inner - gap) / 2 : Math.min(inner, spare / (1 + nest) / WINDOW_RATIO)
+  const h = w * WINDOW_RATIO
+  return (
+    <Page size={size} surface={surface} report={report}>
+      <Title size={titlePx} color={colour} copyKey={title.key}>{title.text}</Title>
+      <div style={{ position: 'relative', flex: 1, minHeight: 0, marginTop: gap }}>
+        {[0, 1].map((slot) => (
+          <div key={slot} style={{ position: 'absolute', width: w, left: wide ? slot * (w + gap) : (inner - w) / 2, top: wide ? 0 : slot * h * nest }}>
+            <WindowPhoto doc={doc} slot={slot} interactive={interactive} onPan={onPan} mirror={wide && slot === 1} width="100%" />
+          </div>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap, marginBottom: template.logo === 'none' ? 0 : gap }}>
+        {['captionA', 'captionB'].map((key) => (
+          <div key={key} style={{ flex: 1, borderTop: `1px solid ${hairline(surface)}`, paddingTop: 12 }}>
+            <Body size={caption} color={colour} copyKey={key}>{copyOf(doc, key)}</Body>
+          </div>
+        ))}
+      </div>
+      <Mark template={template} doc={doc} size={size} />
+    </Page>
+  )
+}
+
+function ComparePhotos(props: CanvasProps) {
+  const { template, doc, size, interactive, onPan } = props
+  const { p, surface, colour, title, layout, gap } = frame(props)
+  const share = (layout.splitRatio || 50) / 100
+  return (
+    <div style={{ position: 'absolute', inset: 0, background: ground(surface), display: 'flex', flexDirection: 'column' }}>
+      <div style={{ flex: 1, display: 'flex', gap: 4, minHeight: 0 }}>
+        {[share, 1 - share].map((part, slot) => (
+          <Photo key={slot} doc={doc} slot={slot} interactive={interactive} onPan={onPan} style={{ flex: `${part} 1 0`, height: '100%' }} />
+        ))}
+      </div>
+      <div style={{ padding: `${p * 0.6}px ${p}px`, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap }}>
+        <div style={{ minWidth: 0 }}>
+          <Title size={typeSize(size, size.id === 'linkedin' ? 60 : 84, 40)} color={colour} copyKey={title.key}>{title.text}</Title>
+          <div style={{ display: 'flex', gap, marginTop: 10 }}>
+            {['captionA', 'captionB'].map((key) => <Body key={key} size={typeSize(size, 26, 12)} color={colour} copyKey={key}>{copyOf(doc, key)}</Body>)}
+          </div>
+        </div>
+        <Mark template={template} doc={doc} size={size} />
+      </div>
+    </div>
+  )
+}
+
+function LotDivider(props: CanvasProps) {
+  const { template, doc, size, interactive, onPan } = props
+  const { p, surface, colour, title, layout, gap } = frame(props)
+  const photo = template.photoSlots > 0 && layout.photoOn
+  const share = photo ? 0.36 : 0
+  const w = size.width * (1 - share) - p * (photo ? 1.7 : 2)
+  return (
+    <div style={{ position: 'absolute', inset: 0, background: ground(surface), display: 'flex', flexDirection: layout.photoSide === 'right' ? 'row-reverse' : 'row' }}>
+      {photo ? <Photo doc={doc} slot={0} interactive={interactive} onPan={onPan} style={{ width: `${share * 100}%`, height: '100%', flex: '0 0 auto' }} /> : null}
+      <div style={{ flex: 1, minWidth: 0, padding: photo ? `${p}px ${p * 0.85}px` : p, display: 'flex', flexDirection: 'column' }}>
+        <Title size={fitTitle(title.text, w, size.height * 0.24, typeSize(size, 104, 44))} color={colour} copyKey={title.key}>{title.text}</Title>
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', minHeight: 0, padding: `${gap * 0.6}px 0` }}>
+          {layout.drawing ? (
+            <LotDrawing surface={surface} lots={layout.lots} accent={accentIsOn(doc.accentChoice, doc.accent)} choice={doc.accentChoice} style={{ width: '100%', maxHeight: '100%' }} />
+          ) : (
+            <LotMark surface={surface} style={{ width: '56%' }} />
+          )}
+        </div>
+        <Body size={typeSize(size, 30, 14)} color={colour} copyKey="body">{copyOf(doc, 'body')}</Body>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap, marginTop: gap * 0.8 }}>
+          <Body size={typeSize(size, 24, 11)} color={mutedInk(surface)} copyKey="drawingNote">{copyOf(doc, 'drawingNote')}</Body>
+          <Mark template={template} doc={doc} size={size} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function LFrame(props: CanvasProps) {
+  const { template, doc, size, interactive, onPan } = props
+  const { p, surface, colour, title, layout, gap } = frame(props)
+  const side = `${layout.lSide === 'top' ? Math.min(layout.sideBand, 12) : layout.sideBand}%`
+  const bottom = size.height * Math.max(layout.bottomBand / 100, size.medium === 'social' ? 0.3 : 0.24)
+  const lines = distinct(doc, ['body', 'caption'], title.text)
+  return (
+    <>
+      <div style={{ position: 'absolute', top: layout.lSide === 'top' ? side : 0, bottom, left: layout.lSide === 'left' ? side : 0, right: layout.lSide === 'right' ? side : 0 }}>
+        <Photo doc={doc} slot={0} interactive={interactive} onPan={onPan} style={{ width: '100%', height: '100%' }} />
+      </div>
+      <div style={{ position: 'absolute', left: p, right: p, bottom: 0, height: bottom, display: 'flex', alignItems: 'center', gap: gap * 1.4 }}>
+        <div style={{ flex: '0 0 46%' }}>
+          <Title size={fitTitle(title.text, (size.width - p * 2) * 0.46, bottom * 0.76, typeSize(size, 84, 42))} color={colour} copyKey={title.key}>{title.text}</Title>
+        </div>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {lines.map((line, i) => (
+            <Body key={line.key} size={typeSize(size, 28, 13)} color={i === 0 ? colour : mutedInk(surface)} copyKey={line.key}>{line.text}</Body>
+          ))}
+        </div>
+      </div>
+      <div style={{ position: 'absolute', left: p, top: p }}><Mark template={template} doc={doc} size={size} /></div>
+    </>
+  )
+}
+
+function Statement(props: CanvasProps) {
+  const { template, doc, size, interactive, onPan } = props
+  const { p, surface, colour, title, layout, gap } = frame(props)
+  const corner = (layout.drawing || template.recipe?.graphic) && layout.graphicCorner !== 'off'
+  const inner = size.width - p * 2
+  const max = size.medium === 'social' ? 168 * unit(size) : Math.min(size.width, size.height) * 0.13
+  const when = copyOf(doc, 'when')
+  const contact = copyOf(doc, 'contact')
+  const text = copyOf(doc, 'body')
+  const graphicW = inner * 0.52
+  return (
+    <Page size={size} surface={surface}>
+      {corner ? (
+        <ArchGraphic
+          element={layout.archElement === 'none' ? 'lot-grid' : layout.archElement}
+          surface={surface}
+          lots={layout.lots}
+          stages={layout.stages}
+          stageStates={layout.stageStates}
+          quote={title.text}
+          floors={layout.buildingFloors}
+          bays={layout.buildingBays}
+          style={{ position: 'absolute', width: graphicW, height: 'auto', zIndex: 2, [layout.graphicCorner.startsWith('upper') ? 'top' : 'bottom']: layout.graphicCorner.startsWith('upper') ? p : p + 90, [layout.graphicCorner.endsWith('left') ? 'left' : 'right']: p }}
+        />
+      ) : null}
+      {template.photoSlots > 0 ? <WindowPhoto doc={doc} slot={0} interactive={interactive} onPan={onPan} width="54%" /> : null}
+      <div style={{ marginTop: layout.textPos === 'top' ? 0 : 'auto', marginBottom: layout.textPos === 'bottom' ? 0 : 'auto', position: 'relative', zIndex: 3 }}>
+        <Title size={fitTitle(title.text, inner, size.height * 0.42, max)} color={colour} copyKey={title.key}>{title.text}</Title>
+        <Body size={typeSize(size, 40, 15)} color={colour} copyKey="body" style={{ marginTop: gap, maxWidth: size.width > size.height * 1.6 ? '58%' : '88%', lineHeight: 1.4 }}>{text}</Body>
+        {when ? <Title size={typeSize(size, 52, 22)} color={colour} copyKey="when" slot="body" style={{ marginTop: gap }}>{when}</Title> : null}
+      </div>
+      <div style={{ marginTop: gap, position: 'relative', zIndex: 3 }}>
+        <Rule surface={surface} style={{ marginBottom: gap * 0.8 }} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap, flexWrap: 'wrap' }}>
+          {contact ? <Body size={typeSize(size, 28, 11.5)} color={colour} copyKey="contact">{contact}</Body> : null}
+          <Mark template={template} doc={doc} size={size} />
+        </div>
+      </div>
+    </Page>
+  )
+}
+
+/** Three photos set edge to edge. The first leads, or each steps down in turn. */
+function PhotoBand(props: CanvasProps) {
+  const { template, doc, size, interactive, onPan } = props
+  const { p, top, surface, colour, title, gap } = frame(props)
+  const stepped = template.recipe?.family === 'stepped-strip'
+  const flat = size.id === 'linkedin'
+  return (
+    <div style={{ position: 'absolute', inset: 0, background: ground(surface), display: 'flex', flexDirection: 'column' }}>
+      <div style={{ padding: `${flat ? p * 0.6 : top}px ${p}px ${gap}px`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap }}>
+        <Title size={fitTitle(title.text, (size.width - p * 2) * (template.logo === 'none' ? 0.8 : 0.66), size.height * 0.2, typeSize(size, flat ? 56 : 84, 44))} color={colour} copyKey={title.key}>{title.text}</Title>
+        <Mark template={template} doc={doc} size={size} />
+      </div>
+      <div style={{ flex: 1, display: 'flex', gap: 4, minHeight: 0 }}>
+        {['captionA', 'captionB', 'captionC'].map((key, slot) => (
+          <div key={key} style={{ flex: stepped ? '1 1 0' : `${slot === 0 ? 1.7 : 1} 1 0`, minWidth: 0, display: 'flex', flexDirection: 'column', paddingTop: stepped ? `${slot * 5}%` : 0 }}>
+            <Photo doc={doc} slot={slot} interactive={interactive} onPan={onPan} style={{ width: '100%', flex: 1, minHeight: 0 }} />
+            <div style={{ padding: `${gap * 0.5}px ${gap * 0.5}px ${flat ? gap * 0.6 : p * 0.6}px ${slot === 0 ? p : 0}px` }}>
+              <Body size={typeSize(size, 26, 12)} color={colour} copyKey={key}>{copyOf(doc, key)}</Body>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Suburb(props: CanvasProps) {
+  const { template, doc, size, interactive, onPan } = props
+  const { p, top, surface, colour, title, layout, gap } = frame(props)
+  const family = template.recipe?.family
+  const share = (layout.splitRatio || 48) / 100
+  const across = family === 'suburb-lockup' || layout.photoSide === 'bottom' || layout.photoSide === 'top' || (family === 'suburb-context' && size.height > size.width)
+  const side = across ? (layout.photoSide === 'top' ? 'top' : family === 'side-column' ? 'top' : 'bottom') : layout.photoSide === 'right' ? 'right' : 'left'
+  const box = splitBoxes(size, side, share)
+  const inset = across ? p : Math.min(p, box.panelW * 0.12)
+  const w = box.panelW - inset * 2
+  const lead = ['body', 'opening', 'caption'].find((key) => copyOf(doc, key)) ?? 'body'
+  const rest = distinct(doc, ['opening', 'body', 'caption', 'credit'].filter((key) => key !== lead), copyOf(doc, lead))
+  const columns = across && size.medium === 'print'
+  return (
+    <>
+      <div style={{ ...box.photo, overflow: 'hidden' }}>
+        <Photo doc={doc} slot={0} interactive={interactive} onPan={onPan} style={{ width: '100%', height: '100%' }} />
+        {layout.photoEdge === 'window' || layout.join === 'window' ? <JoinBite surface={surface} first={box.first} vertical={box.vertical} w={box.photoW} h={box.photoH} /> : null}
+      </div>
+      <div style={{ ...box.panel, background: ground(surface), padding: inset, paddingTop: side === 'top' ? inset * 0.9 : top, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap }}>
+        <Title size={fitTitle(title.text, w, box.panelH * (across ? 0.36 : 0.44), typeSize(size, 128, 56))} color={colour} copyKey={title.key}>{title.text}</Title>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: gap * 0.8 }}>
+          <div style={{ display: 'flex', flexDirection: columns ? 'row' : 'column', gap: columns ? gap : 10 }}>
+            <Body size={typeSize(size, 34, 14.5)} color={colour} copyKey={lead} style={{ flex: columns ? 1.5 : undefined }}>{copyOf(doc, lead)}</Body>
+            {rest.length ? (
+              <div style={{ flex: columns ? 1 : undefined, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {rest.map((line) => <Body key={line.key} size={typeSize(size, 27, 12)} color={mutedInk(surface)} copyKey={line.key}>{line.text}</Body>)}
+              </div>
+            ) : null}
+          </div>
+          <Mark template={template} doc={doc} size={size} />
+        </div>
+      </div>
+    </>
+  )
+}
+
+function MaskedPage(props: CanvasProps) {
+  const { template, doc, size, interactive, onPan } = props
+  const { p, report, surface, colour, title, layout, gap, wide } = frame(props)
+  const photo = template.photoSlots > 0 && layout.photoOn !== false
+  const quiet = template.recipe?.family === 'breather'
+  const figure = copyOf(doc, 'figure')
+  const inner = size.width - p * 2
+  const maskW = quiet ? Math.max(layout.maskWidth, wide ? 56 : 78) : layout.maskWidth
+  const textW = photo && wide ? inner * 0.44 : inner
+  return (
+    <Page size={size} surface={surface} report={report}>
+      {photo ? (
+        <div style={quiet || !figure ? maskStyle(layout.maskAnchor, maskW, size.width, size.height) : maskStyle(layout.maskAnchor === 'right' ? 'upper-right' : layout.maskAnchor, Math.max(maskW, 48), size.width, size.height)}>
+          <Photo doc={doc} slot={0} interactive={interactive} onPan={onPan} clip={windowClip(layout.maskMirror)} style={{ width: '100%', height: '100%' }} />
+        </div>
+      ) : null}
+      <div style={{ position: 'relative', width: figure && photo ? inner * 0.5 : textW, marginTop: layout.textPos === 'centre' && quiet ? 'auto' : 0, marginBottom: layout.textPos === 'centre' && quiet ? 'auto' : 0 }}>
+        <Title size={fitTitle(title.text, figure && photo ? inner * 0.5 : textW, size.height * 0.22, typeSize(size, 96, quiet ? 64 : 48))} color={colour} copyKey={title.key}>{title.text}</Title>
+      </div>
+      <div style={{ marginTop: 'auto', position: 'relative' }}>
+        {figure ? (
+          <>
+            <HeroNumber value={figure} surface={surface} size={typeSize(size, 260, 170)} width={inner} lead colour={layout.giantColour} />
+            <Title size={typeSize(size, 48, 24)} color={colour} copyKey="finding" slot="subhead" style={{ marginTop: figure.startsWith('[') ? 40 : 18 }}>{copyOf(doc, 'finding')}</Title>
+          </>
+        ) : null}
+        {copyOf(doc, 'body') ? (
+          <Body size={typeSize(size, 32, 15)} color={colour} copyKey="body" style={{ marginTop: 14, maxWidth: wide ? '44%' : '78%' }}>{copyOf(doc, 'body')}</Body>
+        ) : null}
+        <Rule surface={surface} style={{ margin: `${gap}px 0 12px` }} />
+        <Body size={typeSize(size, 26, 11.5)} color={mutedInk(surface)} copyKey="caption">{copyOf(doc, 'caption')}</Body>
+      </div>
+    </Page>
+  )
+}
+
+/** Closing page. Contact details run the full width under a rule, so no address breaks mid-word. */
+export function Lockup(props: CanvasProps) {
+  const { doc, size, template } = props
+  const { p, report, surface, colour, layout, gap, wide } = frame(props)
+  const graphic = layout.graphic && layout.graphicCorner !== 'off'
+  const inner = size.width - p * 2
+  const safe = cornerSafeArea(layout.graphicCorner === 'off' ? 'upper-right' : layout.graphicCorner, size.width, size.height, p, wide ? 0.26 : 0.36)
+  const upper = layout.graphicCorner.startsWith('upper')
+  const headW = graphic && (upper || wide) ? inner - safe.graphicWidth - gap : inner
+  const contact = copyOf(doc, 'contact')
+  const web = copyOf(doc, 'web')
+  const small = ['legal', 'disclaimer'].filter((key) => layout.showLegal && copyOf(doc, key))
+  const onLeft = graphic && upper && layout.graphicCorner.endsWith('left')
+  return (
+    <Page size={size} surface={surface} report={report}>
+      {graphic ? (
+        <ArchGraphic
+          element={layout.archElement === 'none' ? 'building' : layout.archElement}
+          surface={surface}
+          lots={layout.lots}
+          stages={layout.stages}
+          stageStates={layout.stageStates}
+          quote={copyOf(doc, 'mainLine')}
+          floors={layout.buildingFloors}
+          bays={layout.buildingBays}
+          style={{ ...safe.graphic, ...(upper ? { top: report ? p + 40 : p } : { bottom: size.height * 0.3 }) }}
+        />
+      ) : null}
+      <div style={{ width: headW, marginLeft: onLeft ? 'auto' : 0 }}>
+        <Title size={fitTitle(copyOf(doc, 'heading'), headW, size.height * 0.3, typeSize(size, 120, 64))} color={colour} copyKey="heading">{copyOf(doc, 'heading')}</Title>
+        <Title size={typeSize(size, 48, 24)} color={colour} copyKey="mainLine" style={{ marginTop: gap }}>{copyOf(doc, 'mainLine')}</Title>
+      </div>
+      <div style={{ marginTop: 'auto' }}>
+        {layout.showLogo ? (
+          <div style={{ display: 'flex', justifyContent: layout.logoPos === 'lower-right' ? 'flex-end' : 'flex-start' }}>
+            <Logo surface={surface} height={template.category === 'social' ? 60 * unit(size) : 52} />
+          </div>
+        ) : null}
+        <Rule surface={surface} style={{ margin: `${gap * 1.3}px 0 ${gap * 0.8}px` }} />
+        <Body size={typeSize(size, 34, 14)} color={colour} weight={600} copyKey="contact">{contact}</Body>
+        {web && !contact.includes(web) ? <Body size={typeSize(size, 30, 13)} color={colour} copyKey="web" style={{ marginTop: 6 }}>{web}</Body> : null}
+        {small.map((key) => (
+          <Body key={key} size={typeSize(size, 22, 10.5)} color={mutedInk(surface)} copyKey={key} style={{ marginTop: 10 }}>{copyOf(doc, key)}</Body>
+        ))}
+      </div>
+    </Page>
+  )
+}
+
+const LOT_FILL: Record<string, string> = {
+  cobalt: COLOUR.cobalt,
+  coral: COLOUR.coral,
+  accent: COLOUR.coral,
+  lamp: COLOUR.lamp,
+  basalt: COLOUR.basalt,
+}
+
+function LotBars(props: CanvasProps) {
+  const { doc, size } = props
+  const { p, report, surface, colour, title, layout, gap, wide } = frame(props)
+  const canvas = useCanvas()
+  const lots = layout.lots
+  const max = Math.max(...lots.map((lot) => lot.sqm), 1)
+  const total = totalSqm(lots)
+  const inner = size.width - p * 2
+  const label = lots.length > 12 ? typeSize(size, 20, 10) : typeSize(size, 28, 13)
+  return (
+    <Page size={size} surface={surface} report={report}>
+      <Title size={fitTitle(title.text, inner, size.height * 0.1, typeSize(size, 72, 36))} color={colour} copyKey={title.key}>{title.text}</Title>
+      <div style={{ marginTop: gap, display: 'flex', flexDirection: wide ? 'row' : 'column', gap }}>
+        <HeroNumber value={Math.round(total).toLocaleString('en-AU')} unit="m² in all" unitSize={typeSize(size, 34, 18)} surface={surface} size={typeSize(size, 220, wide ? 84 : 128)} width={wide ? inner * 0.5 : inner} colour={layout.giantColour} lead />
+        <Body size={typeSize(size, 30, 14)} color={colour} copyKey="body" style={{ maxWidth: wide ? undefined : '88%', flex: wide ? 1 : undefined }}>{copyOf(doc, 'body')}</Body>
+      </div>
+      <div style={{ marginTop: gap, display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+        {lots.map((lot, i) => {
+          const part = colourForPart(layout, `lot-${i}`)
+          const fill = lot.colour !== 'default' ? (LOT_FILL[lot.colour] ?? COLOUR.paper) : partFill(surface, part, COLOUR.cobalt)
           return (
             <div
-              key={i}
-              style={{
-                flex: 1,
-                background: ground(g),
-                padding: `${14 * unit(size)}px ${p}px`,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'center',
+              key={lot.id}
+              className="lot-bar-row"
+              data-part={`lot-${i}`}
+              style={{ flex: '1 1 0', minHeight: 0, display: 'flex', alignItems: 'center', gap: 14, borderTop: `1px solid ${hairline(surface)}`, cursor: 'pointer' }}
+              onClick={(event) => {
+                event.stopPropagation()
+                canvas?.onSelectPart?.(`lot-${i}`, event.clientX, event.clientY)
               }}
             >
-              <Title size={titleSize(size, 42, 18)} color={ink(g)} copyKey={`belief${i + 1}`}>
-                {copy(doc, `belief${i + 1}`)}
-              </Title>
-              <Body size={bodySize(size, 24, 12)} color={ink(g)} style={{ marginTop: 4 }} copyKey={`beliefLine${i + 1}`}>
-                {copy(doc, `beliefLine${i + 1}`)}
-              </Body>
-              {i === layout.beliefCount - 1 ? (
-                <div style={{ marginTop: 16 }}>
-                  <Mark template={template} doc={doc} size={size} />
-                </div>
+              {layout.showLotNumbers !== false ? (
+                <div style={{ width: label * 5, flex: '0 0 auto' }}><Body size={label} color={colour} weight={600} slot="caption">{lot.label}</Body></div>
+              ) : null}
+              <div style={{ flex: 1, height: '62%', maxHeight: 44 }}>
+                <div
+                  data-lot-bar={i}
+                  style={{ width: `${Math.max(3, (lot.sqm / max) * 100)}%`, height: '100%', background: fill, outline: canvas?.interactive && layout.selectedPart === `lot-${i}` ? `1.5px solid ${COLOUR.basalt}` : 'none', outlineOffset: 2 }}
+                />
+              </div>
+              {layout.showLotSqm !== false ? (
+                <div style={{ width: label * 5.6, flex: '0 0 auto' }}><Body size={label} color={colour} slot="caption" style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{formatM2(lot.sqm)}</Body></div>
               ) : null}
             </div>
           )
         })}
       </div>
-    )
-  }
-
-  if (family === 'lot-divider') {
-    const photoLeft = layout.photoSide !== 'right'
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <Title size={titleSize(size, 52, 26)} color={inkColour}>
-          {copy(doc, 'title', copy(doc, 'heading'))}
-        </Title>
-        <div style={{ flex: 1, display: 'flex', gap: 20, minHeight: 0, flexDirection: photoLeft ? 'row' : 'row-reverse' }}>
-          {template.photoSlots > 0 && layout.photoOn ? (
-            <Photo
-              doc={doc}
-              slot={0}
-              interactive={interactive}
-              onPan={onPan}
-              style={{ width: '46%', height: '100%' }}
-            />
-          ) : null}
-          {layout.drawing ? (
-            <LotDrawing
-              surface={surface}
-              lots={layout.lots}
-              accent={accentIsOn(doc.accentChoice, doc.accent)}
-              choice={doc.accentChoice}
-              style={{ width: template.photoSlots > 0 ? '36%' : '46%', alignSelf: 'center' }}
-            />
-          ) : (
-            <LotMark surface={surface} style={{ width: '22%', alignSelf: 'center' }} />
-          )}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <Body size={bodySize(size, 26, 13)} color={inkColour}>
-              {copy(doc, 'body')}
-            </Body>
-            <Body size={bodySize(size, 22, 11)} color={mutedInk(surface)} style={{ marginTop: 12 }}>
-              {copy(doc, 'drawingNote')}
-            </Body>
-          </div>
-        </div>
-        <Mark template={template} doc={doc} size={size} />
+      <Rule surface={surface} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap, marginTop: 12 }}>
+        <Body size={typeSize(size, 26, 12)} color={mutedInk(surface)} copyKey="drawingNote" slot="caption">{copyOf(doc, 'drawingNote')}</Body>
+        <Body size={typeSize(size, 26, 12)} color={colour} weight={600} copyKey="totalLabel" slot="caption">{`${copyOf(doc, 'totalLabel', 'Total area')}: ${formatM2(total)}`}</Body>
       </div>
-    )
-  }
+    </Page>
+  )
+}
 
-  if (family === 'progress' || family === 'process') {
-    const n = family === 'process' ? Math.max(layout.stages, 5) : layout.stages
-    const vertical = family === 'process' ? layout.strip !== 'horizontal' : layout.strip === 'vertical'
-    const words = {
-      done: copy(doc, 'stateDone', 'Done'),
-      'under-way': copy(doc, 'stateUnderWay', 'Under way'),
-      'to-come': copy(doc, 'stateToCome', 'To come'),
-    }
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column' }}>
-        <Title size={titleSize(size, 48, 24)} color={inkColour}>
-          {copy(doc, 'title', copy(doc, 'heading'))}
-        </Title>
-        <div
-          style={{
-            marginTop: 28,
-            display: 'flex',
-            flexDirection: vertical ? 'column' : 'row',
-            gap: 18,
-            flex: 1,
-            justifyContent: vertical ? 'space-evenly' : 'flex-start',
-          }}
-        >
-          {Array.from({ length: n }, (_, i) => {
-            const state = layout.stageStates[i] ?? (i === 0 ? 'done' : i === 1 ? 'under-way' : 'to-come')
-            return (
-              <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'center', flex: vertical ? undefined : 1 }}>
-                <ProgressLot
-                  state={family === 'process' ? 'to-come' : state}
-                  surface={surface}
-                  uid={`${template.id}-${i}`}
-                  accent={accentIsOn(doc.accentChoice, doc.accent)}
-                  choice={doc.accentChoice}
-                  active={layout.selectedPart === `stage-${i}`}
-                  index={i}
-                />
-                <div>
-                  <Body size={bodySize(size, 26, 13)} color={inkColour} weight={600} copyKey={`s${i + 1}`}>
-                    {copy(doc, `s${i + 1}`)}
-                  </Body>
-                  {family === 'progress' ? (
-                    <Body
-                      size={bodySize(size, 22, 12)}
-                      color={inkColour}
-                      copyKey={state === 'done' ? 'stateDone' : state === 'under-way' ? 'stateUnderWay' : 'stateToCome'}
-                    >
-                      {words[state]}
-                    </Body>
-                  ) : null}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-        {copy(doc, 'contact') ? (
-          <Body size={bodySize(size, 22, 12)} color={inkColour}>
-            {copy(doc, 'contact')}
-          </Body>
-        ) : null}
-        <div style={{ marginTop: 16 }}>
-          <Mark template={template} doc={doc} size={size} />
-        </div>
-      </div>
-    )
-  }
-
-  if (family === 'lframe') {
-    const side = layout.lSide
-    const band = layout.sideBand / 100
-    const bottom = layout.bottomBand / 100
-    return (
-      <>
-        <div style={{ position: 'absolute', inset: 0, background: ground(surface) }} />
-        <div
-          style={{
-            position: 'absolute',
-            top: side === 'top' ? `${band * 100}%` : 0,
-            bottom: `${bottom * 100}%`,
-            left: side === 'left' ? `${band * 100}%` : 0,
-            right: side === 'right' ? `${band * 100}%` : 0,
-          }}
-        >
-          <Photo doc={doc} slot={0} interactive={interactive} onPan={onPan} style={{ width: '100%', height: '100%' }} />
-        </div>
-        <div
-          style={{
-            position: 'absolute',
-            left: p,
-            right: p,
-            bottom: p * 0.4,
-            height: `${bottom * 100}%`,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-          }}
-        >
-          <Title size={titleSize(size, 42, 22)} color={inkColour}>
-            {copy(doc, 'title', copy(doc, 'heading'))}
-          </Title>
-          {distinctLines(
-            doc,
-            ['body', 'caption'],
-            copy(doc, 'title', copy(doc, 'heading')),
-          ).map((line, i) => (
-            <Body
-              key={`${line}-${i}`}
-              size={bodySize(size, 24, 12)}
-              color={i === 0 ? inkColour : mutedInk(surface)}
-              style={{ marginTop: 8 }}
-            >
-              {line}
-            </Body>
-          ))}
-        </div>
-        <div style={{ position: 'absolute', left: p, top: p }}>
-          <Mark template={template} doc={doc} size={size} />
-        </div>
-      </>
-    )
-  }
-
-  if (family === 'statement' || family === 'invite') {
-    const justify = layout.textPos === 'bottom' ? 'flex-end' : layout.textPos === 'centre' ? 'center' : 'flex-start'
-    const safe =
-      (layout.drawing || template.recipe?.graphic) && layout.graphicCorner !== 'off'
-        ? cornerSafeArea(
-            layout.graphicCorner,
-            size.width,
-            size.height,
-            p,
-            0.3,
-            layout.buildingMode === 'cropped',
-          )
-        : null
-    return (
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          padding: p, paddingTop: topPad,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: justify,
-          gap: 16,
-        }}
-      >
-        {safe ? (
-          <ArchGraphic
-            element={layout.archElement === 'none' ? 'lot-grid' : layout.archElement}
-            surface={surface}
-            accent={accentIsOn(doc.accentChoice, doc.accent)}
-            choice={doc.accentChoice}
-            lots={layout.lots}
-            stages={layout.stages}
-            stageStates={layout.stageStates}
-            quote={copy(doc, 'title', copy(doc, 'heading'))}
-            floors={layout.buildingFloors}
-            bays={layout.buildingBays}
-            corner={layout.graphicCorner}
-            style={safe.graphic}
-          />
-        ) : null}
-        {template.photoSlots > 0 ? (
-          <WindowPhoto
-            doc={doc}
-            slot={0}
-            interactive={interactive}
-            onPan={onPan}
-            width="54%"
-          />
-        ) : null}
-        <Title
-          size={titleSize(size, 64, 26)}
-          color={inkColour}
-          style={safe ? safe.text : { position: 'relative', maxWidth: '86%' }}
-        >
-          {copy(doc, 'title', copy(doc, 'heading'))}
-        </Title>
-        <Body
-          size={bodySize(size, 28, 13)}
-          color={inkColour}
-          style={safe ? safe.text : { position: 'relative', maxWidth: '86%' }}
-        >
-          {copy(doc, 'body')}
-        </Body>
-        {copy(doc, 'when') ? (
-          <Body
-            size={bodySize(size, 26, 13)}
-            color={inkColour}
-            weight={600}
-            style={safe ? safe.text : { position: 'relative' }}
-          >
-            {copy(doc, 'when')}
-          </Body>
-        ) : null}
-        {copy(doc, 'contact') ? (
-          <Body
-            size={bodySize(size, 22, 12)}
-            color={inkColour}
-            style={safe ? safe.text : { position: 'relative' }}
-          >
-            {copy(doc, 'contact')}
-          </Body>
-        ) : null}
-        <div style={safe ? safe.text : { position: 'relative' }}>
-          <Mark template={template} doc={doc} size={size} />
-        </div>
-      </div>
-    )
-  }
-
-  if (family === 'photo-band' || family === 'materials' || family === 'stepped-strip') {
-    const stepped = family === 'stepped-strip'
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column' }}>
-        <Title size={titleSize(size, 44, 24)} color={inkColour}>
-          {copy(doc, 'title', copy(doc, 'heading'))}
-        </Title>
-        <div style={{ flex: 1, display: 'flex', gap: 16, marginTop: 20, alignItems: stepped ? 'stretch' : 'center' }}>
-          {[0, 1, 2].map((slot) => (
-            <div
-              key={slot}
-              style={{
-                flex: 1,
-                display: 'flex',
-                flexDirection: 'column',
-                marginTop: stepped ? slot * 28 : 0,
-                minWidth: 0,
-              }}
-            >
-              <WindowPhoto
-                doc={doc}
-                slot={slot}
-                interactive={interactive}
-                onPan={onPan}
-                mirror={slot === 1}
-                width="100%"
-              />
-              <Body size={bodySize(size, 22, 11)} color={inkColour} style={{ marginTop: 8 }}>
-                {copy(doc, slot === 0 ? 'captionA' : slot === 1 ? 'captionB' : 'captionC')}
-              </Body>
-            </div>
-          ))}
-        </div>
-        <Mark template={template} doc={doc} size={size} />
-      </div>
-    )
-  }
-
-  if (family === 'suburb-lockup' || family === 'suburb-context' || family === 'side-column') {
-    const photoBottom = layout.photoSide === 'bottom' || family === 'side-column' && size.height > size.width * 1.2 && layout.photoSide === 'top'
-    const share = (layout.splitRatio || 48) / 100
-    if (family === 'suburb-lockup' || photoBottom) {
-      return (
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ padding: p, paddingTop: topPad, flex: 1 }}>
-            <Title size={titleSize(size, 72, 32)} color={inkColour}>
-              {copy(doc, 'title', copy(doc, 'heading'))}
-            </Title>
-            {copy(doc, 'body') ? (
-              <Body size={bodySize(size, 28, 13)} color={inkColour} style={{ marginTop: 12 }}>
-                {copy(doc, 'body')}
-              </Body>
-            ) : null}
-            {copy(doc, 'caption') ? (
-              <Body
-                size={bodySize(size, 28, 13)}
-                color={copy(doc, 'body') ? mutedInk(surface) : inkColour}
-                style={{ marginTop: copy(doc, 'body') ? 8 : 12 }}
-              >
-                {copy(doc, 'caption')}
-              </Body>
-            ) : null}
-            <Body size={bodySize(size, 24, 12)} color={mutedInk(surface)} style={{ marginTop: 8 }}>
-              {copy(doc, 'credit')}
-            </Body>
-          </div>
-          <Photo
-            doc={doc}
-            slot={0}
-            interactive={interactive}
-            onPan={onPan}
-            style={{ width: '100%', height: `${share * 100}%` }}
-          />
-          <div style={{ position: 'absolute', left: p, bottom: p }}>
-            <Mark template={template} doc={doc} size={size} />
-          </div>
-        </div>
-      )
-    }
-    const photoLeft = layout.photoSide !== 'right'
-    return (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: photoLeft ? 'row' : 'row-reverse' }}>
-        <div style={{ width: `${share * 100}%`, height: '100%', position: 'relative', overflow: 'hidden' }}>
-          <Photo
-            doc={doc}
-            slot={0}
-            interactive={interactive}
-            onPan={onPan}
-            style={{ width: '100%', height: '100%' }}
-          />
-          {layout.photoEdge === 'window' || layout.join === 'window' ? (
-            <JoinBite
-              surface={surface}
-              photoFirst={photoLeft}
-              vertical
-              photoW={size.width * share}
-              photoH={size.height}
-            />
-          ) : null}
-        </div>
-        <div style={{ flex: 1, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-          <div>
-            <Title size={titleSize(size, 48, 26)} color={inkColour}>
-              {copy(doc, 'title', copy(doc, 'heading'))}
-            </Title>
-            <Body size={bodySize(size, 26, 13)} color={inkColour} style={{ marginTop: 14 }}>
-              {copy(doc, 'body', copy(doc, 'opening'))}
-            </Body>
-            <Body size={bodySize(size, 22, 12)} color={mutedInk(surface)} style={{ marginTop: 12 }}>
-              {copy(doc, 'caption')}
-            </Body>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'flex-start' }}>
-            {family === 'side-column' ? (
-              <LotMark surface={surface} style={{ width: 72, height: 64 }} />
-            ) : null}
-            <Mark template={template} doc={doc} size={size} />
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (family === 'spec-columns' || family === 'deal-sheet' || family === 'risk') {
-    const n = layout.columns || template.recipe?.columns || 3
-    const stacked = size.height > size.width && n >= 3
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column' }}>
-        {template.photoSlots > 0 && layout.photoOn ? (
-          <Photo
-            doc={doc}
-            slot={0}
-            interactive={interactive}
-            onPan={onPan}
-            style={{ width: '100%', height: '28%', marginBottom: 18 }}
-          />
-        ) : null}
-        <Title size={titleSize(size, 44, 26)} color={inkColour}>
-          {copy(doc, 'heading')}
-        </Title>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: stacked ? '1fr' : `repeat(${n}, minmax(0, 1fr))`,
-            gap: stacked ? 22 : 20,
-            marginTop: 24,
-            flex: 1,
-          }}
-        >
-          {Array.from({ length: n }, (_, i) => (
-            <div key={i} style={{ minWidth: 0 }}>
-              <Title size={titleSize(size, 28, 16)} color={inkColour}>
-                {copy(doc, `c${i + 1}name`)}
-              </Title>
-              <Body size={bodySize(size, 24, 12)} color={inkColour} style={{ marginTop: 10 }}>
-                {copy(doc, `c${i + 1}text`)}
-              </Body>
-            </div>
-          ))}
-        </div>
-        {copy(doc, 'projects') ? (
-          <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ marginTop: 28 }}>
-            {copy(doc, 'projects')}
-          </Body>
-        ) : null}
-        {copy(doc, 'contact') ? (
-          <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ marginTop: 16 }}>
-            {copy(doc, 'contact')}
-          </Body>
-        ) : null}
-        <div style={{ marginTop: 12 }}>
-          <Mark template={template} doc={doc} size={size} />
-        </div>
-      </div>
-    )
-  }
-
-  if (family === 'apartment-frame' || family === 'breather' || family === 'impact') {
-    const photoOn = template.photoSlots > 0 && layout.photoOn !== false
-    const textWidth = photoOn ? '52%' : '80%'
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column' }}>
-        <Title size={titleSize(size, 48, 28)} color={inkColour} style={{ maxWidth: textWidth }}>
-          {copy(doc, 'heading', copy(doc, 'title'))}
-        </Title>
-        {copy(doc, 'figure') ? (
-          <Title size={titleSize(size, 96, 48)} color={inkColour} style={{ marginTop: 16, maxWidth: textWidth }}>
-            {copy(doc, 'figure')}
-          </Title>
-        ) : null}
-        {copy(doc, 'finding') ? (
-          <Title size={titleSize(size, 32, 18)} color={inkColour} style={{ marginTop: 8, maxWidth: textWidth }}>
-            {copy(doc, 'finding')}
-          </Title>
-        ) : null}
-        <Body size={bodySize(size, 26, 13)} color={inkColour} style={{ marginTop: 14, maxWidth: photoOn ? '52%' : '70%' }}>
-          {copy(doc, 'body')}
-        </Body>
-        {photoOn ? (
-          <div style={{ ...maskStyle(layout.maskAnchor, layout.maskWidth, size.width, size.height), position: 'absolute' }}>
-            <Photo
-              doc={doc}
-              slot={0}
-              interactive={interactive}
-              onPan={onPan}
-              clip={windowClip(layout.maskMirror)}
-              style={{ width: '100%', height: '100%' }}
-            />
-          </div>
-        ) : null}
-        <Body size={bodySize(size, 22, 12)} color={mutedInk(surface)} style={{ marginTop: 'auto' }}>
-          {copy(doc, 'caption')}
-        </Body>
-      </div>
-    )
-  }
-
-  if (family === 'facts-stack' || family === 'pipeline') {
-    const row = template.recipe?.grid === '1x4'
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column' }}>
-        <Title size={titleSize(size, 40, 24)} color={inkColour}>
-          {copy(doc, 'heading')}
-        </Title>
-        {layout.photoOn && template.photoSlots > 0 ? (
-          <div style={{ marginTop: 16, width: '46%' }}>
-            <WindowPhoto
-              doc={doc}
-              slot={0}
-              interactive={interactive}
-              onPan={onPan}
-              width="100%"
-            />
-          </div>
-        ) : null}
-        <div
-          style={{
-            marginTop: 20,
-            display: 'grid',
-            gridTemplateColumns: row ? `repeat(${Math.min(layout.projectCount, 4)}, minmax(0, 1fr))` : '1fr',
-            gap: row ? 16 : 18,
-            flex: 1,
-          }}
-        >
-          {Array.from({ length: layout.projectCount }, (_, i) => i + 1).map((n) => (
-            <div key={n} style={{ minWidth: 0, display: 'flex', gap: 12 }}>
-              {family === 'pipeline' ? (
-                <LotMark
-                  surface={surface}
-                  style={{ width: row ? 54 : 78, height: row ? 48 : 69, flex: '0 0 auto' }}
-                />
-              ) : null}
-              <div style={{ minWidth: 0 }}>
-                <Title size={titleSize(size, 26, 16)} color={inkColour}>
-                  {copy(doc, `p${n}name`)}
-                </Title>
-                <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ marginTop: 6 }}>
-                  {copy(doc, `p${n}facts`)}
-                </Body>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    )
-  }
-
-  if (family === 'lockup') {
-    const logoRight = layout.logoPos === 'lower-right'
-    const safe =
-      layout.graphic && layout.graphicCorner !== 'off'
-        ? cornerSafeArea(
-            layout.graphicCorner,
-            size.width,
-            size.height,
-            p,
-            0.26,
-            layout.buildingMode === 'cropped',
-          )
-        : null
-    return (
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          padding: p, paddingTop: topPad,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: layout.textPos === 'centre' ? 'center' : 'space-between',
-        }}
-      >
-        {safe ? (
-          <ArchGraphic
-            element={layout.archElement === 'none' ? 'building' : layout.archElement}
-            surface={surface}
-            accent={accentIsOn(doc.accentChoice, doc.accent)}
-            choice={doc.accentChoice}
-            lots={layout.lots}
-            stages={layout.stages}
-            stageStates={layout.stageStates}
-            quote={copy(doc, 'mainLine', copy(doc, 'heading'))}
-            floors={layout.buildingFloors}
-            bays={layout.buildingBays}
-            corner={layout.graphicCorner}
-            style={safe.graphic}
-          />
-        ) : null}
-        <div style={safe ? safe.text : { position: 'relative', maxWidth: '68%' }}>
-          <Title size={titleSize(size, 56, 32)} color={inkColour}>
-            {copy(doc, 'heading')}
-          </Title>
-          <Title size={titleSize(size, 28, 18)} color={inkColour} style={{ marginTop: 16 }}>
-            {copy(doc, 'mainLine')}
-          </Title>
-        </div>
-        <div
-          style={{
-            ...(safe ? safe.text : { position: 'relative' }),
-            display: 'flex',
-            flexDirection: logoRight ? 'row-reverse' : 'row',
-            justifyContent: 'space-between',
-            alignItems: 'flex-end',
-            gap: 20,
-            marginTop: 28,
-          }}
-        >
-          {layout.showLogo ? <Logo surface={surface} height={36} /> : <span />}
-          <div style={{ textAlign: logoRight ? 'left' : 'right', maxWidth: '62%' }}>
-            <Body size={bodySize(size, 24, 13)} color={inkColour}>
-              {copy(doc, 'contact')}
-            </Body>
-            {copy(doc, 'web') && !copy(doc, 'contact').includes(copy(doc, 'web')) ? (
-              <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ marginTop: 6 }}>
-                {copy(doc, 'web')}
-              </Body>
-            ) : null}
-            {copy(doc, 'legal') ? (
-              <Body size={bodySize(size, 18, 10.5)} color={inkColour} style={{ marginTop: 8 }}>
-                {copy(doc, 'legal')}
-              </Body>
-            ) : null}
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (family === 'figure-grid') {
-    const count = layout.figureCount || template.recipe?.figures || 4
-    const cols = template.recipe?.grid === '1x4' ? 4 : 2
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', gap: 24 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <Title size={titleSize(size, 40, 26)} color={inkColour}>
-            {copy(doc, 'heading')}
-          </Title>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-              gap: 18,
-              marginTop: 28,
-            }}
-          >
-            {Array.from({ length: count }, (_, i) => (
-              <div key={i} style={{ minWidth: 0 }}>
-                {i === 0 ? (
-                  <HeroNumber
-                    value={copy(doc, 'f1')}
-                    unit={copy(doc, 'f1line')}
-                    surface={surface}
-                    size={140}
-                    colour={layout.giantColour}
-                    copyKey="f1"
-                    unitKey="f1line"
-                  />
-                ) : (
-                  <Title size={titleSize(size, 36, count > 4 ? 22 : 32)} color={inkColour} copyKey={`f${i + 1}`} slot="hero">
-                    {copy(doc, `f${i + 1}`)}
-                  </Title>
-                )}
-                {i === 0 ? null : (
-                  <Body size={bodySize(size, 20, 11)} color={inkColour} style={{ marginTop: 6 }} copyKey={`f${i + 1}line`} slot="subhead">
-                    {copy(doc, `f${i + 1}line`)}
-                  </Body>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-        {copy(doc, 'note') ? (
-          <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ width: '28%' }}>
-            {copy(doc, 'note')}
-          </Body>
-        ) : null}
-      </div>
-    )
-  }
-
-  if (family === 'marginalia') {
-    const noteRight = layout.photoSide !== 'left'
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: noteRight ? 'row' : 'row-reverse', gap: 28 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <Title size={titleSize(size, 40, 24)} color={inkColour}>
-            {copy(doc, 'heading')}
-          </Title>
-          <Body size={bodySize(size, 26, 13.5)} color={inkColour} style={{ marginTop: 18 }}>
-            {copy(doc, 'body')}
-          </Body>
-        </div>
-        <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ width: '28%' }}>
-          {copy(doc, 'note')}
-        </Body>
-      </div>
-    )
-  }
-
-  if (family === 'compare-rows') {
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad }}>
-        <Title size={titleSize(size, 40, 26)} color={inkColour}>
-          {copy(doc, 'heading')}
-        </Title>
-        <div style={{ marginTop: 28, display: 'flex', flexDirection: 'column', gap: 22 }}>
-          {Array.from({ length: layout.rowCount }, (_, i) => i + 1).map((n) => (
-            <div key={n} style={{ display: 'grid', gridTemplateColumns: '32% 1fr', gap: 16 }}>
-              <Title size={titleSize(size, 26, 16)} color={inkColour} copyKey={`c${n}name`}>
-                {copy(doc, `c${n}name`)}
-              </Title>
-              <Body size={bodySize(size, 24, 12)} color={inkColour} copyKey={`c${n}text`}>
-                {copy(doc, `c${n}text`)}
-              </Body>
-            </div>
-          ))}
-        </div>
-      </div>
-    )
-  }
-
-  if (family === 'lot-bars') {
-    const lots = layout.lots
-    const max = Math.max(...lots.map((lot) => lot.sqm), 1)
-    const total = totalSqm(lots)
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad + 16, display: 'flex', flexDirection: 'column' }}>
-        <Title size={titleSize(size, 40, 28)} color={inkColour} copyKey="heading">
-          {copy(doc, 'heading')}
-        </Title>
-        <div style={{ marginTop: 18 }}>
-          <HeroNumber
-            value={Math.round(total).toLocaleString('en-AU')}
-            unit="m² in all"
-            surface={surface}
-            size={size.medium === 'social' ? 140 : 148}
-            colour={layout.giantColour}
-            copyKey="figure"
-          />
-          <Body size={bodySize(size, 24, 13.5)} color={inkColour} copyKey="body" style={{ maxWidth: '88%', marginTop: 16 }}>
-            {copy(doc, 'body')}
-          </Body>
-        </div>
-        <div style={{ marginTop: 28, display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', gap: lots.length > 10 ? 7 : 14, flex: 1 }}>
-          {lots.map((lot, i) => {
-            const part = colourForPart(layout, `lot-${i}`)
-            const fill =
-              lot.colour !== 'default'
-                ? lot.colour === 'cobalt'
-                  ? COLOUR.cobalt
-                  : lot.colour === 'coral' || lot.colour === 'accent'
-                    ? COLOUR.coral
-                    : lot.colour === 'lamp'
-                      ? COLOUR.lamp
-                      : lot.colour === 'basalt'
-                        ? COLOUR.basalt
-                        : COLOUR.paper
-                : part !== 'default'
-                  ? partFill(surface, part, COLOUR.cobalt)
-                  : COLOUR.cobalt
-            const selected = layout.selectedPart === `lot-${i}`
-            return (
-              <div
-                key={lot.id}
-                className="lot-bar-row"
-                data-part={`lot-${i}`}
-                style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  canvas?.onSelectPart?.(`lot-${i}`, event.clientX, event.clientY)
-                }}
-              >
-                {layout.showLotNumbers !== false ? (
-                  <div style={{ width: 72, flex: '0 0 auto' }}>
-                    <Body size={bodySize(size, 20, 12)} color={inkColour} slot="caption">
-                      {lot.label}
-                    </Body>
-                  </div>
-                ) : null}
-                <div
-                  data-lot-bar={i}
-                  style={{
-                    width: `${Math.max(6, (lot.sqm / max) * 62)}%`,
-                    height: lots.length > 12 ? 10 : 22,
-                    background: fill,
-                    outline: selected ? `1.5px solid ${COLOUR.basalt}` : 'none',
-                    outlineOffset: 2,
-                  }}
-                />
-                {layout.showLotSqm !== false ? (
-                  <Body size={bodySize(size, 22, 12)} color={inkColour} slot="caption">
-                    {formatM2(lot.sqm)}
-                  </Body>
-                ) : null}
-              </div>
-            )
-          })}
-        </div>
-        <div style={{ height: 1, background: COLOUR.steel, marginTop: 16 }} />
-        <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ marginTop: 10 }} copyKey="totalLabel" slot="caption">
-          {`${copy(doc, 'totalLabel', 'Total area')}: ${formatM2(total)}`}
-        </Body>
-        <Body size={bodySize(size, 22, 12)} color={mutedInk(surface)} style={{ marginTop: 6 }} copyKey="drawingNote" slot="caption">
-          {copy(doc, 'drawingNote')}
-        </Body>
-      </div>
-    )
-  }
-
-  if (family === 'letter') {
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', gap: 24 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <Title size={titleSize(size, 40, 24)} color={inkColour}>
-            {copy(doc, 'heading')}
-          </Title>
-          <Body size={bodySize(size, 26, 13.5)} color={inkColour} style={{ marginTop: 18 }}>
-            {copy(doc, 'body')}
-          </Body>
-          <Body size={bodySize(size, 24, 12)} color={inkColour} weight={600} style={{ marginTop: 20 }}>
-            {copy(doc, 'signoff', copy(doc, 'contact'))}
-          </Body>
-          <div style={{ marginTop: 18 }}>
-            <Mark template={template} doc={doc} size={size} />
-          </div>
-        </div>
-        {template.photoSlots > 0 ? (
-          <div style={{ width: `${layout.maskWidth || 40}%` }}>
-            <WindowPhoto
-              doc={doc}
-              slot={0}
-              interactive={interactive}
-              onPan={onPan}
-              mirror={layout.photoSide === 'left'}
-              width="100%"
-            />
-            <Body size={bodySize(size, 20, 11)} color={inkColour} style={{ marginTop: 8 }}>
-              {copy(doc, 'caption')}
-            </Body>
-          </div>
-        ) : null}
-      </div>
-    )
-  }
-
-  if (family === 'qa') {
-    const bands = copy(doc, 'q1')
-      ? Array.from({ length: layout.qaCount }, (_, i) => ({
-          title: copy(doc, `q${i + 1}`),
-          text: copy(doc, `a${i + 1}`),
-        }))
-      : Array.from({ length: layout.qaCount }, (_, i) => ({
-          title: '',
-          text: copy(doc, `c${i + 1}text`),
-        }))
-    const grounds: Surface[] = ['mist', 'paper', 'cobalt', 'basalt', 'paper', 'mist']
-    return (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ padding: p, paddingTop: topPad }}>
-          <Title size={titleSize(size, 40, 24)} color={inkColour}>
-            {copy(doc, 'heading')}
-          </Title>
-        </div>
-        {bands.map((band, i) => (
-          <div key={i} style={{ flex: 1, background: ground(grounds[i]), padding: `18px ${p}px` }}>
-            {band.title ? (
-              <Title size={titleSize(size, 28, 16)} color={ink(grounds[i])}>
-                {band.title}
-              </Title>
-            ) : null}
-            <Body size={bodySize(size, 24, 13)} color={ink(grounds[i])} style={{ marginTop: 8 }}>
-              {band.text}
-            </Body>
-          </div>
-        ))}
-      </div>
-    )
-  }
-
-  if (family === 'sign') {
-    const photoLeft = layout.photoSide !== 'right'
-    const share = (layout.splitRatio || 46) / 100
-    return (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: photoLeft ? 'row' : 'row-reverse' }}>
-        <Photo
-          doc={doc}
-          slot={0}
-          interactive={interactive}
-          onPan={onPan}
-          style={{ width: `${share * 100}%`, height: '100%' }}
-        />
-        <div
-          style={{
-            flex: 1,
-            background: ground(surface),
-            padding: p, paddingTop: topPad,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div>
-            <Title size={titleSize(size, 48, 28)} color={inkColour}>
-              {copy(doc, 'project', copy(doc, 'title'))}
-            </Title>
-            <Title size={titleSize(size, 32, 18)} color={inkColour} style={{ marginTop: 12 }}>
-              {copy(doc, 'line', copy(doc, 'caption'))}
-            </Title>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
-            <Logo surface={surface} height={32} />
-            <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ overflowWrap: 'anywhere' }}>
-              {copy(doc, 'web')}
-            </Body>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (family === 'briefing') {
-    const sidePhoto =
-      template.photoSlots > 0 &&
-      layout.photoOn !== false &&
-      (layout.photoSide === 'left' || layout.photoSide === 'right')
-    const photoRight = layout.photoSide !== 'left'
-    const copyBlock = (
-      <>
-        <Title size={titleSize(size, 40, 26)} color={inkColour}>
-          {copy(doc, 'heading')}
-        </Title>
-        <Body size={bodySize(size, 24, 13)} color={inkColour}>
-          {copy(doc, 'body', copy(doc, 'projects'))}
-        </Body>
-        {copy(doc, 'projects') && copy(doc, 'body') ? (
-          <Body size={bodySize(size, 22, 12)} color={inkColour}>
-            {copy(doc, 'projects')}
-          </Body>
-        ) : null}
-        <Body size={bodySize(size, 22, 12)} color={mutedInk(surface)}>
-          {copy(doc, 'caption')}
-        </Body>
-        <div style={{ marginTop: 'auto' }}>
-          <Logo surface="paper" height={32} />
-          <Body size={bodySize(size, 22, 12)} color={inkColour} style={{ marginTop: 8 }}>
-            {copy(doc, 'contact')}
-          </Body>
-        </div>
-      </>
-    )
-    if (sidePhoto) {
-      return (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'flex',
-            flexDirection: photoRight ? 'row' : 'row-reverse',
-          }}
-        >
-          <div style={{ flex: 1, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
-            {copyBlock}
-          </div>
-          <Photo
-            doc={doc}
-            slot={0}
-            interactive={interactive}
-            onPan={onPan}
-            style={{ width: `${layout.splitRatio || 38}%`, height: '100%' }}
-          />
-        </div>
-      )
-    }
-    return (
-      <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad, display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {template.photoSlots > 0 && layout.photoOn !== false ? (
-          <Photo
-            doc={doc}
-            slot={0}
-            interactive={interactive}
-            onPan={onPan}
-            style={{ width: '100%', height: `${layout.splitRatio || 28}%` }}
-          />
-        ) : null}
-        {copyBlock}
-      </div>
-    )
-  }
-
-  if (family === 'photo-card') {
-    const showFront = layout.cardView !== 'back'
-    const showBack = layout.cardView !== 'front'
-    const both = showFront && showBack
-    const faceH = both ? size.height / 2 : size.height
-    return (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-        {showFront ? (
-          <div className="card-face" style={{ height: faceH, position: 'relative', background: ground(surface), overflow: 'hidden' }}>
-            <div style={maskStyle(layout.maskAnchor, layout.maskWidth, size.width, faceH)}>
-              <Photo
-                doc={doc}
-                slot={0}
-                interactive={interactive}
-                onPan={onPan}
-                clip={windowClip(false)}
-                style={{ width: '100%', height: '100%' }}
-              />
-            </div>
-            <div style={{ position: 'absolute', left: 24, top: 22, right: 24 }}>
-              <Title size={pt(22)} color={inkColour}>
-                {copy(doc, 'frontLine')}
-              </Title>
-            </div>
-            <div style={{ position: 'absolute', left: 24, bottom: 18 }}>
-              <Logo surface={surface} height={24} />
-            </div>
-          </div>
-        ) : null}
-        {showBack ? (
-          <div
-            className="card-face"
-            style={{
-              height: faceH,
-              background: '#F4F6F8',
-              padding: 24,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-            }}
-          >
-            <Body size={pt(12)} color="#14171C">
-              {copy(doc, 'message')}
-            </Body>
-            <Body size={pt(12)} color="#14171C">
-              {copy(doc, 'contact')}
-            </Body>
-          </div>
-        ) : null}
-      </div>
-    )
-  }
-
+function Briefing(props: CanvasProps) {
+  const { template, doc, size, interactive, onPan } = props
+  const { p, surface, colour, title, layout, gap } = frame(props)
+  const photo = template.photoSlots > 0 && layout.photoOn !== false
+  const share = photo ? (layout.splitRatio || 38) / 100 : 0
+  const box = splitBoxes(size, layout.photoSide, share)
+  const inset = Math.min(p, box.panelW * 0.12)
+  const lines = distinct(doc, ['body', 'projects', 'caption'], title.text)
   return (
-    <div style={{ position: 'absolute', inset: 0, padding: p, paddingTop: topPad }}>
-      <Title size={titleSize(size, 48, 24)} color={inkColour}>
-        {template.name}
-      </Title>
-    </div>
+    <>
+      {photo ? <div style={box.photo}><Photo doc={doc} slot={0} interactive={interactive} onPan={onPan} style={{ width: '100%', height: '100%' }} /></div> : null}
+      <div style={{ ...box.panel, background: ground(surface), padding: inset, display: 'flex', flexDirection: 'column' }}>
+        <Title size={fitTitle(title.text, box.panelW - inset * 2, box.panelH * 0.24, typeSize(size, 100, 50))} color={colour} copyKey={title.key}>{title.text}</Title>
+        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: gap * 0.7 }}>
+          {lines.map((line, i) => (
+            <Body key={line.key} size={typeSize(size, i === 0 ? 32 : 26, i === 0 ? 16 : 12)} color={i === 0 ? colour : mutedInk(surface)} copyKey={line.key}>{line.text}</Body>
+          ))}
+        </div>
+        <Rule surface={surface} style={{ margin: `${gap * 1.4}px 0 ${gap}px` }} />
+        <Mark template={template} doc={doc} size={size} />
+        <Body size={typeSize(size, 26, 11.5)} color={colour} copyKey="contact" style={{ marginTop: 14 }}>{copyOf(doc, 'contact')}</Body>
+      </div>
+    </>
   )
 }

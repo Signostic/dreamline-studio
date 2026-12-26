@@ -30,10 +30,3 @@ export function htmlPartPaint(style: PartStyle, colour: string, mirrored = false
   }
   return { background: colour, border: 'none' }
 }
-
-export function svgStrokeWidth(style: PartStyle, selected: boolean): number {
-  if (selected) return 2.2
-  if (style === 'outlined') return 2.25
-  if (style === 'striped') return 1.5
-  return 0
-}

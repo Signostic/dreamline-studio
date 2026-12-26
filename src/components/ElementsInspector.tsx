@@ -1,8 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import { Accordion } from './ui'
+import { Icon } from './Icon'
 import { BUILDING_MODES } from './ArchElements'
+import { ElementThumb } from './ElementThumb'
 import { NumberControl, ResetButton } from './NumberControl'
 import {
-  ELEMENT_KINDS,
+  ELEMENT_GROUPS,
   POSITION_MAX,
   POSITION_MIN,
   SCALE_MAX,
@@ -96,28 +99,6 @@ function Stepper({
         </button>
       </div>
     </div>
-  )
-}
-
-function MiniAccordion({
-  title,
-  open,
-  onToggle,
-  children,
-}: {
-  title: string
-  open: boolean
-  onToggle: () => void
-  children: ReactNode
-}) {
-  return (
-    <section className={`mini-accordion${open ? ' is-open' : ''}`}>
-      <button type="button" className="mini-accordion-head" onClick={onToggle}>
-        <span>{title}</span>
-        <span aria-hidden="true">{open ? '–' : '+'}</span>
-      </button>
-      {open ? <div className="mini-accordion-body">{children}</div> : null}
-    </section>
   )
 }
 
@@ -397,14 +378,22 @@ export function ElementsInspector({
     <div className="panel-block">
       <h3>Elements</h3>
       <button type="button" className="solid add-element-toggle" onClick={() => setPickerOpen((open) => !open)}>
-        + Add element {pickerOpen ? '▴' : '▾'}
+        + Add element
       </button>
       {pickerOpen ? (
         <div className="element-picker" style={{ marginTop: 10 }}>
-          {ELEMENT_KINDS.map((item) => (
-            <button key={item.id} type="button" onClick={() => addElement(item.id)}>
-              + {item.label}
-            </button>
+          {ELEMENT_GROUPS.map((group) => (
+            <div key={group.label} className="element-group">
+              <h4>{group.label}</h4>
+              <div className="element-tiles">
+                {group.kinds.map((kind) => (
+                  <button key={kind} type="button" onClick={() => addElement(kind)}>
+                    <ElementThumb kind={kind} layout={doc.layout} photo={doc.photos[0]?.src ? doc.photos[0] : photoFromLibrary(EVENING_PHOTOS[0])} />
+                    <span>{elementLabel(kind)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       ) : null}
@@ -423,7 +412,7 @@ export function ElementsInspector({
             const { num, choice, toggle, swatches, alongEdge, back } = controlsFor(item, settings)
             const start = item.initial
             return (
-              <section key={item.id} className={`element-card${item.id === doc.layout.selectedElementId ? ' is-on' : ''}`}>
+              <section key={item.id} className={`element-card${open ? ' is-open' : ''}${item.id === doc.layout.selectedElementId ? ' is-on' : ''}`}>
                 <button
                   type="button"
                   className="element-card-head"
@@ -433,9 +422,10 @@ export function ElementsInspector({
                   }}
                 >
                   <span>
-                    {open ? '▾' : '▸'} {elementLabel(item.kind)} #{index + 1}
+                    {elementLabel(item.kind)} #{index + 1}
                     {item.hidden ? ' · hidden' : ''}
                   </span>
+                  <Icon name="chevron" size={14} />
                 </button>
                 {open ? (
                   <div className="element-card-body">
@@ -502,6 +492,14 @@ export function ElementsInspector({
                       </button>
                       <button
                         type="button"
+                        aria-pressed={Boolean(item.locked)}
+                        title="Stops the element moving when you click the page"
+                        onClick={() => updateLayer(item.id, { locked: !item.locked })}
+                      >
+                        {item.locked ? 'Unlock' : 'Lock'}
+                      </button>
+                      <button
+                        type="button"
                         title="Delete"
                         onClick={() => {
                           const elements = doc.layout.elements.filter((layerItem) => layerItem.id !== item.id)
@@ -547,7 +545,7 @@ export function ElementsInspector({
                       </button>
                     </div>
 
-                    <MiniAccordion
+                    <Accordion small
                       title="Element controls"
                       open={detailOpen}
                       onToggle={() => setSectionOpen((current) => ({ ...current, [detailKey]: !detailOpen }))}
@@ -840,6 +838,36 @@ export function ElementsInspector({
                         </>
                       ) : null}
 
+                      {item.kind === 'bar-chart' || item.kind === 'trend-line' ? (
+                        <>
+                          <div className="field">
+                            <label htmlFor={`data-${item.id}`}>Rows, one a line as Label: value</label>
+                            <textarea id={`data-${item.id}`} rows={5} value={settings.data} onChange={(e) => updateSettings(item, { data: e.target.value })} />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`unit-${item.id}`}>What is measured</label>
+                            <input id={`unit-${item.id}`} type="text" value={settings.dataUnit} onChange={(e) => updateSettings(item, { dataUnit: e.target.value })} />
+                          </div>
+                          {num('dataLead', 'Leading mark, 0 for automatic', 0, 20)}
+                        </>
+                      ) : null}
+
+                      {item.kind === 'scale-bar' ? num('scaleLength', 'Length shown', 1, 1000, ' m') : null}
+
+                      {item.kind === 'callout' ? (
+                        <>
+                          <div className="field">
+                            <label htmlFor={`callout-${item.id}`}>Label</label>
+                            <textarea id={`callout-${item.id}`} value={settings.quote} onChange={(e) => updateSettings(item, { quote: e.target.value })} />
+                          </div>
+                          {num('quoteSize', 'Label size', 8, 120)}
+                          {choice('barSide', 'Line runs to the', ACCENT_SIDES)}
+                          {num('barLength', 'Line length', 5, 100, '%')}
+                          {num('barThickness', 'Line weight', 2, 18)}
+                          {swatches('quoteColour', 'Label colour')}
+                        </>
+                      ) : null}
+
                       {item.kind === 'pull-quote' ? (
                         <>
                           <div className="field">
@@ -1129,7 +1157,7 @@ export function ElementsInspector({
                       ) : null}
 
                       {NO_LABELS.includes(item.kind) ? null : num('labelSize', 'Text size', 50, 400, '%')}
-                    </MiniAccordion>
+                    </Accordion>
 
                     {parts.length > 0 ? (
                       <div className="field">

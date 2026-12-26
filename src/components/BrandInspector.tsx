@@ -5,16 +5,9 @@ import {
   loadBrandProfiles,
   upsertBrandProfile,
 } from '../lib/brandProfile'
+import { readFile } from '../lib/file'
+import { Accordion } from './ui'
 import type { BrandProfile } from '../types'
-
-function readFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(file)
-  })
-}
 
 export function BrandInspector({
   brand,
@@ -24,6 +17,7 @@ export function BrandInspector({
   onBrand: (next: BrandProfile) => void
 }) {
   const [profiles, setProfiles] = useState<BrandProfile[]>(() => loadBrandProfiles())
+  const [open, setOpen] = useState(false)
   const [saveName, setSaveName] = useState(brand.companyName)
   const logoRef = useRef<HTMLInputElement>(null)
   const darkRef = useRef<HTMLInputElement>(null)
@@ -38,7 +32,7 @@ export function BrandInspector({
 
   return (
     <div className="panel-block">
-      <h3>Brand / Sub-entity</h3>
+      <Accordion title="Company name and logo" open={open} onToggle={() => setOpen(!open)}>
       <p className="hint">Switch the company name and logo for a project SPV. This applies to every page and export.</p>
       <div className="choice-row" style={{ marginBottom: 12 }}>
         {profiles.map((profile) => (
@@ -170,6 +164,7 @@ export function BrandInspector({
             </div>
           ))}
       </div>
+      </Accordion>
     </div>
   )
 }

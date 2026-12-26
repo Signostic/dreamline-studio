@@ -1,5 +1,5 @@
-import { COMPANY, PROJECTS } from '../data/copy'
-import { cloneLots, makeLots, WEEDON_LOTS } from './lots'
+import { COMPANY } from '../data/copy'
+import { cloneLots, WEEDON_LOTS } from './lots'
 import type { LandLot, LayoutState, PhotoState, Surface } from '../types'
 
 export type ComposeFormat = 'report' | 'brochure' | 'social' | 'single'
@@ -440,12 +440,4 @@ export function composeClose(): ComposePage {
     reason: 'A closing page is added so the logo appears once, at the end.',
     title: 'Start a conversation',
   }
-}
-
-export function defaultLotsFromText(text: string): LandLot[] {
-  return parseLots(text) ?? makeLots(6, WEEDON_LOTS)
-}
-
-export function projectHint(): string {
-  return PROJECTS.map((p) => p.line).join('\n')
 }

@@ -10,8 +10,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "docx": "^9.21.0",
     "html-to-image": "^2.3.8",
     "jspdf": "^4.2.1",
+    "mammoth": "^1.13.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

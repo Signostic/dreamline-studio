@@ -1,4 +1,6 @@
-import { useRef, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { TreatedPhoto } from './TreatedPhoto'
+import { backdropsFor } from '../lib/apertures'
 import { useCanvas } from '../lib/canvas'
 import type { PhotoState } from '../types'
 
@@ -27,6 +29,23 @@ export function PhotoFrame({
 }: Props) {
   const drag = useRef<{ x: number; y: number; fx: number; fy: number } | null>(null)
   const canvas = useCanvas()
+  const frame = useRef<HTMLDivElement>(null)
+  const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null)
+  const backdrops = canvas && photo.src ? backdropsFor(canvas.layout, canvas.page) : []
+  const hasBackdrops = backdrops.length > 0
+
+  // Windows are placed on the page, so find where this photo sits on it.
+  useLayoutEffect(() => {
+    if (!hasBackdrops) return
+    const board = frame.current?.closest('.artboard') as HTMLElement | null
+    if (!frame.current || !board) return
+    const page = board.getBoundingClientRect()
+    const box = frame.current.getBoundingClientRect()
+    const scale = page.width / board.offsetWidth || 1
+    const x = (box.left - page.left) / scale
+    const y = (box.top - page.top) / scale
+    if (!origin || Math.abs(origin.x - x) > 0.25 || Math.abs(origin.y - y) > 0.25) setOrigin({ x, y })
+  })
 
   const selectSlot = () => {
     onSelect?.()
@@ -35,6 +54,7 @@ export function PhotoFrame({
 
   return (
     <div
+      ref={frame}
       className={`photo-frame${interactive ? ' is-live' : ''}${className ? ` ${className}` : ''}`}
       data-photo-slot={slot}
       style={{ ...style, clipPath }}
@@ -76,6 +96,29 @@ export function PhotoFrame({
         }}
       />
       ) : null}
+      {origin
+        ? backdrops.map((item) => (
+            <div
+              key={item.id}
+              data-backdrop={item.id}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                opacity: item.opacity / 100,
+                clipPath: `polygon(${item.points.map(([x, y]) => `${(x - origin.x).toFixed(2)}px ${(y - origin.y).toFixed(2)}px`).join(', ')})`,
+                pointerEvents: 'none',
+              }}
+            >
+              <TreatedPhoto
+                photo={photo}
+                treatment={item.treatment}
+                colour={item.colour}
+                surface={canvas!.surface}
+                style={{ width: '100%', height: '100%' }}
+              />
+            </div>
+          ))
+        : null}
       {treated ? <div className="blue-grey-wash" /> : null}
     </div>
   )

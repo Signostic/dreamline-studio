@@ -1,62 +1,67 @@
 import { useState, type ReactNode } from 'react'
 import { BUILDING_MODES } from './ArchElements'
-import { ELEMENT_KINDS, SNAP_POSITIONS, elementLabel, makeLayer, patchLayerSettings } from '../lib/elements'
+import { NumberControl, ResetButton } from './NumberControl'
+import {
+  ELEMENT_KINDS,
+  POSITION_MAX,
+  POSITION_MIN,
+  SCALE_MAX,
+  SCALE_MIN,
+  SNAP_POSITIONS,
+  elementLabel,
+  makeLayer,
+  patchLayerSettings,
+} from '../lib/elements'
 import {
   ACCENT_SIDES,
   COPY_PRESETS,
   FRAME_SIDES,
+  MAX_BASEMENTS,
+  MAX_TOWERS,
+  NORTH_POSITIONS,
   PHOTO_TREATMENTS,
+  TWIN_PRESETS,
+  cloneSettings,
   defaultBars,
   defaultFacts,
   defaultSegments,
+  defaultSettings,
   defaultStageLabels,
   fyLabel,
   fyList,
   libraryPhotoRef,
   settingsOf,
 } from '../lib/elementSettings'
-import { cloneLots, formatM2, makeLots, totalSqm } from '../lib/lots'
-import { colourForPart, partsForKind, PART_COLOURS, PART_STYLES, purgeElementParts, styleForPart } from '../lib/parts'
+import { DEFAULT_LAYOUT } from '../lib/layout'
+import { cloneLots, formatM2, makeLots, totalSqm, WEEDON_LOTS } from '../lib/lots'
+import {
+  colourForPart,
+  defaultPartStyle,
+  mirrorForPart,
+  partsForKind,
+  PART_COLOURS,
+  PART_STYLES,
+  purgeElementParts,
+  styleForPart,
+} from '../lib/parts'
 import { EVENING_PHOTOS, photoFromLibrary } from '../data/photos'
 import type {
-  AccentSide,
   ArchElementKind,
   ArchElementLayer,
-  BarHeightMode,
-  BuildingMode,
+  Cantilever,
   ElementPhotoRef,
   ElementSettings,
+  FactDirection,
   LayoutState,
   LibraryPhoto,
   LotColour,
   LotStyle,
   PartColour,
-  PartStyle,
-  PhotoTreatment,
+  PhotoFollow,
+  RatioLabelMode,
   StudioDoc,
   TemplateDef,
 } from '../types'
-
-function Range({
-  label,
-  min,
-  max,
-  value,
-  onChange,
-}: {
-  label: string
-  min: number
-  max: number
-  value: number
-  onChange: (n: number) => void
-}) {
-  return (
-    <div className="field">
-      <label>{label}</label>
-      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-    </div>
-  )
-}
 
 function Stepper({
   label,
@@ -116,42 +121,51 @@ function MiniAccordion({
   )
 }
 
+const PHOTO_SOURCES: { id: PhotoFollow; label: string; hint: string }[] = [
+  { id: 'background', label: 'Page photo', hint: 'The page photo, fitted inside this shape.' },
+  { id: 'library', label: 'Choose photo', hint: '' },
+  {
+    id: 'backdrop',
+    label: 'Background photo',
+    hint: 'Treats the part of the page photo that sits under this shape. Move the shape and the treated part moves with it.',
+  },
+]
+
 function PhotoPicker({
   label,
   value,
   library,
+  pageHasPhoto,
   onChange,
 }: {
   label: string
   value: ElementPhotoRef
   library: LibraryPhoto[]
+  pageHasPhoto: boolean
   onChange: (next: ElementPhotoRef) => void
 }) {
+  const source = PHOTO_SOURCES.find((item) => item.id === value.follow) ?? PHOTO_SOURCES[0]
   return (
     <div className="field">
       <span className="label">{label}</span>
       <div className="segmented">
-        <button
-          type="button"
-          className={value.follow === 'background' ? 'is-on' : ''}
-          onClick={() => onChange({ ...value, follow: 'background', name: 'Page background' })}
-        >
-          Page photo
-        </button>
-        <button
-          type="button"
-          className={value.follow === 'library' ? 'is-on' : ''}
-          onClick={() =>
-            onChange(
-              value.src
-                ? { ...value, follow: 'library' }
-                : { ...libraryPhotoRef(0), follow: 'library' },
-            )
-          }
-        >
-          Choose photo
-        </button>
+        {PHOTO_SOURCES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={value.follow === item.id ? 'is-on' : ''}
+            onClick={() =>
+              onChange(item.id === 'library' && !value.src ? libraryPhotoRef(0) : { ...value, follow: item.id })
+            }
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
+      {source.hint ? <p className="hint">{source.hint}</p> : null}
+      {value.follow === 'backdrop' && !pageHasPhoto ? (
+        <p className="warn">This layout has no page photo to treat. Pick a layout with a photo, or choose a photo here.</p>
+      ) : null}
       {value.follow === 'library' ? (
         <div className="element-photo-grid">
           {library.map((item) => (
@@ -176,11 +190,22 @@ function PhotoPicker({
             </button>
           ))}
         </div>
-      ) : (
-        <p className="hint">This aperture follows the page background photo.</p>
-      )}
+      ) : null}
     </div>
   )
+}
+
+const NO_LABELS: ArchElementKind[] = [
+  'building', 'lot-grid', 'skewed-window', 'twin-windows', 'pull-quote', 'site-grid', 'l-frame', 'podium-tower', 'facade-matrix', 'registration-grid',
+]
+
+type NumberKey = {
+  [K in keyof ElementSettings]: ElementSettings[K] extends number ? K : never
+}[keyof ElementSettings]
+
+/** Treating a photo in place shows nothing until a treatment is on, so start with monochrome. */
+function treatWhenInPlace(settings: ElementSettings, photo: ElementPhotoRef): Partial<ElementSettings> {
+  return photo.follow === 'backdrop' && settings.photoTreatment === 'original' ? { photoTreatment: 'monochrome' } : {}
 }
 
 export function ElementsInspector({
@@ -233,6 +258,141 @@ export function ElementsInspector({
     })
   }
 
+  const pageHasPhoto = template.photoSlots > 0 && Boolean(doc.photos[0]?.src)
+
+  /** Puts the shared lot and facade settings back too, because those live on the page. */
+  const sharedDefaults = (kind: ArchElementKind): Partial<LayoutState> => {
+    if (kind === 'lot-grid') {
+      return {
+        lots: cloneLots(template.defaultLayout.lots ?? WEEDON_LOTS),
+        lotStyle: template.defaultLayout.lotStyle ?? DEFAULT_LAYOUT.lotStyle,
+        showLotSqm: true,
+        showLotNumbers: true,
+      }
+    }
+    if (kind === 'facade-matrix') {
+      return {
+        buildingFloors: template.defaultLayout.buildingFloors ?? DEFAULT_LAYOUT.buildingFloors,
+        buildingBays: template.defaultLayout.buildingBays ?? DEFAULT_LAYOUT.buildingBays,
+      }
+    }
+    return {}
+  }
+
+  const replaceLayer = (layer: ArchElementLayer, extra: Partial<LayoutState> = {}) =>
+    onLayout({ selectedElementId: layer.id, elements: doc.layout.elements.map((item) => (item.id === layer.id ? layer : item)), ...extra })
+
+  const resetControls = (layer: ArchElementLayer) =>
+    replaceLayer({ ...layer, settings: defaultSettings(layer.kind) }, sharedDefaults(layer.kind))
+
+  const resetParts = (layer: ArchElementLayer) => onLayout(purgeElementParts(doc.layout, layer.id))
+
+  const resetToGuidelines = (layer: ArchElementLayer) =>
+    replaceLayer(
+      { ...layer, scale: 100, angle: 0, settings: defaultSettings(layer.kind) },
+      { ...sharedDefaults(layer.kind), ...purgeElementParts(doc.layout, layer.id) },
+    )
+
+  const resetToStart = (layer: ArchElementLayer) => {
+    const start = layer.initial
+    if (!start) return
+    const clear = purgeElementParts(doc.layout, layer.id)
+    replaceLayer(
+      { ...layer, x: start.x, y: start.y, scale: start.scale, angle: start.angle, settings: cloneSettings(start.settings) },
+      {
+        ...sharedDefaults(layer.kind),
+        ...clear,
+        partColours: { ...clear.partColours, ...start.partColours },
+        partStyles: { ...clear.partStyles, ...start.partStyles },
+        partMirrors: { ...clear.partMirrors, ...start.partMirrors },
+      },
+    )
+  }
+
+  /** Controls for one element. Each knows its design-guideline value and can go back to it. */
+  const controlsFor = (item: ArchElementLayer, settings: ElementSettings) => {
+    const base = defaultSettings(item.kind)
+    const changed = (keys: (keyof ElementSettings)[]) =>
+      keys.some((key) => JSON.stringify(settings[key]) !== JSON.stringify(base[key]))
+    const back = (label: string, ...keys: (keyof ElementSettings)[]) => (
+      <ResetButton
+        label={label}
+        show={changed(keys)}
+        onClick={() => updateSettings(item, Object.fromEntries(keys.map((key) => [key, structuredClone(base[key])])))}
+      />
+    )
+    const num = (key: NumberKey, label: string, min: number, max: number, unit = '') => (
+      <NumberControl label={label} unit={unit} min={min} max={max} value={settings[key]} base={base[key]} onChange={(n) => updateSettings(item, { [key]: n })} />
+    )
+    const choice = <K extends keyof ElementSettings>(key: K, label: string, options: { id: ElementSettings[K]; label: string }[]) => (
+      <div className="field" data-control={label}>
+        <span className="label with-reset">
+          {label} {back(label, key)}
+        </span>
+        <div className="segmented">
+          {options.map((option) => (
+            <button
+              key={String(option.id)}
+              type="button"
+              className={settings[key] === option.id ? 'is-on' : ''}
+              onClick={() => updateSettings(item, { [key]: option.id })}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+    const toggle = (key: keyof ElementSettings, label: string) => (
+      <div className="toggle-row">
+        <button
+          type="button"
+          className={settings[key] ? 'is-on' : ''}
+          aria-pressed={Boolean(settings[key])}
+          onClick={() => updateSettings(item, { [key]: !settings[key] })}
+        >
+          {label}
+        </button>
+        {back(label, key)}
+      </div>
+    )
+    const swatches = (key: 'quoteColour' | 'datumNumberColour' | 'barNumberColour' | 'axisLabelColour' | 'treatmentColour', label: string) => (
+      <div className="field" data-control={label}>
+        <span className="label with-reset">
+          {label} {back(label, key)}
+        </span>
+        <div className="swatch-row">
+          {PART_COLOURS.map((swatch) => (
+            <button
+              key={swatch.id}
+              type="button"
+              title={swatch.label}
+              className={settings[key] === swatch.id ? 'is-on' : ''}
+              style={{ background: swatch.hex || '#8D949D' }}
+              onClick={() => updateSettings(item, { [key]: swatch.id as PartColour })}
+            />
+          ))}
+        </div>
+      </div>
+    )
+    /** Length and place of an accent line on its edge. The three buttons are the usual spots. */
+    const alongEdge = (upright: boolean, length: number, position: number, set: (next: { length?: number; position?: number }) => void, baseLength: number, name: string) => (
+      <>
+        <NumberControl label={`${name} length`} unit="%" min={5} max={100} value={length} base={baseLength} onChange={(n) => set({ length: n })} />
+        <NumberControl label={`${name} start`} unit="%" min={0} max={100} value={position} base={0} onChange={(n) => set({ position: n })} />
+        <div className="segmented">
+          {[0, 50, 100].map((spot, i) => (
+            <button key={spot} type="button" className={position === spot ? 'is-on' : ''} onClick={() => set({ position: spot })}>
+              {(upright ? ['From top', 'Centred', 'From bottom'] : ['From left', 'Centred', 'From right'])[i]}
+            </button>
+          ))}
+        </div>
+        {length === 100 ? <p className="hint">The line fills its edge. Shorten it to move it along.</p> : null}
+      </>
+    )
+    return { num, choice, toggle, swatches, alongEdge, back }
+  }
+
   return (
     <div className="panel-block">
       <h3>Elements</h3>
@@ -260,6 +420,8 @@ export function ElementsInspector({
             const parts = partsForKind(item.kind, doc.layout, item)
             const detailKey = `${item.id}-detail`
             const detailOpen = sectionOpen[detailKey] ?? true
+            const { num, choice, toggle, swatches, alongEdge, back } = controlsFor(item, settings)
+            const start = item.initial
             return (
               <section key={item.id} className={`element-card${item.id === doc.layout.selectedElementId ? ' is-on' : ''}`}>
                 <button
@@ -305,8 +467,22 @@ export function ElementsInspector({
                       <button
                         type="button"
                         onClick={() => {
-                          const copy = makeLayer(item.kind, { ...item, id: undefined, x: item.x + 6, y: item.y + 6 }, doc.layout)
-                          onLayout({ elements: [...doc.layout.elements, copy], selectedElementId: copy.id })
+                          const copy = makeLayer(item.kind, { ...item, id: undefined, initial: undefined, x: item.x + 6, y: item.y + 6 }, doc.layout)
+                          const carry = <T,>(map: Record<string, T>) => ({
+                            ...map,
+                            ...Object.fromEntries(
+                              Object.entries(map)
+                                .filter(([key]) => key.startsWith(`${item.id}::`))
+                                .map(([key, entry]) => [key.replace(item.id, copy.id), entry]),
+                            ),
+                          })
+                          onLayout({
+                            elements: [...doc.layout.elements, copy],
+                            selectedElementId: copy.id,
+                            partColours: carry(doc.layout.partColours),
+                            partStyles: carry(doc.layout.partStyles),
+                            partMirrors: carry(doc.layout.partMirrors),
+                          })
                           setExpanded((current) => ({ ...current, [copy.id]: true }))
                         }}
                       >
@@ -352,97 +528,44 @@ export function ElementsInspector({
                         </button>
                       ))}
                     </div>
-                    <Range
-                      label={`X position ${Math.round(item.x)}%`}
-                      min={0}
-                      max={100}
-                      value={Math.round(item.x)}
-                      onChange={(n) => updateLayer(item.id, { x: n })}
-                    />
-                    <Range
-                      label={`Y position ${Math.round(item.y)}%`}
-                      min={0}
-                      max={100}
-                      value={Math.round(item.y)}
-                      onChange={(n) => updateLayer(item.id, { y: n })}
-                    />
-                    <Range
-                      label={`Scale ${Math.round(item.scale)}%`}
-                      min={35}
-                      max={200}
-                      value={Math.round(item.scale)}
-                      onChange={(n) => updateLayer(item.id, { scale: n })}
-                    />
-                    <Range
-                      label={`Angle ${Math.round(item.angle)}°`}
-                      min={-180}
-                      max={180}
-                      value={Math.round(item.angle)}
-                      onChange={(n) => updateLayer(item.id, { angle: n })}
-                    />
+                    <NumberControl label="X position" unit="%" min={POSITION_MIN} max={POSITION_MAX} value={item.x} base={start?.x ?? 50} onChange={(n) => updateLayer(item.id, { x: n })} />
+                    <NumberControl label="Y position" unit="%" min={POSITION_MIN} max={POSITION_MAX} value={item.y} base={start?.y ?? 50} onChange={(n) => updateLayer(item.id, { y: n })} />
+                    <NumberControl label="Scale" unit="%" min={SCALE_MIN} max={SCALE_MAX} value={item.scale} base={start?.scale ?? 100} onChange={(n) => updateLayer(item.id, { scale: n })} />
+                    <NumberControl label="Angle" unit="°" min={-180} max={180} value={item.angle} base={start?.angle ?? 0} onChange={(n) => updateLayer(item.id, { angle: n })} />
+                    <div className="reset-group">
+                      <button type="button" onClick={() => resetToStart(item)}>
+                        Back to starting preset
+                      </button>
+                      <button type="button" onClick={() => resetToGuidelines(item)}>
+                        Reset to design guidelines
+                      </button>
+                      <button type="button" onClick={() => resetControls(item)}>
+                        Reset controls
+                      </button>
+                      <button type="button" onClick={() => resetParts(item)}>
+                        Reset parts
+                      </button>
+                    </div>
 
                     <MiniAccordion
                       title="Element controls"
                       open={detailOpen}
                       onToggle={() => setSectionOpen((current) => ({ ...current, [detailKey]: !detailOpen }))}
                     >
-                      {item.kind === 'building' || item.kind === 'facade-matrix' ? (
+                      {item.kind === 'building' ? (
                         <>
-                          {item.kind === 'building' ? (
-                            <div className="field">
-                              <span className="label">Building mode</span>
-                              <div className="segmented">
-                                {BUILDING_MODES.map((mode) => (
-                                  <button
-                                    key={mode.id}
-                                    type="button"
-                                    className={settings.buildingMode === mode.id ? 'is-on' : ''}
-                                    onClick={() => updateSettings(item, { buildingMode: mode.id as BuildingMode })}
-                                  >
-                                    {mode.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          ) : null}
-                          <Range
-                            label={`Building floors ${item.kind === 'building' ? settings.floors : doc.layout.buildingFloors}`}
-                            min={2}
-                            max={item.kind === 'building' ? 40 : 12}
-                            value={item.kind === 'building' ? settings.floors : doc.layout.buildingFloors}
-                            onChange={(n) =>
-                              item.kind === 'building'
-                                ? updateSettings(item, { floors: n })
-                                : onLayout({ buildingFloors: n })
-                            }
-                          />
-                          <Range
-                            label={`Building bays ${item.kind === 'building' ? settings.bays : doc.layout.buildingBays}`}
-                            min={1}
-                            max={item.kind === 'building' ? 40 : 6}
-                            value={item.kind === 'building' ? settings.bays : doc.layout.buildingBays}
-                            onChange={(n) =>
-                              item.kind === 'building' ? updateSettings(item, { bays: n }) : onLayout({ buildingBays: n })
-                            }
-                          />
-                          {item.kind === 'building' ? (
-                            <>
-                              <Range
-                                label={`Projection angle ${settings.isoSlope}`}
-                                min={-20}
-                                max={80}
-                                value={settings.isoSlope}
-                                onChange={(n) => updateSettings(item, { isoSlope: n })}
-                              />
-                              <Range
-                                label={`Parallelogram shift ${settings.isoShear}`}
-                                min={-40}
-                                max={40}
-                                value={settings.isoShear}
-                                onChange={(n) => updateSettings(item, { isoShear: n })}
-                              />
-                            </>
-                          ) : null}
+                          {choice('buildingMode', 'Building mode', BUILDING_MODES)}
+                          {num('floors', 'Building floors', 2, 40)}
+                          {num('bays', 'Building bays', 1, 40)}
+                          {num('isoSlope', 'Projection angle', -20, 80)}
+                          {num('isoShear', 'Parallelogram shift', -40, 40)}
+                        </>
+                      ) : null}
+
+                      {item.kind === 'facade-matrix' ? (
+                        <>
+                          <NumberControl label="Building floors" min={2} max={12} value={doc.layout.buildingFloors} base={sharedDefaults(item.kind).buildingFloors ?? 4} onChange={(n) => onLayout({ buildingFloors: n })} />
+                          <NumberControl label="Building bays" min={1} max={6} value={doc.layout.buildingBays} base={sharedDefaults(item.kind).buildingBays ?? 2} onChange={(n) => onLayout({ buildingBays: n })} />
                         </>
                       ) : null}
 
@@ -452,90 +575,68 @@ export function ElementsInspector({
                             label="Aperture photo"
                             value={settings.photo}
                             library={photos}
-                            onChange={(photo) => updateSettings(item, { photo })}
+                            pageHasPhoto={pageHasPhoto}
+                            onChange={(photo) => updateSettings(item, { photo, ...treatWhenInPlace(settings, photo) })}
                           />
-                          <div className="segmented">
-                            <button
-                              type="button"
-                              className={settings.borderOn ? 'is-on' : ''}
-                              onClick={() => updateSettings(item, { borderOn: !settings.borderOn })}
-                            >
-                              Border {settings.borderOn ? 'on' : 'off'}
-                            </button>
-                          </div>
-                          <Range
-                            label={`Border weight ${settings.borderWeight}`}
-                            min={1}
-                            max={12}
-                            value={settings.borderWeight}
-                            onChange={(n) => updateSettings(item, { borderWeight: n })}
-                          />
-                          <div className="field">
-                            <span className="label">Photo treatment</span>
-                            <div className="segmented">
-                              {PHOTO_TREATMENTS.map((treatment) => (
-                                <button
-                                  key={treatment.id}
-                                  type="button"
-                                  className={settings.photoTreatment === treatment.id ? 'is-on' : ''}
-                                  onClick={() => updateSettings(item, { photoTreatment: treatment.id as PhotoTreatment })}
-                                >
-                                  {treatment.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <Range
-                            label={`Photo rotation ${settings.photoRotate}°`}
-                            min={-180}
-                            max={180}
-                            value={settings.photoRotate}
-                            onChange={(n) => updateSettings(item, { photoRotate: n })}
-                          />
+                          {choice('photoTreatment', 'Photo treatment', PHOTO_TREATMENTS)}
+                          {num('photoOpacity', 'Opacity', 0, 100, '%')}
+                          {settings.photo.follow === 'backdrop' ? null : num('photoRotate', 'Photo rotation', -180, 180, '°')}
+                          {toggle('borderOn', 'Border')}
+                          {settings.borderOn ? num('borderWeight', 'Border weight', 1, 12) : null}
+                          {settings.photoTreatment !== 'original' && settings.photoTreatment !== 'monochrome' ? swatches('treatmentColour', 'Treatment colour') : null}
                         </>
                       ) : null}
 
                       {item.kind === 'twin-windows' ? (
                         <>
-                          <div className="segmented">
-                            <button
-                              type="button"
-                              className={!settings.samePhoto ? 'is-on' : ''}
-                              onClick={() => updateSettings(item, { samePhoto: false })}
-                            >
-                              Two photos
-                            </button>
-                            <button
-                              type="button"
-                              className={settings.samePhoto ? 'is-on' : ''}
-                              onClick={() => updateSettings(item, { samePhoto: true })}
-                            >
-                              Same photo across both
-                            </button>
+                          <div className="field">
+                            <span className="label with-reset">
+                              Arrangement {back('Arrangement', 'twinLayout', 'twinSizeA', 'twinSizeB', 'twinMirrorA', 'twinMirrorB')}
+                            </span>
+                            <div className="segmented">
+                              {TWIN_PRESETS.map((preset) => (
+                                <button
+                                  key={preset.id}
+                                  type="button"
+                                  className={Object.entries(preset.settings).every(([key, value]) => settings[key as keyof ElementSettings] === value) ? 'is-on' : ''}
+                                  onClick={() => updateSettings(item, preset.settings)}
+                                >
+                                  {preset.label}
+                                </button>
+                              ))}
+                            </div>
                           </div>
+                          {num('twinSizeA', 'Aperture 1 size', 20, 100, '%')}
+                          {num('twinSizeB', 'Aperture 2 size', 20, 100, '%')}
+                          {num('twinGap', 'Gap between apertures', 0, 40, '%')}
+                          {toggle('twinMirrorA', 'Mirror aperture 1')}
+                          {toggle('twinMirrorB', 'Mirror aperture 2')}
+                          {choice('samePhoto', 'Photos', [
+                            { id: false, label: 'Two photos' },
+                            { id: true, label: 'Same photo across both' },
+                          ])}
                           <PhotoPicker
-                            label="Aperture 1 photo"
+                            label={settings.samePhoto ? 'Photo for both apertures' : 'Aperture 1 photo'}
                             value={settings.photo}
                             library={photos}
-                            onChange={(photo) => updateSettings(item, { photo })}
+                            pageHasPhoto={pageHasPhoto}
+                            onChange={(photo) => updateSettings(item, { photo, ...treatWhenInPlace(settings, photo) })}
                           />
                           {!settings.samePhoto ? (
                             <PhotoPicker
                               label="Aperture 2 photo"
                               value={settings.photoB}
                               library={photos}
-                              onChange={(photoB) => updateSettings(item, { photoB })}
+                              pageHasPhoto={pageHasPhoto}
+                              onChange={(photoB) => updateSettings(item, { photoB, ...treatWhenInPlace(settings, photoB) })}
                             />
-                          ) : (
-                            <p className="hint">One photograph is masked continuously across both apertures.</p>
-                          )}
-                          <Range
-                            label={`Photo rotation ${settings.photoRotate}°`}
-                            min={-180}
-                            max={180}
-                            value={settings.photoRotate}
-                            onChange={(n) => updateSettings(item, { photoRotate: n })}
-                          />
+                          ) : null}
+                          {choice('photoTreatment', 'Photo treatment', PHOTO_TREATMENTS)}
+                          {num('photoOpacity', 'Opacity', 0, 100, '%')}
+                          {settings.photo.follow === 'backdrop' && (settings.samePhoto || settings.photoB.follow === 'backdrop') ? null : num('photoRotate', 'Photo rotation', -180, 180, '°')}
+                          {toggle('borderOn', 'Border')}
+                          {settings.borderOn ? num('borderWeight', 'Border weight', 1, 12) : null}
+                          {settings.photoTreatment !== 'original' && settings.photoTreatment !== 'monochrome' ? swatches('treatmentColour', 'Treatment colour') : null}
                         </>
                       ) : null}
 
@@ -628,6 +729,22 @@ export function ElementsInspector({
 
                       {item.kind === 'key-fact-stack' ? (
                         <>
+                          {choice('factDirection', 'Facts run', [
+                            { id: 'stack' as FactDirection, label: 'Vertical' },
+                            { id: 'row' as FactDirection, label: 'Horizontal' },
+                          ])}
+                          {num('factGap', 'Distance between facts', 0, 160)}
+                          {settings.factGap === 0 ? <p className="hint">0 spreads the facts evenly across the element.</p> : null}
+                          {choice('factRuleSide', 'Accent rule side', ACCENT_SIDES)}
+                          {alongEdge(
+                            settings.factRuleSide === 'left' || settings.factRuleSide === 'right',
+                            settings.factRuleLength,
+                            settings.factRulePosition,
+                            ({ length, position }) =>
+                              updateSettings(item, { factRuleLength: length ?? settings.factRuleLength, factRulePosition: position ?? settings.factRulePosition }),
+                            100,
+                            'Accent rule',
+                          )}
                           <Stepper
                             label="Facts"
                             min={1}
@@ -692,15 +809,7 @@ export function ElementsInspector({
                               updateSettings(item, { stages: n, stageLabels: defaultStageLabels(n, settings.stageLabels) })
                             }
                           />
-                          <div className="segmented">
-                            <button
-                              type="button"
-                              className={settings.stageLabelMatchAccent ? 'is-on' : ''}
-                              onClick={() => updateSettings(item, { stageLabelMatchAccent: !settings.stageLabelMatchAccent })}
-                            >
-                              Match labels to accent
-                            </button>
-                          </div>
+                          {toggle('stageLabelMatchAccent', 'Match labels to accent')}
                           {settings.stageLabels.map((stage, i) => (
                             <div className="fact-edit" key={i}>
                               <input
@@ -751,93 +860,31 @@ export function ElementsInspector({
                               ))}
                             </div>
                           </div>
-                          <Range
-                            label={`Quote size ${settings.quoteSize}`}
-                            min={12}
-                            max={48}
-                            value={settings.quoteSize}
-                            onChange={(n) => updateSettings(item, { quoteSize: n })}
-                          />
-                          <div className="field">
-                            <span className="label">Quote colour</span>
-                            <div className="swatch-row">
-                              {PART_COLOURS.map((swatch) => (
-                                <button
-                                  key={swatch.id}
-                                  type="button"
-                                  title={swatch.label}
-                                  className={settings.quoteColour === swatch.id ? 'is-on' : ''}
-                                  style={{ background: swatch.hex || '#8D949D' }}
-                                  onClick={() => updateSettings(item, { quoteColour: swatch.id as PartColour })}
-                                />
-                              ))}
-                            </div>
-                          </div>
-                          <div className="field">
-                            <span className="label">Accent bar side</span>
-                            <div className="segmented">
-                              {ACCENT_SIDES.map((side) => (
-                                <button
-                                  key={side.id}
-                                  type="button"
-                                  className={settings.barSide === side.id ? 'is-on' : ''}
-                                  onClick={() => updateSettings(item, { barSide: side.id as AccentSide })}
-                                >
-                                  {side.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <Range
-                            label={`Accent bar length ${settings.barLength}%`}
-                            min={12}
-                            max={100}
-                            value={settings.barLength}
-                            onChange={(n) => updateSettings(item, { barLength: n })}
-                          />
-                          <Range
-                            label={`Accent bar thickness ${settings.barThickness}`}
-                            min={2}
-                            max={18}
-                            value={settings.barThickness}
-                            onChange={(n) => updateSettings(item, { barThickness: n })}
-                          />
-                          <Range
-                            label={`Accent bar offset ${settings.barOffset}`}
-                            min={0}
-                            max={80}
-                            value={settings.barOffset}
-                            onChange={(n) => updateSettings(item, { barOffset: n })}
-                          />
+                          {num('quoteSize', 'Quote size', 8, 120)}
+                          {swatches('quoteColour', 'Quote colour')}
+                          {choice('barSide', 'Accent bar side', ACCENT_SIDES)}
+                          {alongEdge(
+                            settings.barSide === 'left' || settings.barSide === 'right',
+                            settings.barLength,
+                            settings.barPosition,
+                            ({ length, position }) =>
+                              updateSettings(item, { barLength: length ?? settings.barLength, barPosition: position ?? settings.barPosition }),
+                            100,
+                            'Accent bar',
+                          )}
+                          {num('barThickness', 'Accent bar thickness', 2, 18)}
+                          {num('barGap', 'Distance from quote', 0, 80)}
                         </>
                       ) : null}
 
                       {item.kind === 'elevation-ruler' ? (
                         <>
-                          <div className="segmented">
-                            <button
-                              type="button"
-                              className={settings.datumMatchAccent ? 'is-on' : ''}
-                              onClick={() => updateSettings(item, { datumMatchAccent: !settings.datumMatchAccent })}
-                            >
-                              Match numbers to accent colour
-                            </button>
-                          </div>
-                          <div className="field">
-                            <span className="label">Number colour</span>
-                            <div className="swatch-row">
-                              {PART_COLOURS.map((swatch) => (
-                                <button
-                                  key={swatch.id}
-                                  type="button"
-                                  title={swatch.label}
-                                  className={settings.datumNumberColour === swatch.id ? 'is-on' : ''}
-                                  style={{ background: swatch.hex || '#8D949D' }}
-                                  onClick={() => updateSettings(item, { datumNumberColour: swatch.id as PartColour })}
-                                />
-                              ))}
-                            </div>
-                          </div>
+                          {toggle('datumMatchAccent', 'Match each number and line to its datum colour')}
+                          {settings.datumMatchAccent ? (
+                            <p className="hint">Set each datum colour under Element parts. Its number and line follow.</p>
+                          ) : (
+                            swatches('datumNumberColour', 'Number colour')
+                          )}
                         </>
                       ) : null}
 
@@ -850,46 +897,18 @@ export function ElementsInspector({
                             value={settings.bars.length}
                             onChange={(n) => updateSettings(item, { bars: defaultBars(n, settings.bars) })}
                           />
-                          <div className="field">
-                            <span className="label">Height method</span>
-                            <div className="segmented">
-                              {(
-                                [
-                                  ['percent', 'Out of 100%'],
-                                  ['individual', 'Individual height'],
-                                ] as [BarHeightMode, string][]
-                              ).map(([id, label]) => (
-                                <button
-                                  key={id}
-                                  type="button"
-                                  className={settings.barHeightMode === id ? 'is-on' : ''}
-                                  onClick={() => updateSettings(item, { barHeightMode: id })}
-                                >
-                                  {label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <Range
-                            label={`Bar width ${settings.barWidth}%`}
-                            min={8}
-                            max={64}
-                            value={settings.barWidth}
-                            onChange={(n) => updateSettings(item, { barWidth: n })}
-                          />
-                          <div className="segmented">
-                            <button
-                              type="button"
-                              className={settings.barNumberMatchAccent ? 'is-on' : ''}
-                              onClick={() => updateSettings(item, { barNumberMatchAccent: !settings.barNumberMatchAccent })}
-                            >
-                              Match numbers to accent
-                            </button>
-                          </div>
+                          {choice('barHeightMode', 'Height method', [
+                            { id: 'percent', label: 'Out of 100%' },
+                            { id: 'individual', label: 'Individual height' },
+                          ])}
+                          {num('barWidth', 'Bar width', 4, 64, '%')}
+                          {toggle('barNumberMatchAccent', 'Match labels to accent')}
+                          {settings.barNumberMatchAccent ? null : swatches('barNumberColour', 'Label colour')}
+                          <p className="hint">Long labels wrap under their bar. Press Enter for a new line.</p>
                           {settings.bars.map((bar, i) => (
-                            <div className="fact-edit" key={i}>
-                              <input
-                                type="text"
+                            <div className="label-edit" key={i}>
+                              <textarea
+                                rows={2}
                                 value={bar.label}
                                 aria-label={`Bar ${i + 1} label`}
                                 onChange={(e) => {
@@ -938,72 +957,75 @@ export function ElementsInspector({
                               ))}
                             </div>
                           </div>
-                          <Range
-                            label={`Width ${settings.frameWidth}%`}
-                            min={20}
-                            max={100}
-                            value={settings.frameWidth}
-                            onChange={(n) => updateSettings(item, { frameWidth: n })}
-                          />
-                          <Range
-                            label={`Height ${settings.frameHeight}%`}
-                            min={20}
-                            max={100}
-                            value={settings.frameHeight}
-                            onChange={(n) => updateSettings(item, { frameHeight: n })}
-                          />
-                          <Range
-                            label={`Frame thickness ${settings.frameThickness}`}
-                            min={1}
-                            max={18}
-                            value={settings.frameThickness}
-                            onChange={(n) => updateSettings(item, { frameThickness: n })}
-                          />
+                          {num('frameWidth', 'Width', 20, 100, '%')}
+                          {num('frameHeight', 'Height', 20, 100, '%')}
+                          {num('frameThickness', 'Frame thickness', 1, 18)}
+                          {FRAME_SIDES.filter((side) => settings.frameSides[side.id]).map((side) => (
+                            <div key={side.id}>
+                              {alongEdge(
+                                side.id === 'left' || side.id === 'right',
+                                settings.frameSpans[side.id].length,
+                                settings.frameSpans[side.id].start,
+                                ({ length, position }) =>
+                                  updateSettings(item, {
+                                    frameSpans: {
+                                      ...settings.frameSpans,
+                                      [side.id]: {
+                                        length: length ?? settings.frameSpans[side.id].length,
+                                        start: position ?? settings.frameSpans[side.id].start,
+                                      },
+                                    },
+                                  }),
+                                100,
+                                `${side.label} line`,
+                              )}
+                            </div>
+                          ))}
                         </>
                       ) : null}
 
                       {item.kind === 'site-grid' || item.kind === 'north-datum' ? (
                         <>
-                          <Stepper
-                            label="Columns"
-                            min={2}
-                            max={12}
-                            value={settings.gridCols}
-                            onChange={(n) => updateSettings(item, { gridCols: n })}
-                          />
-                          <Stepper
-                            label="Rows"
-                            min={2}
-                            max={12}
-                            value={settings.gridRows}
-                            onChange={(n) => updateSettings(item, { gridRows: n })}
-                          />
+                          {item.kind === 'north-datum' ? choice('northPosition', 'Place N', NORTH_POSITIONS) : null}
+                          {num('gridCols', 'Vertical lines', 2, 12)}
+                          {num('gridRows', 'Horizontal lines', 2, 12)}
+                          <p className="hint">Colour and style the vertical and horizontal lines separately under Element parts.</p>
                         </>
                       ) : null}
 
                       {item.kind === 'podium-tower' ? (
                         <>
-                          <Stepper
-                            label="Towers"
-                            min={1}
-                            max={6}
-                            value={settings.towerCount}
-                            onChange={(n) => updateSettings(item, { towerCount: n })}
-                          />
-                          <Range
-                            label={`Podium width ${settings.podiumWidth}%`}
-                            min={40}
-                            max={100}
-                            value={settings.podiumWidth}
-                            onChange={(n) => updateSettings(item, { podiumWidth: n })}
-                          />
-                          <Range
-                            label={`Tower width ${settings.towerWidth}%`}
-                            min={16}
-                            max={80}
-                            value={settings.towerWidth}
-                            onChange={(n) => updateSettings(item, { towerWidth: n })}
-                          />
+                          {choice('towerLayout', 'Towers', [
+                            { id: 'stacked', label: 'Stacked blocks' },
+                            { id: 'side', label: 'Side by side' },
+                          ])}
+                          {num('towerCount', 'Tower count', 1, MAX_TOWERS)}
+                          {num('towerGap', 'Distance between towers', 0, 24)}
+                          {num('podiumWidth', 'Podium width', 40, 100, '%')}
+                          {num('towerWidth', 'Tower width', 16, 80, '%')}
+                          {num('basementCount', 'Basements', 0, MAX_BASEMENTS)}
+                          <div className="field">
+                            <span className="label with-reset">Each tower {back('Each tower', 'towers')}</span>
+                            {settings.towers.map((tower, i) => {
+                              const change = (partial: Partial<typeof tower>) =>
+                                updateSettings(item, { towers: settings.towers.map((row, index) => (index === i ? { ...row, ...partial } : row)) })
+                              return (
+                                <div className="tower-edit" key={i}>
+                                  <span>{i + 1}</span>
+                                  <select aria-label={`Tower ${i + 1} cantilever`} value={tower.cantilever} onChange={(e) => change({ cantilever: e.target.value as Cantilever })}>
+                                    <option value="none">No cantilever</option>
+                                    <option value="left">Cantilever left</option>
+                                    <option value="right">Cantilever right</option>
+                                  </select>
+                                  <input type="number" min={5} max={60} disabled={tower.cantilever === 'none'} title="Overhang %" aria-label={`Tower ${i + 1} overhang %`} value={tower.overhang} onChange={(e) => change({ overhang: Number(e.target.value) })} />
+                                  {settings.towerLayout === 'side' ? (
+                                    <input type="number" min={10} max={100} title="Height %" aria-label={`Tower ${i + 1} height %`} value={tower.height} onChange={(e) => change({ height: Number(e.target.value) })} />
+                                  ) : null}
+                                </div>
+                              )
+                            })}
+                            <p className="hint">{settings.towerLayout === 'side' ? 'Numbers are overhang %, then height %.' : 'The number is overhang %.'}</p>
+                          </div>
                         </>
                       ) : null}
 
@@ -1016,33 +1038,15 @@ export function ElementsInspector({
                             value={settings.segments.length}
                             onChange={(n) => updateSettings(item, { segments: defaultSegments(n, settings.segments) })}
                           />
-                          <div className="segmented">
-                            <button
-                              type="button"
-                              className={settings.ratioKeepNumbers ? 'is-on' : ''}
-                              onClick={() => updateSettings(item, { ratioKeepNumbers: true })}
-                            >
-                              Keep numbers
-                            </button>
-                            <button
-                              type="button"
-                              className={!settings.ratioKeepNumbers ? 'is-on' : ''}
-                              onClick={() => updateSettings(item, { ratioKeepNumbers: false })}
-                            >
-                              Custom labels
-                            </button>
-                          </div>
-                          <div className="segmented">
-                            <button
-                              type="button"
-                              className={settings.ratioMatchAccent ? 'is-on' : ''}
-                              onClick={() => updateSettings(item, { ratioMatchAccent: !settings.ratioMatchAccent })}
-                            >
-                              Match labels to accent
-                            </button>
-                          </div>
+                          {choice('ratioLabelMode', 'Labels show', [
+                            { id: 'numbers' as RatioLabelMode, label: 'Numbers' },
+                            { id: 'labels' as RatioLabelMode, label: 'Your words' },
+                            { id: 'both' as RatioLabelMode, label: 'Both' },
+                          ])}
+                          {toggle('ratioMatchAccent', 'Match labels to accent')}
+                          <p className="hint">Long labels wrap under their segment. Press Enter for a new line.</p>
                           {settings.segments.map((segment, i) => (
-                            <div className="fact-edit" key={i}>
+                            <div className="label-edit" key={i}>
                               <input
                                 type="number"
                                 min={1}
@@ -1055,15 +1059,18 @@ export function ElementsInspector({
                                   updateSettings(item, { segments })
                                 }}
                               />
-                              <input
-                                type="text"
+                              <textarea
+                                rows={2}
                                 value={segment.label}
                                 aria-label={`Segment ${i + 1} label`}
                                 onChange={(e) => {
                                   const segments = settings.segments.map((row, index) =>
                                     index === i ? { ...row, label: e.target.value } : row,
                                   )
-                                  updateSettings(item, { segments })
+                                  updateSettings(item, {
+                                    segments,
+                                    ratioLabelMode: settings.ratioLabelMode === 'numbers' ? 'labels' : settings.ratioLabelMode,
+                                  })
                                 }}
                               />
                             </div>
@@ -1087,64 +1094,41 @@ export function ElementsInspector({
                             value={settings.fyEnd}
                             onChange={(n) => updateSettings(item, { fyEnd: n, fyStart: Math.min(settings.fyStart, n - 1) })}
                           />
-                          <div className="field">
-                            <span className="label">Highlighted year</span>
-                            <div className="segmented">
-                              {fyList(settings.fyStart, settings.fyEnd).map((year) => (
-                                <button
-                                  key={year}
-                                  type="button"
-                                  className={settings.fyHighlight === year ? 'is-on' : ''}
-                                  onClick={() => updateSettings(item, { fyHighlight: year })}
-                                >
-                                  {fyLabel(year)}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
+                          {choice('fyHighlight', 'Highlighted year', [
+                            { id: 0, label: 'None' },
+                            ...fyList(settings.fyStart, settings.fyEnd).map((year) => ({ id: year, label: fyLabel(year) })),
+                          ])}
+                          <p className="hint">The highlighted year takes the colour you give its marker under Element parts.</p>
+                          {choice('axisDirection', 'Axis runs', [
+                            { id: 'horizontal', label: 'Horizontal' },
+                            { id: 'vertical', label: 'Vertical' },
+                          ])}
+                          {num('axisSpacing', 'Distance between years', 20, 250, '%')}
+                          {swatches('axisLabelColour', 'Year colour')}
+                          {toggle('axisLabelMatch', 'Years follow their marker colours')}
+                          {toggle('axisLineOn', 'Connecting line')}
+                          {settings.axisLineOn ? num('axisLineWeight', 'Line thickness', 1, 12) : null}
                         </>
                       ) : null}
 
                       {item.kind === 'registration-grid' ? (
                         <>
-                          <div className="field">
-                            <span className="label">Accent side</span>
-                            <div className="segmented">
-                              {ACCENT_SIDES.map((side) => (
-                                <button
-                                  key={side.id}
-                                  type="button"
-                                  className={settings.accentSide === side.id ? 'is-on' : ''}
-                                  onClick={() => updateSettings(item, { accentSide: side.id as AccentSide })}
-                                >
-                                  {side.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <Range
-                            label={`Accent length ${settings.accentLength}%`}
-                            min={8}
-                            max={100}
-                            value={settings.accentLength}
-                            onChange={(n) => updateSettings(item, { accentLength: n })}
-                          />
-                          <Stepper
-                            label="Columns"
-                            min={2}
-                            max={12}
-                            value={settings.regCols}
-                            onChange={(n) => updateSettings(item, { regCols: n })}
-                          />
-                          <Stepper
-                            label="Rows"
-                            min={2}
-                            max={12}
-                            value={settings.regRows}
-                            onChange={(n) => updateSettings(item, { regRows: n })}
-                          />
+                          {choice('accentSide', 'Accent side', ACCENT_SIDES)}
+                          {alongEdge(
+                            settings.accentSide === 'left' || settings.accentSide === 'right',
+                            settings.accentLength,
+                            settings.accentPosition,
+                            ({ length, position }) =>
+                              updateSettings(item, { accentLength: length ?? settings.accentLength, accentPosition: position ?? settings.accentPosition }),
+                            32,
+                            'Accent line',
+                          )}
+                          {num('regCols', 'Vertical lines', 2, 12)}
+                          {num('regRows', 'Horizontal lines', 2, 12)}
                         </>
                       ) : null}
+
+                      {NO_LABELS.includes(item.kind) ? null : num('labelSize', 'Text size', 50, 400, '%')}
                     </MiniAccordion>
 
                     {parts.length > 0 ? (
@@ -1168,15 +1152,28 @@ export function ElementsInspector({
                               <button type="button" className="ghost" onClick={() => onLayout({ selectedPart: partId, selectedElementId: item.id })}>
                                 {part.id === 'window-selected' ? selectedLocal || 'Selected window' : part.label}
                               </button>
+                              <ResetButton
+                                label={part.label}
+                                show={[doc.layout.partColours, doc.layout.partStyles, doc.layout.partMirrors].some((map) => partId in map)}
+                                onClick={() => {
+                                  const without = <T,>(map: Record<string, T>) =>
+                                    Object.fromEntries(Object.entries(map).filter(([key]) => key !== partId)) as Record<string, T>
+                                  onLayout({
+                                    partColours: without(doc.layout.partColours),
+                                    partStyles: without(doc.layout.partStyles),
+                                    partMirrors: without(doc.layout.partMirrors),
+                                  })
+                                }}
+                              />
                               <div className="segmented">
                                 {PART_STYLES.map((style) => (
                                   <button
                                     key={style.id}
                                     type="button"
-                                    className={styleForPart(doc.layout, partId) === style.id ? 'is-on' : ''}
+                                    className={styleForPart(doc.layout, partId, defaultPartStyle(localId)) === style.id ? 'is-on' : ''}
                                     onClick={() =>
                                       onLayout({
-                                        partStyles: { ...doc.layout.partStyles, [partId]: style.id as PartStyle },
+                                        partStyles: { ...doc.layout.partStyles, [partId]: style.id },
                                         selectedPart: partId,
                                       })
                                     }
@@ -1195,19 +1192,36 @@ export function ElementsInspector({
                                     style={{ background: swatch.hex || '#8D949D' }}
                                     onClick={() =>
                                       onLayout({
-                                        partColours: { ...doc.layout.partColours, [partId]: swatch.id as PartColour },
+                                        partColours: { ...doc.layout.partColours, [partId]: swatch.id },
                                         selectedPart: partId,
                                       })
                                     }
                                   />
                                 ))}
                               </div>
+                              {styleForPart(doc.layout, partId, defaultPartStyle(localId)) === 'striped' ? (
+                                <div className="toggle-row">
+                                  <button
+                                    type="button"
+                                    className={mirrorForPart(doc.layout, partId) ? 'is-on' : ''}
+                                    aria-pressed={mirrorForPart(doc.layout, partId)}
+                                    onClick={() =>
+                                      onLayout({
+                                        partMirrors: { ...doc.layout.partMirrors, [partId]: !mirrorForPart(doc.layout, partId) },
+                                        selectedPart: partId,
+                                      })
+                                    }
+                                  >
+                                    Mirror stripes
+                                  </button>
+                                </div>
+                              ) : null}
                             </div>
                           )
                         })}
                       </div>
                     ) : null}
-                    <p className="hint">{template.code} · drag this element on the page, or use the sliders.</p>
+                    <p className="hint">{template.code} · drag this element on the page, move the sliders or type a number.</p>
                   </div>
                 ) : null}
               </section>

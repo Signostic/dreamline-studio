@@ -24,6 +24,14 @@ npm run preview
 
 The production build uses the GitHub Pages base path `/dreamline-studio/`. Preview is available at `http://127.0.0.1:4173/dreamline-studio/`.
 
+## Editing
+
+- **Elements:** type an exact position, scale (10 to 800%) or angle. Each control and part has its own reset, and each element can go back to its starting preset or to the design guidelines. Striped parts can be mirrored.
+- **Background photo:** the skewed aperture and twin photo reveals can treat the part of the page photo under them, at any opacity.
+- **Copy:** drag to move, Shift-click to select several, hold Shift to keep a straight line, hold Alt to turn off snapping, double-click to edit. Size, alignment and spacing are in the Copy tab.
+- **Word import:** Smart Compose turns a `.docx` file into a report. The file is read in the browser and is not uploaded.
+- **Export:** double pages can stay whole or split into single pages. Word export offers editable text or exact page pictures.
+
 ## GitHub Pages
 
 Pushes to `main` (and manual `workflow_dispatch` runs) build `dist/` and deploy it with GitHub Actions. In the repository, set **Settings → Pages → Source** to **GitHub Actions** so the first deploy can publish.

@@ -5,6 +5,7 @@ import type {
   GraphicCorner,
   LayoutState,
 } from '../types'
+import { partsOfElement } from './partMaps'
 import { cloneSettings, defaultSettings, normaliseSettings } from './elementSettings'
 
 export const ELEMENT_KINDS: { id: ArchElementKind; label: string }[] = [
@@ -18,7 +19,6 @@ export const ELEMENT_KINDS: { id: ArchElementKind; label: string }[] = [
   { id: 'pull-quote', label: 'Pull-quote anchor' },
   { id: 'site-grid', label: 'Site-grid overlay' },
   { id: 'l-frame', label: 'Hairline frame' },
-  { id: 'stepped-facade', label: 'Stepped facade' },
   { id: 'north-datum', label: 'North datum' },
   { id: 'podium-tower', label: 'Podium and tower massing' },
   { id: 'ratio-split', label: '100% ratio split bar' },
@@ -36,8 +36,14 @@ export const SNAP_POSITIONS: { id: string; label: string; x: number; y: number }
   { id: 'lower-right', label: 'Bottom right', x: 82, y: 82 },
 ]
 
+export const POSITION_MIN = -50
+export const POSITION_MAX = 150
+export const SCALE_MIN = 10
+export const SCALE_MAX = 800
+
 const LEGACY_KIND: Record<string, ArchElementKind | null> = {
   'skyline-section': 'massing-bars',
+  'stepped-facade': 'massing-bars',
   'giant-metric': null,
 }
 
@@ -64,16 +70,27 @@ export function makeLayer(
   partial?: Partial<ArchElementLayer>,
   layout?: LayoutState,
 ): ArchElementLayer {
-  return {
+  const layer: ArchElementLayer = {
     id: partial?.id ?? `el-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     kind,
-    x: clamp(partial?.x ?? 78, 0, 100),
-    y: clamp(partial?.y ?? 78, 0, 100),
-    scale: clamp(partial?.scale ?? 100, 35, 200),
+    x: clamp(partial?.x ?? 78, POSITION_MIN, POSITION_MAX),
+    y: clamp(partial?.y ?? 78, POSITION_MIN, POSITION_MAX),
+    scale: clamp(partial?.scale ?? 100, SCALE_MIN, SCALE_MAX),
     angle: clamp(partial?.angle ?? 0, -180, 180),
     hidden: Boolean(partial?.hidden),
     settings: normaliseSettings(kind, partial?.settings ?? defaultSettings(kind, layout), layout),
   }
+  layer.initial = partial?.initial ?? {
+    x: layer.x,
+    y: layer.y,
+    scale: layer.scale,
+    angle: layer.angle,
+    settings: cloneSettings(layer.settings),
+    partColours: partsOfElement(layout?.partColours, layer.id),
+    partStyles: partsOfElement(layout?.partStyles, layer.id),
+    partMirrors: partsOfElement(layout?.partMirrors, layer.id),
+  }
+  return layer
 }
 
 export function cloneLayers(layers: ArchElementLayer[]): ArchElementLayer[] {

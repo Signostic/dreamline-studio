@@ -1,13 +1,18 @@
 import type { CSSProperties } from 'react'
 import type { PartStyle } from '../types'
 
-export function stripePatternId(partId: string, colour: string): string {
+export function stripePatternId(partId: string, colour: string, mirrored = false): string {
   const safePart = partId.replace(/[^a-zA-Z0-9_-]/g, '_')
   const safeColour = colour.replace(/[^a-zA-Z0-9]/g, '')
-  return `stripe-${safePart}-${safeColour}`
+  return `stripe-${safePart}-${safeColour}${mirrored ? '-m' : ''}`
 }
 
-export function htmlPartPaint(style: PartStyle, colour: string): CSSProperties {
+/** Stripes lean one way by default, and the other way when mirrored. */
+export function stripeAngle(mirrored: boolean): number {
+  return mirrored ? 45 : -45
+}
+
+export function htmlPartPaint(style: PartStyle, colour: string, mirrored = false): CSSProperties {
   if (style === 'outlined') {
     return {
       background: 'transparent',
@@ -18,7 +23,7 @@ export function htmlPartPaint(style: PartStyle, colour: string): CSSProperties {
   if (style === 'striped') {
     return {
       backgroundColor: 'transparent',
-      backgroundImage: `repeating-linear-gradient(-45deg, ${colour} 0 5px, transparent 5px 10px)`,
+      backgroundImage: `repeating-linear-gradient(${stripeAngle(mirrored)}deg, ${colour} 0 5px, transparent 5px 10px)`,
       border: `1.5px solid ${colour}`,
       boxSizing: 'border-box',
     }

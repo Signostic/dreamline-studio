@@ -54,44 +54,62 @@ export async function exportWebp(node: HTMLElement, filename: string): Promise<B
   return blob
 }
 
-function pageMm(size: SizeSpec): { w: number; h: number } {
+export type SpreadMode = 'double' | 'single'
+export type ExportPage = { node: HTMLElement; size: SizeSpec }
+export type Sheet = { dataUrl: string; w: number; h: number }
+
+export function pageMm(size: SizeSpec): { w: number; h: number } {
   if (size.widthMm && size.heightMm) return { w: size.widthMm, h: size.heightMm }
   return { w: (size.width / 96) * 25.4, h: (size.height / 96) * 25.4 }
 }
 
-export async function exportPdf(
-  node: HTMLElement,
-  size: SizeSpec,
-  filename: string,
-): Promise<void> {
-  const dataUrl = await capturePng(node, 2)
-  const { w, h } = pageMm(size)
-  const pdf = new jsPDF({
-    orientation: w >= h ? 'landscape' : 'portrait',
-    unit: 'mm',
-    format: [w, h],
-    compress: true,
-  })
-  pdf.addImage(dataUrl, 'PNG', 0, 0, w, h, undefined, 'FAST')
-  pdf.save(filename)
+export function isSpread(size: SizeSpec): boolean {
+  return size.id === 'a4-spread'
 }
 
-export async function exportPdfPages(
-  nodes: HTMLElement[],
-  size: SizeSpec,
-  filename: string,
-): Promise<void> {
-  const { w, h } = pageMm(size)
-  const pdf = new jsPDF({
-    orientation: w >= h ? 'landscape' : 'portrait',
-    unit: 'mm',
-    format: [w, h],
-    compress: true,
-  })
-  for (let i = 0; i < nodes.length; i += 1) {
-    const dataUrl = await capturePng(nodes[i], 2)
-    if (i > 0) pdf.addPage([w, h], w >= h ? 'landscape' : 'portrait')
-    pdf.addImage(dataUrl, 'PNG', 0, 0, w, h, undefined, 'FAST')
+export async function loadImage(src: string): Promise<HTMLImageElement> {
+  const image = new Image()
+  image.src = src
+  await image.decode()
+  return image
+}
+
+export function cropImage(image: HTMLImageElement, x: number, y: number, w: number, h: number): string {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(w))
+  canvas.height = Math.max(1, Math.round(h))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Could not prepare the page image.')
+  ctx.drawImage(image, x, y, w, h, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/png')
+}
+
+/** Captures each page at its own size. A double page stays whole, or becomes its left and right pages. */
+export async function captureSheets(pages: ExportPage[], spreads: SpreadMode): Promise<Sheet[]> {
+  const sheets: Sheet[] = []
+  for (const page of pages) {
+    const dataUrl = await capturePng(page.node, 2)
+    const { w, h } = pageMm(page.size)
+    if (spreads === 'single' && isSpread(page.size)) {
+      const image = await loadImage(dataUrl)
+      const half = image.naturalWidth / 2
+      sheets.push({ dataUrl: cropImage(image, 0, 0, half, image.naturalHeight), w: w / 2, h })
+      sheets.push({ dataUrl: cropImage(image, half, 0, half, image.naturalHeight), w: w / 2, h })
+    } else {
+      sheets.push({ dataUrl, w, h })
+    }
   }
+  return sheets
+}
+
+export async function exportPdfPages(pages: ExportPage[], filename: string, spreads: SpreadMode = 'double'): Promise<void> {
+  const sheets = await captureSheets(pages, spreads)
+  if (sheets.length === 0) return
+  const turn = (sheet: Sheet) => (sheet.w >= sheet.h ? 'landscape' : 'portrait')
+  const pdf = new jsPDF({ orientation: turn(sheets[0]), unit: 'mm', format: [sheets[0].w, sheets[0].h], compress: true })
+  sheets.forEach((sheet, i) => {
+    if (i > 0) pdf.addPage([sheet.w, sheet.h], turn(sheet))
+    pdf.addImage(sheet.dataUrl, 'PNG', 0, 0, sheet.w, sheet.h, undefined, 'FAST')
+  })
   pdf.save(filename)
 }

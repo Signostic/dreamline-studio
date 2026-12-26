@@ -38,7 +38,30 @@ export type PhotoTreatment = 'original' | 'duotone' | 'monochrome' | 'grade' | '
 export type BarHeightMode = 'percent' | 'individual'
 export type AccentSide = 'left' | 'right' | 'top' | 'bottom'
 export type FrameSide = 'top' | 'right' | 'bottom' | 'left'
-export type PhotoFollow = 'background' | 'library'
+/** 'background' fits the page photo to the shape. 'backdrop' treats the page photo in place, where the shape sits. */
+export type PhotoFollow = 'background' | 'library' | 'backdrop'
+export type TwinLayout = 'side' | 'stacked'
+export type NorthPosition =
+  | 'top'
+  | 'upper-right'
+  | 'right'
+  | 'lower-right'
+  | 'bottom'
+  | 'lower-left'
+  | 'left'
+  | 'upper-left'
+export type TowerLayout = 'stacked' | 'side'
+export type Cantilever = 'none' | 'left' | 'right'
+export type TowerSpec = {
+  /** Height out of 100, used when towers stand side by side. */
+  height: number
+  cantilever: Cantilever
+  /** How far the block projects, as a share of its own width. */
+  overhang: number
+}
+export type RatioLabelMode = 'numbers' | 'labels' | 'both'
+export type FactDirection = 'stack' | 'row'
+export type EdgeSpan = { length: number; start: number }
 export type LotStyle = 'angled' | 'flat'
 export type SlotId = 'headline' | 'subhead' | 'body' | 'hero' | 'caption' | 'footer' | 'logo'
 export type PartStyle = 'solid' | 'striped' | 'outlined'
@@ -114,6 +137,14 @@ export type ElementSettings = {
   photoB: ElementPhotoRef
   samePhoto: boolean
   photoRotate: number
+  photoOpacity: number
+  twinLayout: TwinLayout
+  twinSizeA: number
+  twinSizeB: number
+  twinMirrorA: boolean
+  twinMirrorB: boolean
+  twinGap: number
+  labelSize: number
   photoTreatment: PhotoTreatment
   treatmentColour: PartColour
   borderOn: boolean
@@ -128,7 +159,9 @@ export type ElementSettings = {
   barSide: AccentSide
   barLength: number
   barThickness: number
-  barOffset: number
+  /** 0 starts the bar at the left or top corner, 100 ends it at the right or bottom corner. */
+  barPosition: number
+  barGap: number
   datumMatchAccent: boolean
   datumNumberColour: PartColour
   bars: MassingBar[]
@@ -140,19 +173,39 @@ export type ElementSettings = {
   frameWidth: number
   frameHeight: number
   frameThickness: number
+  frameSpans: Record<FrameSide, EdgeSpan>
   gridCols: number
   gridRows: number
+  northPosition: NorthPosition
   towerCount: number
   podiumWidth: number
   towerWidth: number
+  towerLayout: TowerLayout
+  towerGap: number
+  towers: TowerSpec[]
+  basementCount: number
   segments: RatioSegment[]
   ratioMatchAccent: boolean
-  ratioKeepNumbers: boolean
+  ratioLabelMode: RatioLabelMode
   fyStart: number
   fyEnd: number
+  /** 0 means no highlighted year. */
   fyHighlight: number
+  axisDirection: 'horizontal' | 'vertical'
+  axisLineOn: boolean
+  axisLineWeight: number
+  axisSpacing: number
+  axisLabelColour: PartColour
+  axisLabelMatch: boolean
   accentSide: AccentSide
   accentLength: number
+  accentPosition: number
+  factRuleSide: AccentSide
+  factRuleLength: number
+  factRulePosition: number
+  factDirection: FactDirection
+  /** 0 spreads the facts evenly. */
+  factGap: number
   regCols: number
   regRows: number
 }
@@ -166,6 +219,29 @@ export type ArchElementLayer = {
   angle: number
   hidden: boolean
   settings: ElementSettings
+  initial?: LayerSnapshot
+}
+
+/** How the element looked when it was placed, so it can be put back. */
+export type LayerSnapshot = {
+  x: number
+  y: number
+  scale: number
+  angle: number
+  settings: ElementSettings
+  partColours: Record<string, PartColour>
+  partStyles: Record<string, PartStyle>
+  partMirrors: Record<string, boolean>
+}
+
+/** Placement of one piece of copy, relative to where the template sets it. */
+export type CopyStyle = {
+  /** Shift across, as a percentage of the page width. */
+  dx: number
+  /** Shift down, as a percentage of the page height. */
+  dy: number
+  /** Type size, as a percentage of the template size. */
+  size: number
 }
 
 export type SizeSpec = {
@@ -251,6 +327,8 @@ export type LayoutState = {
   lotStyle: LotStyle
   partColours: Record<string, PartColour>
   partStyles: Record<string, PartStyle>
+  partMirrors: Record<string, boolean>
+  copyStyles: Record<string, CopyStyle>
   selectedPart: string
   giantColour: GiantColour
   lots: LandLot[]

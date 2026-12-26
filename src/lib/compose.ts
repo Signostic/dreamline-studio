@@ -1,6 +1,6 @@
 import { COMPANY, PROJECTS } from '../data/copy'
 import { cloneLots, makeLots, WEEDON_LOTS } from './lots'
-import type { LandLot, Surface } from '../types'
+import type { LandLot, LayoutState, PhotoState, Surface } from '../types'
 
 export type ComposeFormat = 'report' | 'brochure' | 'social' | 'single'
 
@@ -29,6 +29,10 @@ export type ComposePage = {
   surface: Surface
   copy: Record<string, string>
   lots?: LandLot[]
+  photos?: PhotoState[]
+  layout?: Partial<LayoutState>
+  /** Leave out the template's sample wording, so only the supplied text appears. */
+  clean?: boolean
   reason: string
   title: string
 }
@@ -414,6 +418,28 @@ export function composeDocument(raw: string, format: ComposeFormat): ComposePage
 
   if (format === 'single') return pages.slice(0, 1)
   return pages
+}
+
+export function composeCover(title: string, descriptor: string): ComposePage {
+  return {
+    templateId: 'B07',
+    surface: 'basalt',
+    // The logo rule for documents hides the cover's own name line, so the name goes in the descriptor.
+    copy: { mainLine: title, name: COMPANY.name, descriptor: [descriptor, COMPANY.name].filter(Boolean).join(' · ') },
+    clean: true,
+    reason: 'The document title becomes a plain-type cover, with the company name and no logo.',
+    title,
+  }
+}
+
+export function composeClose(): ComposePage {
+  return {
+    templateId: 'R25',
+    surface: 'cobalt',
+    copy: {},
+    reason: 'A closing page is added so the logo appears once, at the end.',
+    title: 'Start a conversation',
+  }
 }
 
 export function defaultLotsFromText(text: string): LandLot[] {

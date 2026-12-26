@@ -1,6 +1,8 @@
 import { useRef, type PointerEvent } from 'react'
 import { ArchGraphic } from './ArchElements'
+import { elementBase } from '../lib/apertures'
 import { useCanvas } from '../lib/canvas'
+import { POSITION_MAX, POSITION_MIN } from '../lib/elements'
 import type { PhotoState, SizeSpec, StudioDoc, Surface } from '../types'
 
 export function ElementLayers({
@@ -39,8 +41,8 @@ export function ElementLayers({
     const rect = board.getBoundingClientRect()
     const px = ((event.clientX - rect.left) / rect.width) * 100
     const py = ((event.clientY - rect.top) / rect.height) * 100
-    const x = Math.max(0, Math.min(100, px - drag.current.dx))
-    const y = Math.max(0, Math.min(100, py - drag.current.dy))
+    const x = Math.max(POSITION_MIN, Math.min(POSITION_MAX, px - drag.current.dx))
+    const y = Math.max(POSITION_MIN, Math.min(POSITION_MAX, py - drag.current.dy))
     if (Math.abs(x - (layout.elements.find((item) => item.id === drag.current?.id)?.x ?? x)) > 0.4) {
       drag.current.moved = true
     }
@@ -55,13 +57,11 @@ export function ElementLayers({
     <>
       {layout.elements.map((layer) => {
         if (layer.hidden) return null
-        const selected = canvas?.interactive && layout.selectedElementId === layer.id
-        const width = Math.min(size.width * 0.34, 360) * (layer.scale / 100)
-        const height = width * 0.92
+        const { w: width, h: height } = elementBase(size.width)
         return (
           <div
             key={layer.id}
-            className={`element-layer${selected ? ' is-selected' : ''}`}
+            className="element-layer"
             data-element-id={layer.id}
             onPointerDown={(event) => onPointerDown(event, layer.id)}
             onPointerMove={onPointerMove}
@@ -72,7 +72,7 @@ export function ElementLayers({
               top: `${layer.y}%`,
               width,
               height,
-              transform: `translate(-50%, -50%) rotate(${layer.angle}deg)`,
+              transform: `translate(-50%, -50%) rotate(${layer.angle}deg) scale(${layer.scale / 100})`,
               zIndex: 6,
               cursor: canvas?.interactive ? 'grab' : 'default',
             }}

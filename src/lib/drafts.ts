@@ -1,3 +1,4 @@
+import { hydrateDoc } from './layout'
 import type { Draft, StudioDoc } from '../types'
 
 const KEY = 'dreamline-studio-drafts'
@@ -7,7 +8,9 @@ export function loadDrafts(): Draft[] {
     const raw = localStorage.getItem(KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw) as Draft[]
-    return Array.isArray(parsed) ? parsed : []
+    return Array.isArray(parsed)
+      ? parsed.map((draft) => ({ ...draft, doc: hydrateDoc(draft.doc) }))
+      : []
   } catch {
     return []
   }

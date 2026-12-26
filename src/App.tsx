@@ -11,14 +11,21 @@ import {
   photoFromLibrary,
 } from './data/photos'
 import { BELIEF_LINES, BELIEFS, checkCopy, stripTitleStop } from './lib/brand'
-import { mergeLayout } from './lib/layout'
+import { hydrateDoc, mergeLayout, recommendedAccent } from './lib/layout'
+import { copyDefaultsFor, moveItem, reindexCopy, slotsFor } from './lib/copySlots'
+import { cloneLots, formatM2, LOT_PRESETS, makeLots, totalSqm } from './lib/lots'
+import { deleteCopyPreset, loadCopyPresets, upsertCopyPreset } from './lib/presets'
+import { ARCH_ELEMENTS } from './components/ArchElements'
 import { deleteDraft, duplicateDraft, loadDrafts, upsertDraft } from './lib/drafts'
 import { exportPdf, exportPdfPages, exportPng } from './lib/export'
 import type {
+  AccentChoice,
   Category,
+  CopyPreset,
   Draft,
   LayoutState,
   LibraryPhoto,
+  LotColour,
   PhotoState,
   StudioDoc,
   Surface,
@@ -64,6 +71,7 @@ function makeDoc(templateId: string): StudioDoc {
     sizeId: template.defaultSize,
     surface: template.defaultSurface,
     accent: false,
+    accentChoice: 'off',
     photos: template.defaultPhotoIds
       ? photosFromIds(template.defaultPhotoIds, Math.max(template.photoSlots, 1))
       : defaultPhotos(Math.max(template.photoSlots, 1)),
@@ -75,7 +83,7 @@ function makeDoc(templateId: string): StudioDoc {
       }
       return layout
     })(),
-    copy: { ...template.defaultCopy },
+    copy: copyDefaultsFor(template, mergeLayout(template.defaultLayout)),
   }
 }
 
@@ -98,6 +106,9 @@ export default function App() {
   const [library, setLibrary] = useState<LibraryPhoto[]>(EVENING_PHOTOS)
   const [drafts, setDrafts] = useState<Draft[]>(() => loadDrafts())
   const [draftName, setDraftName] = useState('Sky Gardens window')
+  const [copyPresets, setCopyPresets] = useState<CopyPreset[]>(() => loadCopyPresets())
+  const [presetName, setPresetName] = useState('My Dreamline copy')
+  const [focusKey, setFocusKey] = useState('')
   const [status, setStatus] = useState('')
   const [greyWarn, setGreyWarn] = useState('')
   const [over, setOver] = useState(false)
@@ -109,12 +120,29 @@ export default function App() {
   const [offlineReady, setOfflineReady] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
 
+  useEffect(() => {
+    if (!focusKey || tab !== 'copy') return
+    const field = document.getElementById(focusKey)
+    field?.focus()
+    field?.scrollIntoView({ block: 'nearest' })
+  }, [focusKey, tab])
+
   const template = templateById(doc.templateId)
   const size = displaySize(doc)
   const exportSize = sizeById(template, doc.sizeId)
   const photo = doc.photos[slot] ?? doc.photos[0]
-  const titleKeys = template.slots.filter((s) => s.kind === 'title').map((s) => s.key)
+  const copySlots = slotsFor(template, doc.layout)
+  const titleKeys = copySlots.filter((s) => s.kind === 'title').map((s) => s.key)
   const flags = checkCopy(doc.copy, titleKeys)
+  const lotTemplate =
+    template.recipe?.family === 'lot-bars' ||
+    template.recipe?.family === 'lot-divider' ||
+    template.id === 'S03' ||
+    template.id === 'B05' ||
+    template.id === 'L01' ||
+    template.id === 'R13' ||
+    doc.layout.archElement === 'lot-grid' ||
+    doc.layout.drawing
 
   const needle = query.trim().toLowerCase()
   const visible = TEMPLATES.filter((t) => {
@@ -389,6 +417,27 @@ export default function App() {
                 doc={doc}
                 interactive
                 onPan={(i, x, y) => patchPhoto(i, { focalX: x, focalY: y })}
+                onCopy={patchCopy}
+                onSelectCopy={(key) => {
+                  setFocusKey(key)
+                  setTab('copy')
+                }}
+                onAccentTarget={(target, index) =>
+                  patchLayout({ accentTarget: target, accentIndex: index })
+                }
+                onLotClick={(index) => {
+                  const lots = cloneLots(doc.layout.lots)
+                  if (!lots[index]) return
+                  lots[index] = {
+                    ...lots[index],
+                    colour: lots[index].colour === 'accent' ? 'default' : 'accent',
+                  }
+                  patchLayout({ lots, accentTarget: 'lot', accentIndex: index })
+                  if (doc.accentChoice === 'off') {
+                    const next = recommendedAccent(doc.surface)
+                    patch({ accent: true, accentChoice: next })
+                  }
+                }}
               />
             </div>
           </div>
@@ -534,7 +583,15 @@ export default function App() {
                       key={s}
                       type="button"
                       className={doc.surface === s ? 'is-on' : ''}
-                      onClick={() => patch({ surface: s as Surface })}
+                      onClick={() => {
+                        const surface = s as Surface
+                        const next: Partial<StudioDoc> = { surface }
+                        if (doc.accentChoice === 'coral' || doc.accentChoice === 'lamp') {
+                          next.accentChoice = recommendedAccent(surface)
+                          next.accent = true
+                        }
+                        patch(next)
+                      }}
                     >
                       {s === 'paper' ? 'Paper' : s === 'basalt' ? 'Basalt' : s === 'cobalt' ? 'Cobalt' : s === 'mist' ? 'Mist' : 'White'}
                     </button>
@@ -545,25 +602,261 @@ export default function App() {
                 <div className="field">
                   <span className="label">Accent, 1 to 4%</span>
                   <div className="choice-row">
-                    <button
-                      type="button"
-                      className={!doc.accent ? 'is-on' : ''}
-                      onClick={() => patch({ accent: false })}
-                    >
-                      Off
-                    </button>
-                    <button
-                      type="button"
-                      className={doc.accent ? 'is-on' : ''}
-                      onClick={() => patch({ accent: true })}
-                    >
-                      {doc.surface === 'paper' || doc.surface === 'mist' || doc.surface === 'white'
-                        ? 'Deep coral'
-                        : 'Lamp'}
-                    </button>
+                    {(
+                      [
+                        ['off', 'Off'],
+                        ['coral', 'Deep coral'],
+                        ['lamp', 'Lamp'],
+                        ['cobalt', 'Cobalt'],
+                      ] as [AccentChoice, string][]
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={doc.accentChoice === id ? 'is-on' : ''}
+                        onClick={() => patch({ accentChoice: id, accent: id !== 'off' })}
+                      >
+                        {label}
+                      </button>
+                    ))}
                   </div>
+                  <p className="hint">
+                    Deep coral suits Paper and Mist. Lamp suits Basalt and Cobalt. Use one accent at a
+                    time, never in the logo or headings. Click a window, lot, stage or frame on the
+                    artboard to place it.
+                  </p>
+                  <Choice
+                    label="Accent target"
+                    value={doc.layout.accentTarget}
+                    options={[
+                      ['auto', 'Auto'],
+                      ['window', 'Building window'],
+                      ['lot', 'Land lot'],
+                      ['stage', 'Milestone stage'],
+                      ['stat', 'Stat / bar'],
+                      ['frame', 'Frame edge'],
+                      ['datum', 'Datum marker'],
+                      ['rule', 'Accent rule'],
+                    ]}
+                    onChange={(v) => patchLayout({ accentTarget: v as LayoutState['accentTarget'] })}
+                  />
+                  {doc.layout.accentTarget === 'window' || doc.layout.accentTarget === 'lot' || doc.layout.accentTarget === 'stage' ? (
+                    <Range
+                      label={`Target ${doc.layout.accentIndex + 1}`}
+                      min={1}
+                      max={
+                        doc.layout.accentTarget === 'lot'
+                          ? doc.layout.lots.length
+                          : doc.layout.accentTarget === 'stage'
+                            ? doc.layout.stages
+                            : 8
+                      }
+                      value={doc.layout.accentIndex + 1}
+                      onChange={(n) => patchLayout({ accentIndex: n - 1 })}
+                    />
+                  ) : null}
                 </div>
               ) : null}
+
+              <Choice
+                label="Type scale"
+                value={doc.layout.typeScale}
+                options={[
+                  ['compact', 'Compact'],
+                  ['standard', 'Standard'],
+                  ['large', 'Large'],
+                  ['hero', 'Hero'],
+                ]}
+                onChange={(v) => patchLayout({ typeScale: v as LayoutState['typeScale'] })}
+              />
+              <Choice
+                label="Text alignment"
+                value={doc.layout.textAlign}
+                options={[
+                  ['left', 'Left'],
+                  ['centre', 'Centre'],
+                  ['right', 'Right'],
+                ]}
+                onChange={(v) => patchLayout({ textAlign: v as LayoutState['textAlign'], align: v as LayoutState['align'] })}
+              />
+              <div className="field">
+                <span className="label">Visible slots</span>
+                <div className="choice-row">
+                  {(
+                    [
+                      ['showSubtitle', 'Subtitle'],
+                      ['showCaption', 'Caption'],
+                      ['showFooter', 'Footer'],
+                      ['showLegal', 'Legal'],
+                      ['showLogo', 'Logo'],
+                    ] as [keyof LayoutState, string][]
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={doc.layout[key] ? 'is-on' : ''}
+                      onClick={() => patchLayout({ [key]: !doc.layout[key] } as Partial<LayoutState>)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="field">
+                <span className="label">Architectural elements</span>
+                <div className="choice-row">
+                  {ARCH_ELEMENTS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={doc.layout.archElement === item.id ? 'is-on' : ''}
+                      onClick={() =>
+                        patchLayout({
+                          archElement: item.id,
+                          graphic: item.id !== 'none',
+                          drawing: item.id === 'lot-grid' ? true : doc.layout.drawing,
+                          graphicCorner:
+                            item.id === 'none'
+                              ? doc.layout.graphicCorner
+                              : template.photoSlots > 0
+                                ? 'upper-right'
+                                : doc.layout.graphicCorner === 'off'
+                                  ? 'lower-right'
+                                  : doc.layout.graphicCorner,
+                        })
+                      }
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {doc.layout.archElement === 'building' ? (
+                <>
+                  <Range
+                    label={`Building floors ${doc.layout.buildingFloors}`}
+                    min={2}
+                    max={6}
+                    value={doc.layout.buildingFloors}
+                    onChange={(n) => patchLayout({ buildingFloors: n })}
+                  />
+                  <Range
+                    label={`Building bays ${doc.layout.buildingBays}`}
+                    min={1}
+                    max={2}
+                    value={doc.layout.buildingBays}
+                    onChange={(n) => patchLayout({ buildingBays: n })}
+                  />
+                </>
+              ) : null}
+
+              <Choice
+                label="Graphic corner"
+                value={doc.layout.graphicCorner}
+                options={[
+                  ['upper-left', 'Top left'],
+                  ['upper-right', 'Top right'],
+                  ['lower-left', 'Bottom left'],
+                  ['lower-right', 'Bottom right'],
+                  ['off', 'Off'],
+                ]}
+                onChange={(v) =>
+                  patchLayout({
+                    graphicCorner: v as LayoutState['graphicCorner'],
+                    graphic: v !== 'off',
+                  })
+                }
+              />
+
+              {lotTemplate ? (
+                <div className="field">
+                  <span className="label">Smart land lots</span>
+                  <div className="choice-row" style={{ marginBottom: 8 }}>
+                    {LOT_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => patchLayout({ lots: cloneLots(preset.lots), drawing: true })}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchLayout({
+                          lots: makeLots(doc.layout.lots.length + 1, doc.layout.lots),
+                        })
+                      }
+                    >
+                      Add lot
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchLayout({
+                          lots: doc.layout.lots.slice(0, Math.max(1, doc.layout.lots.length - 1)),
+                        })
+                      }
+                    >
+                      Remove lot
+                    </button>
+                  </div>
+                  <p className="hint">
+                    {doc.layout.lots.length} lots, {formatM2(totalSqm(doc.layout.lots))} total. Bar
+                    lengths follow each lot’s m².
+                  </p>
+                  {doc.layout.lots.map((lot, i) => (
+                    <div className="lot-edit" key={lot.id}>
+                      <input
+                        type="text"
+                        value={lot.label}
+                        aria-label={`Lot ${i + 1} label`}
+                        onChange={(e) => {
+                          const lots = cloneLots(doc.layout.lots)
+                          lots[i] = { ...lots[i], label: e.target.value }
+                          patchLayout({ lots })
+                        }}
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={lot.sqm}
+                        aria-label={`Lot ${i + 1} m²`}
+                        onChange={(e) => {
+                          const lots = cloneLots(doc.layout.lots)
+                          lots[i] = { ...lots[i], sqm: Number(e.target.value) }
+                          patchLayout({ lots })
+                        }}
+                      />
+                      <select
+                        value={lot.colour}
+                        aria-label={`Lot ${i + 1} colour`}
+                        onChange={(e) => {
+                          const lots = cloneLots(doc.layout.lots)
+                          lots[i] = { ...lots[i], colour: e.target.value as LotColour }
+                          patchLayout({ lots })
+                        }}
+                      >
+                        <option value="default">Default</option>
+                        <option value="cobalt">Cobalt</option>
+                        <option value="accent">Accent</option>
+                        <option value="basalt">Basalt</option>
+                        <option value="mist">Mist</option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              <ListControls
+                layout={doc.layout}
+                template={template}
+                onLayout={patchLayout}
+                onCopy={(copy) => patch({ copy })}
+                copy={doc.copy}
+              />
 
               {controls.includes('photoSide') || controls.includes('photoSideAll') ? (
                 <Choice
@@ -696,30 +989,25 @@ export default function App() {
               ) : null}
 
               {controls.includes('graphic') ? (
-                <>
-                  <Choice
-                    label="Window building"
-                    value={doc.layout.graphic ? 'on' : 'off'}
-                    options={[
-                      ['off', 'Off'],
-                      ['on', 'On'],
-                    ]}
-                    onChange={(v) => patchLayout({ graphic: v === 'on' })}
-                  />
-                  <Choice
-                    label="Graphic corner"
-                    value={doc.layout.graphicCorner}
-                    options={[
-                      ['upper-left', 'Upper left'],
-                      ['upper-right', 'Upper right'],
-                      ['lower-left', 'Lower left'],
-                      ['lower-right', 'Lower right'],
-                    ]}
-                    onChange={(v) =>
-                      patchLayout({ graphicCorner: v as LayoutState['graphicCorner'] })
-                    }
-                  />
-                </>
+                <Choice
+                  label="Window building"
+                  value={doc.layout.graphic && doc.layout.graphicCorner !== 'off' ? 'on' : 'off'}
+                  options={[
+                    ['off', 'Off'],
+                    ['on', 'On'],
+                  ]}
+                  onChange={(v) =>
+                    patchLayout({
+                      graphic: v === 'on',
+                      graphicCorner:
+                        v === 'on'
+                          ? doc.layout.graphicCorner === 'off'
+                            ? 'lower-right'
+                            : doc.layout.graphicCorner
+                          : 'off',
+                    })
+                  }
+                />
               ) : null}
 
               {controls.includes('textPos') ? (
@@ -800,14 +1088,12 @@ export default function App() {
 
               {controls.includes('figures') ? (
                 <>
-                  <Choice
-                    label="Figures"
-                    value={String(doc.layout.figureCount)}
-                    options={[
-                      ['3', 'Three'],
-                      ['4', 'Four'],
-                    ]}
-                    onChange={(v) => patchLayout({ figureCount: Number(v) as 3 | 4 })}
+                  <Range
+                    label={`Figures ${doc.layout.figureCount}`}
+                    min={1}
+                    max={8}
+                    value={doc.layout.figureCount}
+                    onChange={(n) => patchLayout({ figureCount: n })}
                   />
                   <Choice
                     label="Figure row"
@@ -844,23 +1130,21 @@ export default function App() {
               ) : null}
 
               {controls.includes('columns') ? (
-                <Choice
-                  label="Columns"
-                  value={String(doc.layout.columns)}
-                  options={[
-                    ['2', 'Two'],
-                    ['3', 'Three'],
-                  ]}
-                  onChange={(v) => patchLayout({ columns: Number(v) as 2 | 3 })}
-                />
+                  <Range
+                    label={`Columns ${doc.layout.columns}`}
+                    min={1}
+                    max={4}
+                    value={doc.layout.columns}
+                    onChange={(n) => patchLayout({ columns: n })}
+                  />
               ) : null}
 
               {controls.includes('stages') ? (
                 <>
                   <Range
                     label={`Stages ${doc.layout.stages}`}
-                    min={3}
-                    max={6}
+                    min={2}
+                    max={7}
                     value={doc.layout.stages}
                     onChange={(n) => patchLayout({ stages: n })}
                   />
@@ -940,7 +1224,7 @@ export default function App() {
                   {f.message}
                 </p>
               ))}
-              {template.slots.map((s) => {
+              {copySlots.map((s) => {
                 const value = doc.copy[s.key] ?? ''
                 const overLimit = value.length > s.max
                 return (
@@ -966,6 +1250,50 @@ export default function App() {
                   </div>
                 )
               })}
+              <h3>Custom copy presets</h3>
+              <div className="field">
+                <label htmlFor="preset-name">Preset name</label>
+                <input
+                  id="preset-name"
+                  type="text"
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="solid"
+                onClick={() => {
+                  setCopyPresets(upsertCopyPreset(presetName, doc.copy))
+                  setStatus('Custom copy preset saved in this browser.')
+                }}
+              >
+                Save custom copy preset
+              </button>
+              <div className="preset-list" style={{ marginTop: 10 }}>
+                {copyPresets.length === 0 ? <p className="hint">No custom presets yet.</p> : null}
+                {copyPresets.map((preset) => (
+                  <div className="draft-row" key={preset.id}>
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => {
+                        patch({ copy: { ...doc.copy, ...preset.copy } })
+                        setStatus(`Applied ${preset.name}.`)
+                      }}
+                    >
+                      {preset.name}
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => setCopyPresets(deleteCopyPreset(preset.id))}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ))}
+              </div>
               <h3>Standard copy presets</h3>
               <div className="preset-list">
                 {FINAL_LINES.map((line) => (
@@ -1061,7 +1389,7 @@ export default function App() {
                     type="button"
                     className="ghost"
                     onClick={() => {
-                      setDoc(d.doc)
+                      setDoc(hydrateDoc(d.doc))
                       setDraftName(d.name)
                       setStatus(`Loaded ${d.name}.`)
                     }}
@@ -1202,6 +1530,130 @@ function Range({
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
       />
+    </div>
+  )
+}
+
+function ListControls({
+  layout,
+  template,
+  copy,
+  onLayout,
+  onCopy,
+}: {
+  layout: LayoutState
+  template: TemplateDef
+  copy: Record<string, string>
+  onLayout: (partial: Partial<LayoutState>) => void
+  onCopy: (copy: Record<string, string>) => void
+}) {
+  const family = template.recipe?.family
+  const rows: { label: string; key: keyof LayoutState; min: number; max: number; prefixes: string[] }[] = []
+  if (template.id === 'R01' || family === 'figure-grid') {
+    rows.push({ label: 'Stat blocks', key: 'figureCount', min: 1, max: 8, prefixes: ['f', 'f'] })
+  }
+  if (family === 'compare-rows') {
+    rows.push({ label: 'Comparison rows', key: 'rowCount', min: 1, max: 8, prefixes: ['c'] })
+  }
+  if (template.id === 'S04' || family === 'belief-stack') {
+    rows.push({ label: 'Belief bands', key: 'beliefCount', min: 1, max: 8, prefixes: ['belief', 'beliefLine'] })
+  }
+  if (template.id === 'B05' || family === 'facts-stack' || family === 'pipeline') {
+    rows.push({ label: 'Project columns', key: 'projectCount', min: 1, max: 8, prefixes: ['p'] })
+  }
+  if (family === 'qa') {
+    rows.push({ label: 'Questions', key: 'qaCount', min: 1, max: 6, prefixes: ['q', 'a'] })
+  }
+  if (rows.length === 0) return null
+  return (
+    <div className="field">
+      <span className="label">Lists</span>
+      {rows.map((row) => {
+        const count = Number(layout[row.key])
+        return (
+          <div key={row.label} className="list-controls">
+            <Range
+              label={`${row.label} ${count}`}
+              min={row.min}
+              max={row.max}
+              value={count}
+              onChange={(n) => onLayout({ [row.key]: n } as Partial<LayoutState>)}
+            />
+            <div className="choice-row">
+              <button
+                type="button"
+                onClick={() => {
+                  if (count <= row.min) return
+                  onLayout({ [row.key]: count - 1 } as Partial<LayoutState>)
+                }}
+              >
+                Remove
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (count >= row.max) return
+                  onLayout({ [row.key]: count + 1 } as Partial<LayoutState>)
+                }}
+              >
+                Add
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (count < 2) return
+                  const prefixes =
+                    row.key === 'figureCount'
+                      ? ['f']
+                      : row.key === 'beliefCount'
+                        ? ['belief', 'beliefLine']
+                        : row.key === 'projectCount'
+                          ? ['p']
+                          : row.key === 'qaCount'
+                            ? ['q', 'a']
+                            : ['c']
+                  if (row.key === 'figureCount') {
+                    const figures = Array.from({ length: count }, (_, i) => copy[`f${i + 1}`] ?? '')
+                    const lines = Array.from({ length: count }, (_, i) => copy[`f${i + 1}line`] ?? '')
+                    const nextFigures = moveItem(figures, count - 1, Math.max(0, count - 2))
+                    const nextLines = moveItem(lines, count - 1, Math.max(0, count - 2))
+                    const next = { ...copy }
+                    nextFigures.forEach((value, i) => {
+                      next[`f${i + 1}`] = value
+                    })
+                    nextLines.forEach((value, i) => {
+                      next[`f${i + 1}line`] = value
+                    })
+                    onCopy(next)
+                    return
+                  }
+                  if (row.key === 'projectCount') {
+                    let next = { ...copy }
+                    next = reindexCopy(next, ['p'], count - 1, count - 2, count)
+                    const names = Array.from({ length: count }, (_, i) => copy[`p${i + 1}name`] ?? '')
+                    const facts = Array.from({ length: count }, (_, i) => copy[`p${i + 1}facts`] ?? '')
+                    const credits = Array.from({ length: count }, (_, i) => copy[`p${i + 1}credit`] ?? '')
+                    moveItem(names, count - 1, count - 2).forEach((value, i) => {
+                      next[`p${i + 1}name`] = value
+                    })
+                    moveItem(facts, count - 1, count - 2).forEach((value, i) => {
+                      next[`p${i + 1}facts`] = value
+                    })
+                    moveItem(credits, count - 1, count - 2).forEach((value, i) => {
+                      next[`p${i + 1}credit`] = value
+                    })
+                    onCopy(next)
+                    return
+                  }
+                  onCopy(reindexCopy(copy, prefixes, count - 1, Math.max(0, count - 2), count))
+                }}
+              >
+                Move last up
+              </button>
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import type { Surface } from '../types'
+import type { AccentChoice, Surface } from '../types'
 import { assetUrl } from './asset'
 
 export const COLOUR = {
@@ -65,8 +65,16 @@ export function logoSrc(surface: Surface, stacked = false): string {
   return stacked ? assetUrl('/system/logo/stacked.svg') : assetUrl('/system/logo/horizontal.svg')
 }
 
-export function accentColour(surface: Surface): string {
+export function accentColour(surface: Surface, choice?: AccentChoice): string {
+  if (choice === 'coral') return COLOUR.coral
+  if (choice === 'lamp') return COLOUR.lamp
+  if (choice === 'cobalt') return COLOUR.cobalt
   return isLight(surface) ? COLOUR.coral : COLOUR.lamp
+}
+
+export function accentIsOn(choice: AccentChoice | undefined, legacy?: boolean): boolean {
+  if (choice) return choice !== 'off'
+  return Boolean(legacy)
 }
 
 export function accentInk(surface: Surface): string {

@@ -11,7 +11,7 @@ export type MaskAnchor =
   | 'right'
 export type FigurePos = 'left' | 'centre' | 'right'
 export type TextPos = 'top' | 'centre' | 'bottom'
-export type Align = 'left' | 'centre'
+export type Align = 'left' | 'centre' | 'right'
 export type Join = 'straight' | 'window'
 export type PairPos = 'centred' | 'raised-left' | 'raised-right'
 export type LSide = 'left' | 'right' | 'top'
@@ -20,6 +20,23 @@ export type PanelKind = 'none' | 'mist' | 'cobalt'
 export type StripDir = 'horizontal' | 'vertical'
 export type CardSide = 'front' | 'back'
 export type StageState = 'done' | 'under-way' | 'to-come'
+export type GraphicCorner = 'upper-left' | 'upper-right' | 'lower-left' | 'lower-right' | 'off'
+export type AccentChoice = 'off' | 'coral' | 'lamp' | 'cobalt'
+export type AccentTarget = 'auto' | 'window' | 'lot' | 'stage' | 'stat' | 'frame' | 'datum' | 'rule'
+export type TypeScale = 'compact' | 'standard' | 'large' | 'hero'
+export type LotColour = 'default' | 'cobalt' | 'accent' | 'basalt' | 'mist'
+export type ArchElement =
+  | 'none'
+  | 'skewed-window'
+  | 'twin-windows'
+  | 'building'
+  | 'lot-grid'
+  | 'l-frame'
+  | 'stepped-facade'
+  | 'elevation-ruler'
+  | 'stage-strip'
+  | 'north-datum'
+  | 'pull-quote'
 
 export type SizeSpec = {
   id: string
@@ -41,6 +58,13 @@ export type PhotoState = {
   skyGardens: boolean
 }
 
+export type LandLot = {
+  id: string
+  label: string
+  sqm: number
+  colour: LotColour
+}
+
 export type LayoutState = {
   photoSide: PhotoSide
   maskAnchor: MaskAnchor
@@ -51,15 +75,15 @@ export type LayoutState = {
   drawing: boolean
   drawingSide: 'left' | 'right'
   graphic: boolean
-  graphicCorner: 'upper-left' | 'upper-right' | 'lower-left' | 'lower-right'
+  graphicCorner: GraphicCorner
   textPos: TextPos
   align: Align
   beliefMode: 'single' | 'five'
-  figureCount: 3 | 4
+  figureCount: number
   figureRow: 'above' | 'below'
   photoOn: boolean
   panel: PanelKind
-  columns: 2 | 3
+  columns: number
   stages: number
   stageStates: StageState[]
   strip: StripDir
@@ -72,6 +96,24 @@ export type LayoutState = {
   logoPos: LogoPos
   cardView: 'both' | CardSide
   photoEdge: Join
+  archElement: ArchElement
+  typeScale: TypeScale
+  textAlign: Align
+  showSubtitle: boolean
+  showCaption: boolean
+  showFooter: boolean
+  showLegal: boolean
+  showLogo: boolean
+  accentTarget: AccentTarget
+  accentIndex: number
+  buildingFloors: number
+  buildingBays: number
+  lots: LandLot[]
+  rowCount: number
+  beliefCount: number
+  projectCount: number
+  qaCount: number
+  bulletCount: number
 }
 
 export type SlotKind = 'title' | 'body' | 'caption' | 'figure' | 'label'
@@ -197,6 +239,7 @@ export type StudioDoc = {
   sizeId: string
   surface: Surface
   accent: boolean
+  accentChoice: AccentChoice
   photos: PhotoState[]
   layout: LayoutState
   copy: Record<string, string>
@@ -215,4 +258,11 @@ export type LibraryPhoto = {
   src: string
   skyGardens: boolean
   custom: boolean
+}
+
+export type CopyPreset = {
+  id: string
+  name: string
+  savedAt: string
+  copy: Record<string, string>
 }

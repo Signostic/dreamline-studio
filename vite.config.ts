@@ -63,10 +63,11 @@ function dreamlinePwa(): Plugin {
   }
 }
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, isPreview }) => ({
   // Production is published at https://signostic.github.io/dreamline-studio/
   // Local `vite` keeps `/` so `npm run dev` still works at the origin root.
-  base: command === 'build' ? '/dreamline-studio/' : '/',
+  // `vite preview` uses the same GitHub Pages base as the production build.
+  base: command === 'build' || isPreview ? '/dreamline-studio/' : '/',
   plugins: [react(), rewritePublicCssUrls(), dreamlinePwa()],
   server: {
     host: '127.0.0.1',

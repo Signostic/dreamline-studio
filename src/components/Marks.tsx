@@ -1,17 +1,15 @@
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import {
-  accentColour,
-  accentInk,
   COLOUR,
   ground,
   ink,
   isLight,
   logoSrc,
 } from '../lib/brand'
-import { angledParcelLayout, formatM2, formatSqm, parcelLayout, totalSqm } from '../lib/lots'
+import { angledParcelLayout, formatM2, parcelLayout, totalSqm } from '../lib/lots'
+import { colourForPart, defaultPartFill, inkOnFill, partFill } from '../lib/parts'
 import { useCanvas } from '../lib/canvas'
-import { BuildingGraphic } from './BuildingGraphic'
-import type { AccentChoice, LandLot, LotColour, LotStyle, StageState, Surface } from '../types'
+import type { AccentChoice, BuildingMode, LandLot, LotColour, LotStyle, StageState, Surface } from '../types'
 
 export function Logo({
   surface,
@@ -25,6 +23,7 @@ export function Logo({
   return (
     <img
       className="brand-logo"
+      data-slot="logo"
       src={logoSrc(surface, stacked)}
       alt="Dreamline Developments"
       style={{ height, width: 'fit-content', maxWidth: '100%' }}
@@ -36,7 +35,6 @@ export function AccentMark({
   surface,
   on,
   label,
-  choice,
 }: {
   surface: Surface
   on: boolean
@@ -45,28 +43,20 @@ export function AccentMark({
 }) {
   if (!on) return null
   return (
-    <div
-      className="accent-mark"
-      style={{ background: accentColour(surface, choice), color: accentInk(surface) }}
-    >
+    <div className="accent-mark" style={{ background: isLight(surface) ? COLOUR.coral : COLOUR.lamp, color: COLOUR.white }}>
       {label ?? ''}
     </div>
   )
 }
 
-function lotFill(surface: Surface, colour: LotColour, accent: string): string {
-  if (colour === 'cobalt') return COLOUR.cobalt
-  if (colour === 'accent') return accent
-  if (colour === 'basalt') return COLOUR.basalt
-  if (colour === 'mist') return COLOUR.mist
-  return isLight(surface) ? COLOUR.basalt : COLOUR.paper
-}
-
-function lotLabelInk(fill: string): { label: string; meta: string } {
-  if (fill === COLOUR.paper || fill === COLOUR.mist || fill === COLOUR.lamp) {
-    return { label: COLOUR.basalt, meta: COLOUR.basalt }
-  }
-  return { label: COLOUR.white, meta: COLOUR.mist }
+function lotFill(surface: Surface, colour: LotColour, partColour: ReturnType<typeof colourForPart>): string {
+  const chosen = colour !== 'default' ? colour : partColour
+  if (chosen === 'cobalt') return COLOUR.cobalt
+  if (chosen === 'coral' || chosen === 'accent') return COLOUR.coral
+  if (chosen === 'lamp') return COLOUR.lamp
+  if (chosen === 'basalt') return COLOUR.basalt
+  if (chosen === 'paper' || chosen === 'mist') return COLOUR.paper
+  return defaultPartFill(surface)
 }
 
 export function LotMark({
@@ -76,7 +66,7 @@ export function LotMark({
   surface: Surface
   style?: CSSProperties
 }) {
-  const fill = isLight(surface) ? '#14171C' : '#F4F6F8'
+  const fill = defaultPartFill(surface)
   return (
     <svg
       className="lot-mark"
@@ -93,8 +83,6 @@ export function LotDrawing({
   surface,
   style,
   lots,
-  accent,
-  choice,
   lotStyle,
 }: {
   surface: Surface
@@ -105,42 +93,15 @@ export function LotDrawing({
   lotStyle?: LotStyle
 }) {
   if (lots && lots.length > 0) {
-    return (
-      <LotGrid
-        surface={surface}
-        lots={lots}
-        style={style}
-        accent={accent}
-        choice={choice}
-        lotStyle={lotStyle}
-      />
-    )
+    return <LotGrid surface={surface} lots={lots} style={style} lotStyle={lotStyle} />
   }
-  const fill = isLight(surface) ? '#14171C' : '#F4F6F8'
-  return (
-    <svg
-      className="lot-drawing"
-      viewBox="0 0 625.65 370.01"
-      style={style}
-      aria-hidden="true"
-    >
-      <path d="M363.37 97.35 L436.12 60.84 L317.39 16.00 L243.99 44.24 L363.37 97.35" fill={fill} />
-      <path d="M259.72 149.39 L350.45 103.85 L231.10 49.19 L142.08 83.45 L259.72 149.39" fill={fill} />
-      <path d="M127.00 216.02 L243.39 157.58 L126.30 89.51 L16.00 131.93 L127.00 216.02" fill={fill} />
-      <path d="M542.69 177.12 L609.65 126.38 L450.43 66.25 L377.98 103.85 L542.69 177.12" fill={fill} />
-      <path d="M309.18 354.01 L427.31 264.53 L257.98 166.07 L141.12 226.69 L309.18 354.01" fill={fill} />
-      <path d="M443.39 252.34 L530.56 186.31 L365.06 110.54 L274.35 157.58 L443.39 252.34" fill="#2450E0" />
-    </svg>
-  )
+  return <LotGrid surface={surface} lots={[]} style={style} lotStyle={lotStyle} />
 }
 
 export function LotGrid({
   surface,
   lots,
   style,
-  accent,
-  choice,
-  showLabels = true,
   lotStyle,
 }: {
   surface: Surface
@@ -152,15 +113,17 @@ export function LotGrid({
   lotStyle?: LotStyle
 }) {
   const canvas = useCanvas()
-  const accentHex = accentColour(surface, choice)
-  const accentOn = Boolean(accent)
+  const layout = canvas?.layout
+  const mode = lotStyle ?? layout?.lotStyle ?? 'angled'
+  const angled = mode === 'angled'
+  const showNumbers = layout?.showLotNumbers !== false
+  const showSqm = layout?.showLotSqm !== false
   const width = 640
   const height = 400
-  const mode = lotStyle ?? canvas?.layout.lotStyle ?? 'angled'
   const boxes = parcelLayout(lots, width, height, 8)
-  const angled = angledParcelLayout(lots, width, height, 10)
+  const parcels = angledParcelLayout(lots, width, height, 10)
   const interactive = Boolean(canvas?.interactive)
-  const stroke = isLight(surface) ? COLOUR.paper : COLOUR.basalt
+  const hairline = isLight(surface) ? COLOUR.basalt : COLOUR.paper
 
   return (
     <svg
@@ -168,35 +131,28 @@ export function LotGrid({
       viewBox={`0 0 ${width} ${height}`}
       style={{ width: '100%', height: 'auto', ...style }}
       role="img"
-      aria-label={`${lots.length} land lots, ${formatSqm(totalSqm(lots))} in all`}
+      aria-label={`${lots.length} land lots, ${formatM2(totalSqm(lots))} in all`}
     >
       {lots.map((lot, i) => {
-        const selected =
-          canvas?.layout.accentTarget === 'lot' && canvas.layout.accentIndex === i
-        const resolvedFill = lotFill(
-          surface,
-          lot.colour !== 'default' ? lot.colour : accentOn && selected ? 'accent' : 'default',
-          accentHex,
-        )
-        const ink = lotLabelInk(resolvedFill)
+        const selected = layout?.selectedPart === `lot-${i}`
+        const fill = lotFill(surface, lot.colour, colourForPart(layout ?? ({} as never), `lot-${i}`))
+        const text = inkOnFill(fill)
         const onClick = (event: MouseEvent<SVGGElement>) => {
           if (!interactive) return
           event.stopPropagation()
-          canvas?.onLotClick?.(i)
-          canvas?.onAccentTarget?.('lot', i)
+          canvas?.onSelectPart?.(`lot-${i}`, event.clientX, event.clientY)
         }
 
-        if (mode === 'angled') {
-          const parcel = angled[i]
+        if (angled) {
+          const parcel = parcels[i]
           if (!parcel) return null
-          const show = showLabels && parcel.w > 42 && parcel.h > 26
-          const labelSize = Math.max(11, Math.min(20, parcel.w * 0.16, parcel.h * 0.28))
-          const metaSize = Math.max(10, Math.min(15, labelSize - 3))
           const clipId = `lot-clip-${lot.id}`
+          const labelSize = Math.max(11, Math.min(18, parcel.w * 0.16, parcel.h * 0.28))
           return (
             <g
               key={lot.id}
               className={interactive ? 'is-clickable' : undefined}
+              data-part={`lot-${i}`}
               onClick={onClick}
             >
               <defs>
@@ -205,34 +161,35 @@ export function LotGrid({
                 </clipPath>
               </defs>
               <polygon
-                className="lot-parcel"
                 points={parcel.points}
-                fill={resolvedFill}
-                stroke={selected ? accentHex : stroke}
-                strokeWidth={selected ? 5 : 2.5}
+                fill={fill}
+                stroke={selected ? COLOUR.cobalt : hairline}
+                strokeWidth={selected ? 1.6 : 1}
                 strokeLinejoin="miter"
               />
-              {show ? (
+              {(showNumbers || showSqm) && parcel.w > 42 && parcel.h > 26 ? (
                 <g clipPath={`url(#${clipId})`}>
-                  <text
-                    x={parcel.cx}
-                    y={parcel.cy - 3}
-                    textAnchor="middle"
-                    fill={ink.label}
-                    fontFamily="Hanken Grotesk, Arial, sans-serif"
-                    fontSize={labelSize}
-                    fontWeight="600"
-                  >
-                    {lot.label}
-                  </text>
-                  {parcel.h > 38 ? (
+                  {showNumbers ? (
                     <text
                       x={parcel.cx}
-                      y={parcel.cy + metaSize + 3}
+                      y={showSqm ? parcel.cy - 3 : parcel.cy + 4}
                       textAnchor="middle"
-                      fill={ink.meta}
+                      fill={text}
                       fontFamily="Hanken Grotesk, Arial, sans-serif"
-                      fontSize={metaSize}
+                      fontSize={labelSize}
+                      fontWeight="600"
+                    >
+                      {lot.label}
+                    </text>
+                  ) : null}
+                  {showSqm && parcel.h > 38 ? (
+                    <text
+                      x={parcel.cx}
+                      y={showNumbers ? parcel.cy + 14 : parcel.cy + 4}
+                      textAnchor="middle"
+                      fill={text}
+                      fontFamily="Hanken Grotesk, Arial, sans-serif"
+                      fontSize={Math.max(10, labelSize - 2)}
                     >
                       {formatM2(lot.sqm)}
                     </text>
@@ -245,44 +202,51 @@ export function LotGrid({
 
         const box = boxes[i]
         if (!box) return null
-        const show = showLabels && box.w > 54 && box.h > 36
+        const cx = box.x + box.w / 2
+        const cy = box.y + box.h / 2
         return (
           <g
             key={lot.id}
             className={interactive ? 'is-clickable' : undefined}
+            data-part={`lot-${i}`}
             onClick={onClick}
           >
             <rect
-              className="lot-parcel"
               x={box.x}
               y={box.y}
               width={box.w}
               height={box.h}
-              fill={resolvedFill}
-              stroke={selected ? accentHex : stroke}
-              strokeWidth={selected ? 6 : 3}
+              fill={fill}
+              stroke={selected ? COLOUR.cobalt : hairline}
+              strokeWidth={selected ? 1.6 : 1}
             />
-            {show ? (
+            {box.w > 46 && box.h > 28 && (showNumbers || showSqm) ? (
               <>
-                <text
-                  x={box.x + 10}
-                  y={box.y + 22}
-                  fill={ink.label}
-                  fontFamily="Hanken Grotesk, Arial, sans-serif"
-                  fontSize="16"
-                  fontWeight="600"
-                >
-                  {lot.label}
-                </text>
-                <text
-                  x={box.x + 10}
-                  y={box.y + 42}
-                  fill={ink.meta}
-                  fontFamily="Hanken Grotesk, Arial, sans-serif"
-                  fontSize="13"
-                >
-                  {formatM2(lot.sqm)}
-                </text>
+                {showNumbers ? (
+                  <text
+                    x={cx}
+                    y={showSqm ? cy - 4 : cy + 4}
+                    textAnchor="middle"
+                    fill={text}
+                    fontFamily="Hanken Grotesk, Arial, sans-serif"
+                    fontSize="13"
+                    fontWeight="600"
+                  >
+                    {lot.label}
+                  </text>
+                ) : null}
+                {showSqm ? (
+                  <text
+                    x={cx}
+                    y={showNumbers ? cy + 14 : cy + 4}
+                    textAnchor="middle"
+                    fill={text}
+                    fontFamily="Hanken Grotesk, Arial, sans-serif"
+                    fontSize="11"
+                  >
+                    {formatM2(lot.sqm)}
+                  </text>
+                ) : null}
               </>
             ) : null}
           </g>
@@ -292,30 +256,95 @@ export function LotGrid({
   )
 }
 
+const LEFT_WINDOWS = [
+  'M16.00 215.19 L201.51 99.27 L201.51 16.00 L16.00 154.94 L16.00 215.19',
+  'M16.00 315.92 L201.51 238.67 L201.51 155.40 L16.00 255.68 L16.00 315.92',
+  'M16.00 416.60 L201.51 378.00 L201.51 294.73 L16.00 356.41 L16.00 416.60',
+  'M16.00 517.33 L201.51 517.33 L201.51 434.06 L16.00 457.15 L16.00 517.33',
+]
+const RIGHT_WINDOWS = [
+  'M419.02 215.19 L233.50 99.27 L233.50 16.00 L419.02 154.94 L419.02 215.19',
+  'M419.02 315.92 L233.50 238.67 L233.50 155.40 L419.02 255.68 L419.02 315.92',
+  'M419.02 416.60 L233.50 378.00 L233.50 294.73 L419.02 356.41 L419.02 416.60',
+  'M419.02 517.33 L233.50 517.33 L233.50 434.06 L419.02 457.15 L419.02 517.33',
+]
+
 export function WindowBuilding({
   surface,
-  accent,
   style,
-  choice,
   floors,
   bays,
+  mode,
 }: {
   surface: Surface
-  accent: boolean
+  accent?: boolean
   style?: CSSProperties
   choice?: AccentChoice
   floors?: number
   bays?: number
+  mode?: BuildingMode
 }) {
+  const canvas = useCanvas()
+  const layout = canvas?.layout
+  const fill = defaultPartFill(surface)
+  const interactive = Boolean(canvas?.interactive)
+  const floorCount = floors ?? layout?.buildingFloors ?? 4
+  const buildingMode = mode ?? layout?.buildingMode ?? 'full'
+  const bayCount =
+    buildingMode === 'single-wing' ? 1 : (bays ?? layout?.buildingBays ?? 2)
+  const outline = buildingMode === 'outline'
+  const cropped = buildingMode === 'cropped'
+  const stacked = buildingMode === 'stacked'
+  const twin = buildingMode === 'twin-towers'
+  const viewBox = cropped ? '40 40 360 420' : stacked ? '80 8 280 530' : twin ? '-10 8 460 530' : '0 0 435.02 533.33'
+
+  const windows: { d: string; id: string; floor: number; side: 'L' | 'R' }[] = []
+  for (let i = 0; i < 4; i += 1) {
+    const floor = 4 - i
+    if (floor > floorCount) continue
+    if (buildingMode === 'single-wing' || (bayCount >= 1 && buildingMode !== 'twin-towers')) {
+      windows.push({ d: LEFT_WINDOWS[i], id: `window-L${floor}`, floor, side: 'L' })
+    }
+    if (buildingMode !== 'single-wing' && (bayCount >= 2 || buildingMode === 'twin-towers')) {
+      windows.push({ d: RIGHT_WINDOWS[i], id: `window-R${floor}`, floor, side: 'R' })
+    }
+  }
+
+  const unique = windows.filter((item, index, arr) => arr.findIndex((w) => w.id === item.id) === index)
+
   return (
-    <BuildingGraphic
-      surface={surface}
-      accent={accent}
+    <svg
+      className="window-building"
+      viewBox={viewBox}
       style={style}
-      choice={choice}
-      floors={floors}
-      bays={bays}
-    />
+      aria-hidden={!interactive}
+    >
+      {twin ? (
+        <line x1="217" y1="20" x2="217" y2="520" stroke={fill} strokeWidth="0.8" opacity="0.35" />
+      ) : null}
+      {unique.map((win) => {
+        const selected = layout?.selectedPart === win.id
+        const painted = partFill(surface, colourForPart(layout ?? ({} as never), win.id), fill)
+        const cobaltDefault = colourForPart(layout ?? ({} as never), win.id) === 'default' && win.id === 'window-R3'
+        const colour = cobaltDefault ? (isLight(surface) ? COLOUR.cobalt : COLOUR.paper) : painted
+        return (
+          <path
+            key={win.id}
+            d={win.d}
+            fill={outline ? 'none' : colour}
+            stroke={selected ? COLOUR.cobalt : outline ? colour : 'none'}
+            strokeWidth={outline || selected ? 1.4 : 0}
+            className={interactive ? 'is-clickable' : undefined}
+            data-part={win.id}
+            onClick={(event) => {
+              if (!interactive) return
+              event.stopPropagation()
+              canvas?.onSelectPart?.(win.id, event.clientX, event.clientY)
+            }}
+          />
+        )
+      })}
+    </svg>
   )
 }
 
@@ -325,8 +354,6 @@ export function ProgressLot({
   state,
   surface,
   uid,
-  accent,
-  choice,
   active,
   index,
 }: {
@@ -339,9 +366,20 @@ export function ProgressLot({
   index?: number
 }) {
   const canvas = useCanvas()
-  const accentHex = accentColour(surface, choice)
-  const stroke = active && accent ? accentHex : surface === 'basalt' ? '#F4F6F8' : '#2450E0'
-  const fill = active && accent ? accentHex : surface === 'basalt' ? '#F4F6F8' : '#2450E0'
+  const partId = index == null ? '' : `stage-${index}`
+  const chosen = partId ? colourForPart(canvas?.layout ?? ({} as never), partId) : 'default'
+  const selected = Boolean(active) || canvas?.layout.selectedPart === partId
+  const fill =
+    chosen !== 'default'
+      ? partFill(surface, chosen, defaultPartFill(surface))
+      : selected
+        ? isLight(surface)
+          ? COLOUR.coral
+          : COLOUR.lamp
+        : surface === 'basalt'
+          ? COLOUR.paper
+          : COLOUR.cobalt
+  const stroke = fill
   const clipId = `stripe-${uid}`
   const interactive = Boolean(canvas?.interactive)
   return (
@@ -349,10 +387,11 @@ export function ProgressLot({
       className={`progress-lot${interactive ? ' is-clickable' : ''}`}
       viewBox="0 0 217.51 192.53"
       aria-hidden={!interactive}
+      data-part={partId}
       onClick={(event) => {
         if (!interactive || index == null) return
         event.stopPropagation()
-        canvas?.onAccentTarget?.('stage', index)
+        canvas?.onSelectPart?.(partId, event.clientX, event.clientY)
       }}
     >
       {state === 'under-way' ? (
@@ -363,20 +402,20 @@ export function ProgressLot({
             </clipPath>
           </defs>
           <g clipPath={`url(#${clipId})`}>
-            {Array.from({ length: 14 }, (_, i) => (
+            {Array.from({ length: 10 }, (_, i) => (
               <polygon
                 key={i}
-                points={`${-30 + i * 22},0 ${-16 + i * 22},0 ${70 + i * 22},193 ${56 + i * 22},193`}
+                points={`${-30 + i * 28},0 ${-18 + i * 28},0 ${62 + i * 28},193 ${50 + i * 28},193`}
                 fill={fill}
               />
             ))}
           </g>
-          <path d={LOT_PATH} fill="none" stroke={stroke} strokeWidth="6" />
+          <path d={LOT_PATH} fill="none" stroke={stroke} strokeWidth="1.5" />
         </>
       ) : state === 'done' ? (
         <path d={LOT_PATH} fill={fill} />
       ) : (
-        <path d={LOT_PATH} fill="none" stroke={stroke} strokeWidth="6" />
+        <path d={LOT_PATH} fill="none" stroke={stroke} strokeWidth="1.5" />
       )}
     </svg>
   )

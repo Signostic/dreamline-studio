@@ -1,6 +1,6 @@
 # Dreamline Studio
 
-Brand-locked marketing studio for Dreamline Developments. Search or filter 100 templates, pick or upload a photo, shift the layout, reword the standard copy, and export PNG or PDF.
+Brand-locked marketing studio for Dreamline Developments. Search or filter 100 templates, pick or upload a photo, shift the layout, reword the standard copy, colour architectural parts, build a multi-page annual report, and export PNG or PDF. Smart Compose turns pasted copy into a paced multi-page document.
 
 Live site: [https://signostic.github.io/dreamline-studio/](https://signostic.github.io/dreamline-studio/)
 

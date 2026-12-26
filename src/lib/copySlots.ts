@@ -9,6 +9,9 @@ const SHARED_COPY: Record<string, string> = {
   stateUnderWay: 'Under way',
   stateToCome: 'To come',
   totalLabel: 'Total area',
+  figureUnit: '',
+  folio: 'Dreamline Developments',
+  section: 'Annual report',
 }
 
 function slot(
@@ -49,6 +52,9 @@ export function extraSlotsFor(template: TemplateDef, layout: LayoutState): TextS
   add(slot('stateUnderWay', 'Under way label', 'label', 24))
   add(slot('stateToCome', 'To come label', 'label', 24))
   add(slot('totalLabel', 'Total area label', 'caption', 32))
+  add(slot('figureUnit', 'Giant number unit', 'caption', 28))
+  add(slot('folio', 'Running folio', 'caption', 40))
+  add(slot('section', 'Section header', 'caption', 40))
 
   if (template.id === 'S04' || family === 'belief-stack') {
     for (let i = 1; i <= layout.beliefCount; i += 1) {

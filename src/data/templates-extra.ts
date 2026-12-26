@@ -1149,11 +1149,14 @@ export const EXTRA_TEMPLATES: TemplateDef[] = [
     accentAllowed: true,
     slots: [
       slot('heading', 'Heading', 'title', 40),
+      slot('figure', 'Giant total', 'figure', 12),
       slot('body', 'Body', 'body', 220, true),
       slot('drawingNote', 'Drawing note', 'caption', 40),
     ],
     defaultCopy: {
-      heading: 'Six lots, 13,930 sqm in all',
+      heading: 'Six lots, 13,930 m² in all',
+      figure: '13930',
+      figureUnit: 'm² in all',
       body: 'Weedon Street, Mansfield. A land subdivision, 1 block into 6 lots, developed by Dreamline Developments.',
       drawingNote: 'Drawing, not a survey plan.',
     },

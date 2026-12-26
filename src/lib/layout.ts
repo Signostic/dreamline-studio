@@ -1,4 +1,4 @@
-import type { AccentChoice, BuildingStyle, LayoutState, StudioDoc, Surface } from '../types'
+import type { AccentChoice, LayoutState, StudioDoc, Surface } from '../types'
 import { cloneLots, normaliseLots, WEEDON_LOTS } from './lots'
 import { isLight } from './brand'
 
@@ -36,18 +36,26 @@ export const DEFAULT_LAYOUT: LayoutState = {
   archElement: 'none',
   typeScale: 'standard',
   textAlign: 'left',
+  showHeadline: true,
   showSubtitle: true,
+  showBody: true,
+  showHeroNumber: true,
   showCaption: true,
   showFooter: true,
   showLegal: true,
   showLogo: true,
+  showLotSqm: true,
+  showLotNumbers: true,
+  showFolio: true,
   accentTarget: 'auto',
   accentIndex: 0,
   buildingFloors: 4,
   buildingBays: 2,
-  buildingStyle: 'full',
-  litParts: [5],
+  buildingMode: 'full',
   lotStyle: 'angled',
+  partColours: {},
+  selectedPart: '',
+  giantColour: 'auto',
   lots: cloneLots(WEEDON_LOTS),
   rowCount: 3,
   beliefCount: 5,
@@ -60,9 +68,17 @@ export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
   const merged = { ...DEFAULT_LAYOUT, ...partial }
   merged.lots = normaliseLots(partial?.lots ?? merged.lots)
   merged.stageStates = [...(partial?.stageStates ?? DEFAULT_LAYOUT.stageStates)]
-  merged.litParts = [...(partial?.litParts ?? merged.litParts ?? DEFAULT_LAYOUT.litParts)]
-  merged.buildingStyle = normaliseBuildingStyle(merged.buildingStyle)
+  merged.partColours = { ...(partial?.partColours ?? merged.partColours ?? {}) }
+  merged.selectedPart = merged.selectedPart ?? ''
+  merged.buildingMode = merged.buildingMode ?? 'full'
   merged.lotStyle = merged.lotStyle === 'flat' ? 'flat' : 'angled'
+  merged.giantColour = merged.giantColour ?? 'auto'
+  merged.showHeadline = merged.showHeadline !== false
+  merged.showBody = merged.showBody !== false
+  merged.showHeroNumber = merged.showHeroNumber !== false
+  merged.showLotSqm = merged.showLotSqm !== false
+  merged.showLotNumbers = merged.showLotNumbers !== false
+  merged.showFolio = merged.showFolio !== false
   merged.figureCount = clamp(merged.figureCount, 1, 8)
   merged.columns = clamp(merged.columns, 1, 4)
   merged.stages = clamp(merged.stages, 2, 7)
@@ -103,17 +119,4 @@ export function scaleFactor(scale: LayoutState['typeScale']): number {
 function clamp(n: number, min: number, max: number): number {
   if (!Number.isFinite(n)) return min
   return Math.min(max, Math.max(min, Math.round(n)))
-}
-
-const BUILDING_STYLES: BuildingStyle[] = [
-  'full',
-  'outline',
-  'cropped',
-  'single-wing',
-  'twin-towers',
-  'stacked',
-]
-
-function normaliseBuildingStyle(value: BuildingStyle | undefined): BuildingStyle {
-  return value && BUILDING_STYLES.includes(value) ? value : 'full'
 }

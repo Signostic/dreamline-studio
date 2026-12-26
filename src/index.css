@@ -685,6 +685,182 @@ img {
   pointer-events: none;
 }
 
+.artboard.hide-headline [data-slot='headline'] { display: none !important; }
+.artboard.hide-subhead [data-slot='subhead'] { display: none !important; }
+.artboard.hide-body [data-slot='body'] { display: none !important; }
+.artboard.hide-hero [data-slot='hero'] { display: none !important; }
+.artboard.hide-caption [data-slot='caption'] { display: none !important; }
+.artboard.hide-footer [data-slot='footer'] { display: none !important; }
+.artboard.hide-logo [data-slot='logo'] { display: none !important; }
+
+.hero-number .t-title {
+  font-variant-numeric: tabular-nums;
+}
+
+.pages-strip {
+  border-top: 1px solid var(--mist);
+  background: #eef1f4;
+  padding: 8px 12px 10px;
+}
+
+.pages-actions,
+.pages-thumbs,
+.swatch-row,
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.pages-thumbs {
+  margin-top: 8px;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+
+.pages-thumbs button,
+.pages-actions button,
+.stepper button {
+  border: 1px solid #c6ccd4;
+  background: var(--white);
+  color: var(--basalt);
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.pages-thumbs button.is-on {
+  border-color: var(--cobalt);
+}
+
+.page-thumb {
+  width: 72px;
+  height: 52px;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.pages-note {
+  color: #4a525e;
+  margin: 6px 0 0;
+}
+
+.colour-popover {
+  position: fixed;
+  z-index: 20;
+  background: var(--basalt);
+  color: var(--paper);
+  border: 1px solid #3d4550;
+  padding: 10px;
+  min-width: 180px;
+}
+
+.colour-popover p {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.swatch-row button {
+  width: 22px;
+  height: 22px;
+  border: 1px solid #3d4550;
+  padding: 0;
+}
+
+.swatch-row button.is-on {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 1px;
+}
+
+.part-edit,
+.lot-edit.is-on,
+.part-edit.is-on {
+  outline: 1px solid var(--cobalt);
+}
+
+.part-edit {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.stepper input {
+  width: 64px;
+  background: #1b1f26;
+  color: var(--white);
+  border: 1px solid #3d4550;
+  padding: 8px;
+  text-align: center;
+}
+
+.compose-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 23, 28, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+  padding: 24px;
+}
+
+.compose-card {
+  width: min(760px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  background: var(--basalt);
+  color: var(--paper);
+  padding: 20px;
+  border: 1px solid #3d4550;
+}
+
+.compose-card h3 {
+  margin: 0 0 8px;
+  font-family: var(--heading);
+}
+
+.compose-card textarea {
+  width: 100%;
+  min-height: 180px;
+  margin: 12px 0;
+  background: #1b1f26;
+  color: var(--white);
+  border: 1px solid #3d4550;
+  padding: 10px;
+}
+
+.compose-preview {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.compose-page {
+  border: 1px solid #3d4550;
+  padding: 8px;
+  display: grid;
+  gap: 4px;
+}
+
+.compose-page span {
+  color: var(--mist);
+  font-size: 12px;
+}
+
+.compose-page select {
+  background: #1b1f26;
+  color: var(--white);
+  border: 1px solid #3d4550;
+  padding: 6px;
+}
+
+.workspace {
+  position: relative;
+}
+
 @media (max-width: 1100px) {
   .studio {
     grid-template-columns: 1fr;

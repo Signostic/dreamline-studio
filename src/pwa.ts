@@ -11,8 +11,24 @@ export function isStandaloneDisplay(): boolean {
   )
 }
 
+let registered = false
+let refreshing = false
+
 export function registerStudioWorker(): void {
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator) || registered) return
+  registered = true
+
+  const hadController = Boolean(navigator.serviceWorker.controller)
+
+  const watch = (registration: ServiceWorkerRegistration) => {
+    const ping = () => {
+      void registration.update()
+    }
+    ping()
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') ping()
+    })
+  }
 
   const register = () => {
     void navigator.serviceWorker
@@ -20,19 +36,13 @@ export function registerStudioWorker(): void {
         scope: import.meta.env.BASE_URL,
         updateViaCache: 'none',
       })
-      .then((registration) => {
-        void registration.update()
-        const onVisible = () => {
-          if (document.visibilityState === 'visible') void registration.update()
-        }
-        document.addEventListener('visibilitychange', onVisible)
-      })
+      .then(watch)
   }
 
-  let refreshing = false
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (refreshing) return
+    if (!hadController || refreshing) return
     refreshing = true
+    window.dispatchEvent(new Event('dreamline-sw-update'))
     window.location.reload()
   })
 

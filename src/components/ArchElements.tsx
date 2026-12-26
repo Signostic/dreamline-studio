@@ -58,7 +58,7 @@ export function graphicCornerStyle(
     position: 'absolute',
     width: Math.min(w, canvasW - pad * 2),
     height: Math.min(h, canvasH - pad * 2),
-    zIndex: 2,
+    zIndex: 5,
     ...map[corner],
   }
 }
@@ -77,6 +77,7 @@ export function cornerSafeArea(
   canvasH: number,
   pad: number,
   share = 0.3,
+  bleed = false,
 ): CornerSafeArea {
   if (corner === 'off') {
     return {
@@ -89,8 +90,9 @@ export function cornerSafeArea(
   }
 
   const gap = Math.max(18, Math.round(pad * 0.4))
-  const maxW = Math.min(canvasW * share, canvasW - pad * 2)
-  const maxH = Math.min(canvasH * 0.4, canvasH - pad * 2)
+  const inset = bleed ? 0 : pad
+  const maxW = Math.min(canvasW * (bleed ? Math.max(share, 0.32) : share), canvasW - inset * 2)
+  const maxH = Math.min(canvasH * (bleed ? 0.46 : 0.4), canvasH - inset * 2)
   let graphicWidth = maxW
   let graphicHeight = graphicWidth * 1.22
   if (graphicHeight > maxH) {
@@ -98,7 +100,7 @@ export function cornerSafeArea(
     graphicWidth = graphicHeight / 1.22
   }
 
-  const graphic = graphicCornerStyle(corner, graphicWidth, canvasW, canvasH, pad)
+  const graphic = graphicCornerStyle(corner, graphicWidth, canvasW, canvasH, inset)
   graphic.width = graphicWidth
   graphic.height = graphicHeight
 
@@ -111,6 +113,7 @@ export function cornerSafeArea(
     text: {
       position: 'relative',
       zIndex: 3,
+      pointerEvents: 'none',
       width: textWidth,
       maxWidth: textWidth,
       marginLeft: onLeft ? reserve : 0,
@@ -159,6 +162,7 @@ export function ArchGraphic({
   bays: number
   mode?: BuildingMode
   style?: CSSProperties
+  corner?: GraphicCorner
 }) {
   const canvas = useCanvas()
   const layout = canvas?.layout
@@ -250,7 +254,7 @@ export function ArchGraphic({
   }
 
   if (element === 'lot-grid') {
-    return <LotGrid surface={surface} lots={lots} style={style} />
+    return <LotGrid surface={surface} lots={lots} lotStyle={layout?.lotStyle} style={style} />
   }
 
   if (element === 'l-frame') {

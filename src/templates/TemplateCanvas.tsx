@@ -463,14 +463,24 @@ function S03({ size, doc, s = 1 }: Inner) {
           choice={doc.accentChoice}
           style={{
             position: 'absolute',
-            width: size.width * 0.46,
+            width: size.width * 0.5,
             [layout.drawingSide]: pad(size) * 0.4,
             top: size.height * 0.12,
             opacity: 0.95,
+            zIndex: 4,
           }}
         />
       ) : null}
-      <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: align }}>
+      <div
+        style={{
+          position: 'relative',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: align,
+          pointerEvents: 'none',
+          zIndex: 3,
+        }}
+      >
         <HeroNumber
           value={doc.copy.figure}
           unit={doc.copy.figureUnit}
@@ -644,7 +654,14 @@ function S06({ size, doc, s = 1 }: Inner) {
   const justify =
     layout.textPos === 'top' ? 'flex-start' : layout.textPos === 'bottom' ? 'flex-end' : 'center'
   const safe = showGraphic(layout)
-    ? cornerSafeArea(layout.graphicCorner, size.width, size.height, pad(size), 0.3)
+    ? cornerSafeArea(
+        layout.graphicCorner,
+        size.width,
+        size.height,
+        pad(size),
+        0.3,
+        layout.buildingMode === 'cropped',
+      )
     : null
   return (
     <div
@@ -669,10 +686,11 @@ function S06({ size, doc, s = 1 }: Inner) {
           quote={doc.copy.line}
           floors={layout.buildingFloors}
           bays={layout.buildingBays}
+          corner={layout.graphicCorner}
           style={safe.graphic}
         />
       ) : null}
-      <div style={safe ? safe.text : { position: 'relative', maxWidth: '86%' }}>
+      <div style={safe ? safe.text : { position: 'relative', maxWidth: '86%', pointerEvents: 'none' }}>
         <Title size={Math.min(120 * s, size.width * 0.12)} color={ink(surface)}>
           {doc.copy.line}
         </Title>
@@ -1019,7 +1037,14 @@ function B06({ size, doc }: Inner) {
   const p = pad(size)
   const logoRight = layout.logoPos === 'lower-right'
   const safe = showGraphic(layout)
-    ? cornerSafeArea(layout.graphicCorner, size.width, size.height, p, 0.26)
+    ? cornerSafeArea(
+        layout.graphicCorner,
+        size.width,
+        size.height,
+        p,
+        0.26,
+        layout.buildingMode === 'cropped',
+      )
     : null
   return (
     <div
@@ -1045,10 +1070,11 @@ function B06({ size, doc }: Inner) {
           quote={doc.copy.mainLine}
           floors={layout.buildingFloors}
           bays={layout.buildingBays}
+          corner={layout.graphicCorner}
           style={safe.graphic}
         />
       ) : null}
-      <div style={safe ? { ...safe.text, alignSelf: safe.text.alignSelf } : { position: 'relative' }}>
+      <div style={safe ? { ...safe.text, alignSelf: safe.text.alignSelf } : { position: 'relative', pointerEvents: 'none' }}>
         <Title size={pt(48)} color={ink(surface)} style={{ maxWidth: '100%' }}>
           {doc.copy.heading}
         </Title>

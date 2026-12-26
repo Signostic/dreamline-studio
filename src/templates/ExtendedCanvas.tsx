@@ -732,7 +732,14 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
     const justify = layout.textPos === 'bottom' ? 'flex-end' : layout.textPos === 'centre' ? 'center' : 'flex-start'
     const safe =
       (layout.drawing || template.recipe?.graphic) && layout.graphicCorner !== 'off'
-        ? cornerSafeArea(layout.graphicCorner, size.width, size.height, p, 0.3)
+        ? cornerSafeArea(
+            layout.graphicCorner,
+            size.width,
+            size.height,
+            p,
+            0.3,
+            layout.buildingMode === 'cropped',
+          )
         : null
     return (
       <div
@@ -758,6 +765,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
             quote={copy(doc, 'title', copy(doc, 'heading'))}
             floors={layout.buildingFloors}
             bays={layout.buildingBays}
+            corner={layout.graphicCorner}
             style={safe.graphic}
           />
         ) : null}
@@ -1081,7 +1089,14 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
     const logoRight = layout.logoPos === 'lower-right'
     const safe =
       layout.graphic && layout.graphicCorner !== 'off'
-        ? cornerSafeArea(layout.graphicCorner, size.width, size.height, p, 0.26)
+        ? cornerSafeArea(
+            layout.graphicCorner,
+            size.width,
+            size.height,
+            p,
+            0.26,
+            layout.buildingMode === 'cropped',
+          )
         : null
     return (
       <div
@@ -1106,6 +1121,7 @@ export function ExtendedCanvas({ template, size, doc, interactive, onPan }: Prop
             quote={copy(doc, 'mainLine', copy(doc, 'heading'))}
             floors={layout.buildingFloors}
             bays={layout.buildingBays}
+            corner={layout.graphicCorner}
             style={safe.graphic}
           />
         ) : null}

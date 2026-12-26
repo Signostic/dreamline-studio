@@ -49,7 +49,7 @@ import type {
   Surface,
   TemplateDef,
 } from './types'
-import { isStandaloneDisplay, type BeforeInstallPromptEvent } from './pwa'
+import { isStandaloneDisplay, registerStudioWorker, type BeforeInstallPromptEvent } from './pwa'
 
 type Tab = 'photo' | 'layout' | 'copy' | 'export'
 type Cat = Category | 'all'
@@ -150,6 +150,7 @@ export default function App() {
   const [installed, setInstalled] = useState(() => isStandaloneDisplay())
   const [offlineReady, setOfflineReady] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
+  const [updateReady, setUpdateReady] = useState(false)
 
   useEffect(() => {
     if (!focusKey || tab !== 'copy') return
@@ -174,7 +175,6 @@ export default function App() {
     template.id === 'R13' ||
     doc.layout.archElement === 'lot-grid' ||
     doc.layout.drawing
-
   const needle = query.trim().toLowerCase()
   const visible = TEMPLATES.filter((t) => {
     if (cat !== 'all' && t.category !== cat) return false
@@ -232,6 +232,9 @@ export default function App() {
     window.addEventListener('offline', onOffline)
 
     let cancelled = false
+    const onUpdate = () => setUpdateReady(true)
+    window.addEventListener('dreamline-sw-update', onUpdate)
+    registerStudioWorker()
     if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       void navigator.serviceWorker.ready.then(async () => {
         const cacheNames = await caches.keys()
@@ -249,6 +252,7 @@ export default function App() {
       window.removeEventListener('appinstalled', onInstalled)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
+      window.removeEventListener('dreamline-sw-update', onUpdate)
     }
   }, [])
 
@@ -449,6 +453,14 @@ export default function App() {
       </aside>
 
       <main className="workspace">
+        {updateReady ? (
+          <div className="update-bar" role="status">
+            <span>New version ready — Refresh</span>
+            <button type="button" className="solid" onClick={() => window.location.reload()}>
+              Refresh
+            </button>
+          </div>
+        ) : null}
         <div className="workspace-bar">
           <div>
             <h2>
@@ -970,12 +982,19 @@ export default function App() {
                       ['angled', 'Angled'],
                       ['flat', 'Flat plan'],
                     ]}
-                    onChange={(v) => patchLayout({ lotStyle: v as LayoutState['lotStyle'] })}
+                    onChange={(v) => patchLayout({ lotStyle: v as LayoutState['lotStyle'], drawing: true })}
                   />
                   <div className="stepper">
                     <button
                       type="button"
-                      onClick={() => patchLayout({ lots: makeLots(doc.layout.lots.length - 1, doc.layout.lots), drawing: true })}
+                      onClick={() => {
+                        const lots = makeLots(doc.layout.lots.length - 1, doc.layout.lots)
+                        patchLayout({ lots, drawing: true })
+                        if (template.id === 'S03') {
+                          patchCopy('figure', String(lots.length))
+                          patchCopy('finding', `1 block into ${lots.length} lots`)
+                        }
+                      }}
                     >
                       −
                     </button>
@@ -985,22 +1004,25 @@ export default function App() {
                       max={30}
                       value={doc.layout.lots.length}
                       aria-label="Lot count"
-                      onChange={(e) =>
-                        patchLayout({
-                          lots: makeLots(Number(e.target.value), doc.layout.lots),
-                          drawing: true,
-                        })
-                      }
-                      onInput={(e) =>
-                        patchLayout({
-                          lots: makeLots(Number((e.target as HTMLInputElement).value), doc.layout.lots),
-                          drawing: true,
-                        })
-                      }
+                      onChange={(e) => {
+                        const lots = makeLots(Number(e.target.value), doc.layout.lots)
+                        patchLayout({ lots, drawing: true })
+                        if (template.id === 'S03') {
+                          patchCopy('figure', String(lots.length))
+                          patchCopy('finding', `1 block into ${lots.length} lots`)
+                        }
+                      }}
                     />
                     <button
                       type="button"
-                      onClick={() => patchLayout({ lots: makeLots(doc.layout.lots.length + 1, doc.layout.lots), drawing: true })}
+                      onClick={() => {
+                        const lots = makeLots(doc.layout.lots.length + 1, doc.layout.lots)
+                        patchLayout({ lots, drawing: true })
+                        if (template.id === 'S03') {
+                          patchCopy('figure', String(lots.length))
+                          patchCopy('finding', `1 block into ${lots.length} lots`)
+                        }
+                      }}
                     >
                       +
                     </button>
@@ -1010,7 +1032,14 @@ export default function App() {
                       <button
                         key={preset.id}
                         type="button"
-                        onClick={() => patchLayout({ lots: cloneLots(preset.lots), drawing: true })}
+                        onClick={() => {
+                          const lots = cloneLots(preset.lots)
+                          patchLayout({ lots, drawing: true })
+                          if (template.id === 'S03') {
+                            patchCopy('figure', String(lots.length))
+                            patchCopy('finding', `1 block into ${lots.length} lots`)
+                          }
+                        }}
                       >
                         {preset.label}
                       </button>

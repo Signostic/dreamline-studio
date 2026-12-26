@@ -71,7 +71,7 @@ export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
   merged.partColours = { ...(partial?.partColours ?? merged.partColours ?? {}) }
   merged.selectedPart = merged.selectedPart ?? ''
   merged.buildingMode = merged.buildingMode ?? 'full'
-  merged.lotStyle = merged.lotStyle ?? 'angled'
+  merged.lotStyle = merged.lotStyle === 'flat' ? 'flat' : 'angled'
   merged.giantColour = merged.giantColour ?? 'auto'
   merged.showHeadline = merged.showHeadline !== false
   merged.showBody = merged.showBody !== false

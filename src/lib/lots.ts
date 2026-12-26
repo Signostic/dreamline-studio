@@ -80,6 +80,71 @@ export function normaliseLots(lots?: LandLot[] | null): LandLot[] {
 
 export type ParcelBox = { x: number; y: number; w: number; h: number }
 
+export type AngledParcel = {
+  points: string
+  cx: number
+  cy: number
+  w: number
+  h: number
+}
+
+/** Brand lot-mark slope: the right edge drops as x increases. */
+export const LOT_SKEW = (116.28 - 16) / (201.51 - 16)
+
+export function angledParcelLayout(
+  lots: LandLot[],
+  width: number,
+  height: number,
+  gap = 8,
+): AngledParcel[] {
+  const boxes = parcelLayout(lots, width, height, gap)
+  if (boxes.length === 0) return []
+
+  const skewed = boxes.map((box) => {
+    const tl: [number, number] = [box.x, box.y + box.x * LOT_SKEW]
+    const tr: [number, number] = [box.x + box.w, box.y + (box.x + box.w) * LOT_SKEW]
+    const br: [number, number] = [box.x + box.w, box.y + box.h + (box.x + box.w) * LOT_SKEW]
+    const bl: [number, number] = [box.x, box.y + box.h + box.x * LOT_SKEW]
+    return { box, corners: [tl, tr, br, bl] as [number, number][] }
+  })
+
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const parcel of skewed) {
+    for (const [x, y] of parcel.corners) {
+      minX = Math.min(minX, x)
+      minY = Math.min(minY, y)
+      maxX = Math.max(maxX, x)
+      maxY = Math.max(maxY, y)
+    }
+  }
+
+  const pad = 10
+  const spanX = Math.max(maxX - minX, 1)
+  const spanY = Math.max(maxY - minY, 1)
+  const scale = Math.min((width - pad * 2) / spanX, (height - pad * 2) / spanY)
+  const offsetX = (width - spanX * scale) / 2
+  const offsetY = (height - spanY * scale) / 2
+
+  return skewed.map(({ box, corners }) => {
+    const fitted = corners.map(([x, y]) => [
+      offsetX + (x - minX) * scale,
+      offsetY + (y - minY) * scale,
+    ]) as [number, number][]
+    const cx = fitted.reduce((sum, p) => sum + p[0], 0) / 4
+    const cy = fitted.reduce((sum, p) => sum + p[1], 0) / 4
+    return {
+      points: fitted.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' '),
+      cx,
+      cy,
+      w: box.w * scale,
+      h: box.h * scale,
+    }
+  })
+}
+
 export function parcelLayout(lots: LandLot[], width: number, height: number, gap = 6): ParcelBox[] {
   const n = lots.length
   if (n === 0) return []
@@ -108,14 +173,4 @@ export function parcelLayout(lots: LandLot[], width: number, height: number, gap
     y += rowH + gap
   }
   return boxes
-}
-
-export function angledParcelPoints(box: ParcelBox, skew = 0.18): string {
-  const dx = box.h * skew
-  return [
-    `${box.x + dx},${box.y}`,
-    `${box.x + box.w + dx},${box.y}`,
-    `${box.x + box.w},${box.y + box.h}`,
-    `${box.x},${box.y + box.h}`,
-  ].join(' ')
 }

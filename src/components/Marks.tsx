@@ -6,7 +6,7 @@ import {
   isLight,
   logoSrc,
 } from '../lib/brand'
-import { angledParcelPoints, formatM2, parcelLayout, totalSqm } from '../lib/lots'
+import { angledParcelLayout, formatM2, parcelLayout, totalSqm } from '../lib/lots'
 import { colourForPart, defaultPartFill, inkOnFill, partFill } from '../lib/parts'
 import { useCanvas } from '../lib/canvas'
 import type { AccentChoice, BuildingMode, LandLot, LotColour, LotStyle, StageState, Surface } from '../types'
@@ -114,12 +114,14 @@ export function LotGrid({
 }) {
   const canvas = useCanvas()
   const layout = canvas?.layout
-  const angled = (lotStyle ?? layout?.lotStyle ?? 'angled') === 'angled'
+  const mode = lotStyle ?? layout?.lotStyle ?? 'angled'
+  const angled = mode === 'angled'
   const showNumbers = layout?.showLotNumbers !== false
   const showSqm = layout?.showLotSqm !== false
   const width = 640
   const height = 400
-  const boxes = parcelLayout(lots, width - (angled ? 36 : 0), height, 7)
+  const boxes = parcelLayout(lots, width, height, 8)
+  const parcels = angledParcelLayout(lots, width, height, 10)
   const interactive = Boolean(canvas?.interactive)
   const hairline = isLight(surface) ? COLOUR.basalt : COLOUR.paper
 
@@ -132,42 +134,92 @@ export function LotGrid({
       aria-label={`${lots.length} land lots, ${formatM2(totalSqm(lots))} in all`}
     >
       {lots.map((lot, i) => {
-        const box = boxes[i]
-        if (!box) return null
         const selected = layout?.selectedPart === `lot-${i}`
         const fill = lotFill(surface, lot.colour, colourForPart(layout ?? ({} as never), `lot-${i}`))
         const text = inkOnFill(fill)
-        const cx = box.x + box.w / 2 + (angled ? box.h * 0.09 : 0)
+        const onClick = (event: MouseEvent<SVGGElement>) => {
+          if (!interactive) return
+          event.stopPropagation()
+          canvas?.onSelectPart?.(`lot-${i}`, event.clientX, event.clientY)
+        }
+
+        if (angled) {
+          const parcel = parcels[i]
+          if (!parcel) return null
+          const clipId = `lot-clip-${lot.id}`
+          const labelSize = Math.max(11, Math.min(18, parcel.w * 0.16, parcel.h * 0.28))
+          return (
+            <g
+              key={lot.id}
+              className={interactive ? 'is-clickable' : undefined}
+              data-part={`lot-${i}`}
+              onClick={onClick}
+            >
+              <defs>
+                <clipPath id={clipId}>
+                  <polygon points={parcel.points} />
+                </clipPath>
+              </defs>
+              <polygon
+                points={parcel.points}
+                fill={fill}
+                stroke={selected ? COLOUR.cobalt : hairline}
+                strokeWidth={selected ? 1.6 : 1}
+                strokeLinejoin="miter"
+              />
+              {(showNumbers || showSqm) && parcel.w > 42 && parcel.h > 26 ? (
+                <g clipPath={`url(#${clipId})`}>
+                  {showNumbers ? (
+                    <text
+                      x={parcel.cx}
+                      y={showSqm ? parcel.cy - 3 : parcel.cy + 4}
+                      textAnchor="middle"
+                      fill={text}
+                      fontFamily="Hanken Grotesk, Arial, sans-serif"
+                      fontSize={labelSize}
+                      fontWeight="600"
+                    >
+                      {lot.label}
+                    </text>
+                  ) : null}
+                  {showSqm && parcel.h > 38 ? (
+                    <text
+                      x={parcel.cx}
+                      y={showNumbers ? parcel.cy + 14 : parcel.cy + 4}
+                      textAnchor="middle"
+                      fill={text}
+                      fontFamily="Hanken Grotesk, Arial, sans-serif"
+                      fontSize={Math.max(10, labelSize - 2)}
+                    >
+                      {formatM2(lot.sqm)}
+                    </text>
+                  ) : null}
+                </g>
+              ) : null}
+            </g>
+          )
+        }
+
+        const box = boxes[i]
+        if (!box) return null
+        const cx = box.x + box.w / 2
         const cy = box.y + box.h / 2
         return (
           <g
             key={lot.id}
             className={interactive ? 'is-clickable' : undefined}
             data-part={`lot-${i}`}
-            onClick={(event: MouseEvent<SVGGElement>) => {
-              if (!interactive) return
-              event.stopPropagation()
-              canvas?.onSelectPart?.(`lot-${i}`, event.clientX, event.clientY)
-            }}
+            onClick={onClick}
           >
-            {angled ? (
-              <polygon
-                points={angledParcelPoints(box)}
-                fill={fill}
-                stroke={selected ? COLOUR.cobalt : hairline}
-                strokeWidth={selected ? 1.6 : 1}
-              />
-            ) : (
-              <rect
-                x={box.x}
-                y={box.y}
-                width={box.w}
-                height={box.h}
-                fill={fill}
-                stroke={selected ? COLOUR.cobalt : hairline}
-                strokeWidth={selected ? 1.6 : 1}
-              />
-            )}
+            <rect
+              x={box.x}
+              y={box.y}
+              width={box.w}
+              height={box.h}
+              fill={fill}
+              stroke={selected ? COLOUR.cobalt : hairline}
+              strokeWidth={selected ? 1.6 : 1}
+            />
             {box.w > 46 && box.h > 28 && (showNumbers || showSqm) ? (
               <>
                 {showNumbers ? (
@@ -197,40 +249,10 @@ export function LotGrid({
                 ) : null}
               </>
             ) : null}
-            <CornerTicks box={box} angled={angled} stroke={hairline} />
           </g>
         )
       })}
     </svg>
-  )
-}
-
-function CornerTicks({
-  box,
-  angled,
-  stroke,
-}: {
-  box: { x: number; y: number; w: number; h: number }
-  angled: boolean
-  stroke: string
-}) {
-  const dx = angled ? box.h * 0.18 : 0
-  const t = 5
-  const pts = [
-    [box.x + dx, box.y],
-    [box.x + box.w + dx, box.y],
-    [box.x + box.w, box.y + box.h],
-    [box.x, box.y + box.h],
-  ]
-  return (
-    <g aria-hidden="true">
-      {pts.map(([x, y], i) => (
-        <g key={i}>
-          <line x1={x - t} y1={y} x2={x + t} y2={y} stroke={stroke} strokeWidth="0.8" />
-          <line x1={x} y1={y - t} x2={x} y2={y + t} stroke={stroke} strokeWidth="0.8" />
-        </g>
-      ))}
-    </g>
   )
 }
 
@@ -298,9 +320,7 @@ export function WindowBuilding({
       aria-hidden={!interactive}
     >
       {twin ? (
-        <>
-          <line x1="217" y1="20" x2="217" y2="520" stroke={fill} strokeWidth="0.8" opacity="0.35" />
-        </>
+        <line x1="217" y1="20" x2="217" y2="520" stroke={fill} strokeWidth="0.8" opacity="0.35" />
       ) : null}
       {unique.map((win) => {
         const selected = layout?.selectedPart === win.id

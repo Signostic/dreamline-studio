@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { colourHex, isHeadingFont, stylePx, typeStyle } from '../data/brandKit'
-import { brandIcon } from '../data/brandIcons'
 import { blockInk, blockText, KIND_LABELS, panelHex } from '../lib/blocks'
 import { COLOUR, ground } from '../lib/brand'
 import { qrCode } from '../lib/qr'
 import { slotForKey } from '../lib/slots'
 import type { Block, BlockBox, PhotoState, SizeSpec, StudioDoc, Surface } from '../types'
+import { BrandIcon } from './BrandIcon'
 import { Logo } from './Marks'
 import { Motif, photoClip } from './Motif'
 import { PhotoFrame } from './PhotoFrame'
@@ -94,16 +94,12 @@ export function BlockArt({ block, doc, size, w, h, editing, cropping, onPan }: {
   if (block.kind === 'line') return <div style={{ width: w, height: Math.max(1, h), background: colourHex(block.colour) || (ink === COLOUR.white ? 'rgba(255,255,255,0.5)' : COLOUR.steel) }} />
   if (block.kind === 'logo') return <div style={{ width: w, height: h, display: 'flex', alignItems: 'center' }}><Logo surface={surfaceOf(on)} height={h} /></div>
   if (block.kind === 'icon') {
-    return (
-      <svg width={w} height={h} viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth={1.8} strokeLinecap="square" aria-hidden="true">
-        <path d={brandIcon(block.icon).d} />
-      </svg>
-    )
+    return <BrandIcon id={block.icon} w={w} h={h} colour={ink} />
   }
   if (block.kind === 'motif') {
     const tones = motifColours(on)
     return (
-      <Motif id={block.motif ?? 'window'} w={w} h={h} main={colourHex(block.colour, tones.main)} rest={colourHex(block.second, tones.rest)} accent={colourHex(block.third, tones.accent)} lead={block.lead} count={block.count} mirror={block.mirror} />
+      <Motif id={block.motif ?? 'window'} w={w} h={h} main={colourHex(block.colour, tones.main)} rest={colourHex(block.second, tones.rest)} accent={colourHex(block.third, tones.accent)} lead={block.lead} count={block.count} mirror={block.mirror} on={on} seed={block.seed} extra={block.extra} fade={block.fade} />
     )
   }
   if (block.kind === 'qr') {

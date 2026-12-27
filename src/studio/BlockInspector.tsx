@@ -1,5 +1,6 @@
 import { ColourPicker, TypePicker } from '../components/BrandPickers'
-import { Motif, MOTIFS, motifById, PHOTO_SHAPES, photoClip } from '../components/Motif'
+import { BrandIcon } from '../components/BrandIcon'
+import { Motif, MOTIF_GROUPS, MOTIFS, motifById, PHOTO_SHAPES, photoClip } from '../components/Motif'
 import { NumberControl } from '../components/NumberControl'
 import { Segmented } from '../components/ui'
 import { WIDGETS, widgetById } from '../components/Widgets'
@@ -92,17 +93,33 @@ export function BlockInspector({ blocks, doc, size, actions }: { blocks: Block[]
         <>
           <div className="field">
             <span className="label">Shape</span>
+            <select value={block.motif} aria-label="Shape" onChange={(e) => patch({ motif: e.target.value, count: undefined, lead: 0, extra: undefined })}>
+              {MOTIF_GROUPS.map((group) => (
+                <optgroup key={group} label={group}>
+                  {MOTIFS.filter((motif) => motif.group === group).map((motif) => <option key={motif.id} value={motif.id}>{motif.label}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            <p className="hint">{motifById(block.motif).about}.</p>
             <div className="shape-tiles">
-              {MOTIFS.map((motif) => (
-                <button key={motif.id} type="button" title={`${motif.label}. ${motif.about}`} aria-label={motif.label} aria-pressed={block.motif === motif.id} className={block.motif === motif.id ? 'is-on' : ''} onClick={() => patch({ motif: motif.id, count: undefined, lead: 0 })}>
+              {MOTIFS.filter((motif) => motif.group === motifById(block.motif).group).map((motif) => (
+                <button key={motif.id} type="button" title={`${motif.label}. ${motif.about}`} aria-label={motif.label} aria-pressed={block.motif === motif.id} className={block.motif === motif.id ? 'is-on' : ''} onClick={() => patch({ motif: motif.id, count: undefined, lead: 0, extra: undefined })}>
                   <Motif id={motif.id} w={44} h={40} main="#A9BDFF" rest="#C6CCD4" accent="#2450E0" />
                 </button>
               ))}
             </div>
           </div>
+          <div className="reset-group">
+            {motifById(block.motif).mix ? <button type="button" onClick={() => patch({ seed: ((block.seed ?? 0) + 1) % 100 })}>Shuffle</button> : null}
+            {motifById(block.motif).mix && block.seed ? <button type="button" onClick={() => patch({ seed: undefined })}>First version</button> : null}
+            <button type="button" onClick={() => patch({ x: 0, y: 0, w: 100, h: 100 })}>Fill the page</button>
+            <button type="button" onClick={() => actions.order('back')}>Send behind</button>
+          </div>
           {motifById(block.motif).count ? (
-            <NumberControl label="How many" min={motifById(block.motif).count![0]} max={motifById(block.motif).count![2]} value={block.count ?? motifById(block.motif).count![1]} base={motifById(block.motif).count![1]} onChange={(count) => patch({ count })} />
+            <NumberControl label={motifById(block.motif).counts ?? 'How many'} min={motifById(block.motif).count![0]} max={motifById(block.motif).count![2]} value={block.count ?? motifById(block.motif).count![1]} base={motifById(block.motif).count![1]} onChange={(count) => patch({ count })} />
           ) : null}
+          {motifById(block.motif).extra ? <NumberControl label={motifById(block.motif).extra!} min={0} max={12} value={block.extra ?? 0} base={0} onChange={(extra) => patch({ extra })} /> : null}
+          <NumberControl label="Strength" unit="%" min={5} max={100} value={block.fade ?? 100} base={100} onChange={(fade) => patch({ fade })} />
           <NumberControl label="Which one leads" min={0} max={16} value={block.lead ?? 0} base={0} onChange={(lead) => patch({ lead })} />
           <Segmented label="Facing" value={block.mirror ? 'on' : 'off'} options={[['off', 'Right'], ['on', 'Left']]} onChange={(v) => patch({ mirror: v === 'on' })} />
           <ColourPicker label="Main colour" value={block.colour} onChange={(colour) => patch({ colour })} />
@@ -115,10 +132,11 @@ export function BlockInspector({ blocks, doc, size, actions }: { blocks: Block[]
         <>
           <div className="field">
             <span className="label">Icon</span>
-            <div className="shape-tiles">
+            <div className="add-tiles icons">
               {BRAND_ICONS.map((icon) => (
-                <button key={icon.id} type="button" title={icon.label} aria-label={icon.label} aria-pressed={block.icon === icon.id} className={block.icon === icon.id ? 'is-on' : ''} onClick={() => patch({ icon: icon.id })}>
-                  <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path d={icon.d} /></svg>
+                <button key={icon.id} type="button" aria-pressed={block.icon === icon.id} className={block.icon === icon.id ? 'is-on' : ''} onClick={() => patch({ icon: icon.id })}>
+                  <span><BrandIcon id={icon.id} size={28} /></span>
+                  {icon.label}
                 </button>
               ))}
             </div>

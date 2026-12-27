@@ -1,20 +1,25 @@
 import { countPhotos, parseRecipe, recipeKeys } from '../../lib/blocks'
 import type { Category, SizeSpec, StyleTag, Surface, TemplateDef, TextSlot, Topic } from '../../types'
 import { COMPANY } from '../copy'
-import { A3, A4L, A4P, A5, DL, LI, LI_COVER, PT, SIGN, SPREAD, SQ, STORY } from '../sizes'
+import { A3, A4L, A4P, A5, DL, FB_COVER, FB_EVENT, LI, LI_COMPANY, LI_COVER, PT, SIGN, SPREAD, SQ, STORY, WIDE, X_HEADER } from '../sizes'
 import { SIZE_SKIPS } from './skips'
 
 /** Name, job, topic, page colour, layout recipe, words in reading order, sizes, photos. */
 export type Entry = [name: string, job: string, topic: Topic, surface: string, recipe: string, words: string[], sizes?: keyof typeof SIZES, photos?: string]
 
 const SIZES = {
-  post: [PT, SQ, STORY, LI],
+  post: [PT, SQ, STORY, LI, WIDE],
   square: [SQ, PT, LI],
   story: [STORY, PT],
-  link: [LI, SQ],
-  cover: [LI_COVER],
+  link: [LI, WIDE, FB_EVENT, SQ],
+  cover: [LI_COVER, LI_COMPANY, FB_COVER, X_HEADER],
+  facebook: [FB_COVER, X_HEADER],
+  company: [LI_COMPANY, LI_COVER],
+  event: [FB_EVENT, WIDE],
+  wide: [WIDE, LI],
+  xheader: [X_HEADER, FB_COVER],
   a4: [A4P, A5, A4L],
-  wide: [A4L, A4P],
+  a4wide: [A4L, A4P],
   spread: [SPREAD, A4L],
   dl: [DL, A5],
   a5: [A5, A4P, DL],
@@ -54,7 +59,7 @@ export function library(category: Category, letter: string, from: number, entrie
     if (photoSlots > 0) tags.push('photo')
     if (/d[\d.]*:/.test(recipe)) tags.push('data')
     if (topic === 'cover') tags.push('covers')
-    if (sizes === 'link' || sizes === 'cover') tags.push('linkedin')
+    if (sizes === 'link' || sizes === 'cover' || sizes === 'company') tags.push('linkedin')
     if (topic === 'words' || topic === 'quote') tags.push('editorial')
     return {
       id,

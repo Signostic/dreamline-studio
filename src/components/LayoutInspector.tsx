@@ -1,3 +1,4 @@
+import { ColourPicker, ColourSelect } from './BrandPickers'
 import { useState } from 'react'
 import { SURFACE_LABELS } from '../lib/brand'
 import { Accordion, Range, Segmented } from './ui'
@@ -6,9 +7,7 @@ import { SLOT_LABELS, SLOT_LAYOUT_KEY, slotsPresent } from '../lib/slots'
 import type {
   AccentChoice,
   ControlId,
-  GiantColour,
   LayoutState,
-  LotColour,
   LotStyle,
   StudioDoc,
   Surface,
@@ -186,19 +185,7 @@ export function LayoutInspector({
                 onChange={(e) => onCopy('figureUnit', e.target.value)}
               />
             </div>
-            <Segmented
-              label="Giant number colour"
-              value={doc.layout.giantColour}
-              options={[
-                ['auto', 'Auto'],
-                ['white', 'White'],
-                ['basalt', 'Basalt'],
-                ['cobalt', 'Cobalt'],
-                ['lamp', 'Lamp'],
-                ['coral', 'Deep coral'],
-              ]}
-              onChange={(v) => onLayout({ giantColour: v as GiantColour })}
-            />
+            <ColourPicker label="Giant number colour" value={doc.layout.giantColour === 'auto' ? undefined : doc.layout.giantColour} onChange={(colour) => onLayout({ giantColour: colour ?? 'auto' })} />
           </>
         ) : (
           <p className="hint">Turn this on to place a giant figure on any template.</p>
@@ -302,22 +289,15 @@ export function LayoutInspector({
                   onLayout({ lots })
                 }}
               />
-              <select
-                value={lot.colour === 'accent' ? 'coral' : lot.colour === 'mist' ? 'paper' : lot.colour}
-                aria-label={`Lot ${i + 1} colour`}
-                onChange={(e) => {
+              <ColourSelect
+                value={lot.colour === 'accent' ? 'coral' : lot.colour === 'default' ? undefined : lot.colour}
+                label={`Lot ${i + 1} colour`}
+                onChange={(colour) => {
                   const lots = cloneLots(doc.layout.lots)
-                  lots[i] = { ...lots[i], colour: e.target.value as LotColour }
+                  lots[i] = { ...lots[i], colour: colour ?? 'default' }
                   onLayout({ lots })
                 }}
-              >
-                <option value="default">Default</option>
-                <option value="cobalt">Cobalt</option>
-                <option value="coral">Deep coral</option>
-                <option value="lamp">Lamp</option>
-                <option value="basalt">Basalt</option>
-                <option value="paper">Paper</option>
-              </select>
+                />
             </div>
           ))}
         </Accordion>

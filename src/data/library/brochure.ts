@@ -31,7 +31,7 @@ const entries: Entry[] = [
   ['Opener, door', 'Start a section on moving in', 'cover', 'k', 'H([t:end s.6]1.1 m:door)', ['Moving in', 'What happens in the last month, week by week.']],
   // Photo pages
   ['Photo, full with label', 'A full photo with one label on solid ground', 'photo', 'b', 'O(p {_4 H{<h c>@plain _1.2}1})', ['The kitchen bench', 'Where every party ends up'], 'a4', 'kitchen'],
-  ['Photo and margin note', 'A photo with a thought beside it', 'photo', 'p', 'H(p2.2 [_ b:end])', ['Look at the depth of the balcony. That shade is why the living room stays cool in January.'], 'wide', 'balcony'],
+  ['Photo and margin note', 'A photo with a thought beside it', 'photo', 'p', 'H(p2.2 [_ b:end])', ['Look at the depth of the balcony. That shade is why the living room stays cool in January.'], 'a4wide', 'balcony'],
   ['Two photos, uneven', 'A large room and a small detail', 'photo', 'w', '[p2.4 H{<h b> p1.3}1]', ['Big room, small detail', 'The window reveal is deep enough to sit a pot plant on.']],
   ['Three photos in a column', 'Three rooms, top to bottom', 'photo', 'b', 'H((p p p)1.5 [t:end b])', ['One home, three rooms', 'Living, kitchen and balcony run in one line, so the breeze does too.'], 'a4', 'living,kitchen,balcony'],
   ['Photo mosaic', 'Five views with one that leads', 'photo', 'w', '(H{p1.6 {p p}} H{p p}.7 [h c].35)', ['Around the place', 'Sky Gardens, Upper Mount Gravatt']],
@@ -40,9 +40,9 @@ const entries: Entry[] = [
   ['Photo and long caption', 'A photo with a proper story under it', 'photo', 'm', '(p1.5 [t:40 H{b b}1.4])', ['What you hear at six in the evening', '[First paragraph. Say what is in the photo, then what is just outside it.]', '[Second paragraph. End with something a visitor could go and check.]']],
   ['Photo pair with labels', 'Two photos, each with a line', 'photo', 'p', '[t:40.45 H{{p2.4 h:25.3 b.6} {p2.4 h:25.3 b.6}}2.6]', ['Two ways to start the day', 'Coffee inside', 'North light from about seven in winter.', 'Coffee outside', 'The balcony gets the breeze first.'], 'a4', 'kitchen,balcony'],
   ['Photo step', 'A photo with two corners cut away', 'photo', 'k', '[t:40.5 p2.4:step c.2]', ['Where the hall opens up', 'Entry, Sky Gardens'], 'a4', 'entry'],
-  ['Night and day', 'The same place at two times', 'compare', 'b', 'H((p2.6 [h:25 c]) (p2.6 [h:25 c]))', ['Before dinner', '[Time]', 'After dinner', '[Time]'], 'wide', 'balcony,aerial'],
+  ['Night and day', 'The same place at two times', 'compare', 'b', 'H((p2.6 [h:25 c]) (p2.6 [h:25 c]))', ['Before dinner', '[Time]', 'After dinner', '[Time]'], 'a4wide', 'balcony,aerial'],
   ['Photo wall', 'Nine small views on one page', 'photo', 'w', '[H{p p p} H{p p p} H{p p p} c.15]', ['Sky Gardens, Upper Mount Gravatt']],
-  ['Panorama', 'One wide view across the page', 'photo', 'b', '([t:40:end].9 p1.2 [H{b b}]1)', ['Stand here and turn your head', '[What is on the left, by name.]', '[What is on the right, by name.]'], 'wide', 'aerial'],
+  ['Panorama', 'One wide view across the page', 'photo', 'b', '([t:40:end].9 p1.2 [H{b b}]1)', ['Stand here and turn your head', '[What is on the left, by name.]', '[What is on the right, by name.]'], 'a4wide', 'aerial'],
   ['Cobalt photo', 'A photo in one colour, with a line', 'photo', 'c', 'H(p1.2:blue [t:end b])', ['The hour before the lights come on', 'Best seen from the west side.'], 'a4', 'aerial'],
   // Homes and plans
   ['Home type, plan and sizes', 'One home type on one page', 'place', 'w', '[H{t:40 s:end}.5 m2.2:plan d1.2:prices c.15]', ['[Home type]', '[Bedrooms, bathrooms, car spaces]', ROOMS, NOTE]],
@@ -63,7 +63,7 @@ const entries: Entry[] = [
   ['Local names', 'Six places worth knowing', 'list', 'b', '[t:48.6 H{{d:list} {d:list}}2]', ['Tell them we sent you', '[Bakery]: [What to order]\n[Barber]: [Who to ask for]\n[Grocer]: [When to go]', '[Park]: [Where to sit]\n[Cafe]: [Best table]\n[Pool]: [Quiet hour]']],
   ['Street page', 'What the street looks and feels like', 'place', 'w', '(m.7:street [t:40 H{b b}1.5]1.6)', ['The street, on foot', '[Start at one end. Name the trees, the slope and the first corner.]', '[Finish at the front door. Say what you can hear.]']],
   ['City blocks map', 'Where the site sits, drawn simply', 'place', 'd', '(m2:blocks [h:32 b.8]1)', ['Find the light one', '[Cross streets], [suburb]. Drawing, not a map to scale.']],
-  ['Site from above', 'An aerial and its labels', 'place', 'b', '(p2.2 H([h:25 b] [h:25 b] [h:25 b])1)', ['North', '[What is that way]', 'East', '[What is that way]', 'West', '[What is that way]'], 'wide', 'aerial'],
+  ['Site from above', 'An aerial and its labels', 'place', 'b', '(p2.2 H([h:25 b] [h:25 b] [h:25 b])1)', ['North', '[What is that way]', 'East', '[What is that way]', 'West', '[What is that way]'], 'a4wide', 'aerial'],
   ['Journey table', 'How long to the places people go', 'table', 'p', '[t:40.5 d2:table c.15]', ['Tuesday morning, door to door', 'To | On foot | By bus | By car\n[City] | [min] | [min] | [min]\n[University] | [min] | [min] | [min]\n[Hospital] | [min] | [min] | [min]\n[Shops] | [min] | [min] | [min]', 'Measured on [date] at [time].']],
   // Text pages
   ['Essay, one column', 'A page to read, with a wide margin', 'words', 'p', 'H([_].5 [t:48.6 s.5 b2]2)', ['Why we start with the street', 'A home is only as good as the walk to it.', '[Your essay. Four or five short paragraphs read best at this width.]']],

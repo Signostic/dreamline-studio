@@ -67,13 +67,22 @@ export function MotionPlayer({ load, watch, scale, width, height, once, onClose,
       event.preventDefault()
       event.stopPropagation()
     }
+    // A layout that plays itself gives way to whatever is pressed next. One that was asked to play stops when the page is pressed.
+    const press = (event: PointerEvent) => {
+      const target = event.target as Element
+      if (!target.closest('.motion-bar') && (once || target === canvasRef.current)) latest.current.onClose()
+    }
     window.addEventListener('keydown', key, true)
-    return () => window.removeEventListener('keydown', key, true)
-  }, [])
+    window.addEventListener('pointerdown', press, true)
+    return () => {
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('pointerdown', press, true)
+    }
+  }, [once])
 
   return (
     <div className="motion-player" onContextMenu={(event) => event.stopPropagation()}>
-      <canvas ref={canvasRef} width={Math.round(width * ratio)} height={Math.round(height * ratio)} role="img" aria-label="Animation preview" onClick={onClose} />
+      <canvas ref={canvasRef} width={Math.round(width * ratio)} height={Math.round(height * ratio)} role="img" aria-label="Animation preview" />
       <div className="motion-bar">
         <button type="button" className="icon-button" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause' : 'Play'} disabled={!shots} onClick={() => setPlaying(!playing)}>
           <Icon name={playing ? 'pause' : 'play'} />

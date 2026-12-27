@@ -2,9 +2,10 @@ import type { CSSProperties } from 'react'
 import { EditableText, useCanvas } from '../lib/canvas'
 import { COLOUR, isLight } from '../lib/brand'
 import { fitLines } from '../lib/fit'
+import { colourHex } from '../data/brandKit'
 import type { GiantColour, Surface } from '../types'
 
-const INKS: Partial<Record<GiantColour, string>> = {
+const INKS: Record<string, string> = {
   white: COLOUR.white,
   basalt: COLOUR.basalt,
   cobalt: COLOUR.cobalt,
@@ -13,7 +14,7 @@ const INKS: Partial<Record<GiantColour, string>> = {
 }
 
 export function giantInk(surface: Surface, choice: GiantColour | undefined, lead = false): string {
-  const chosen = choice && INKS[choice]
+  const chosen = choice && (INKS[choice] || colourHex(choice))
   if (chosen) return chosen
   if (isLight(surface)) return lead ? COLOUR.cobalt : COLOUR.basalt
   return COLOUR.white

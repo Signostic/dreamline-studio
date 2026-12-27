@@ -76,7 +76,9 @@ export type Video = { blob: Blob; type: 'mp4' | 'webm' }
 /** Draws every frame and saves the film. The sizes match what social apps ask for. */
 export async function makeVideo(shots: Shot[], onProgress: (share: number) => void, stopped: () => boolean): Promise<Video> {
   const { width: w, height: h } = shots[0].scene
-  const [width, height] = [even(w), even(h)]
+  // Printed pages are measured in millimetres, so they are drawn at a size that is sharp on a screen.
+  const grow = Math.min(1920 / Math.max(w, h), Math.max(1, 1080 / Math.min(w, h)))
+  const [width, height] = [even(w * grow), even(h * grow)]
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -87,7 +89,7 @@ export async function makeVideo(shots: Shot[], onProgress: (share: number) => vo
   const halt = () => { if (stopped()) throw new Error('Video stopped.') }
 
   if (typeof VideoEncoder !== 'undefined') {
-    for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.640032']) {
+    for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.640032', 'avc1.640033']) {
       const config: VideoEncoderConfig = { codec, width, height, bitrate: Math.round(width * height * 5.5), framerate: FPS, avc: { format: 'avc' }, latencyMode: 'quality' }
       const known = await VideoEncoder.isConfigSupported(config).catch(() => null)
       if (!known?.supported) continue

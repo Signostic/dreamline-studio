@@ -1,10 +1,11 @@
 import { both } from '../lib/leads'
 import type { CSSProperties } from 'react'
 import { EditableText, useCanvas } from '../lib/canvas'
-import { COLOUR, isLight } from '../lib/brand'
+import { COLOUR, ground, isLight } from '../lib/brand'
+import { toneOn } from '../lib/tone'
 import { fitLines } from '../lib/fit'
 import { colourHex } from '../data/brandKit'
-import type { GiantColour, Surface } from '../types'
+import type { GiantColour, Surface, Tone } from '../types'
 
 const INKS: Record<string, string> = {
   white: COLOUR.white,
@@ -14,9 +15,11 @@ const INKS: Record<string, string> = {
   coral: COLOUR.coral,
 }
 
-export function giantInk(surface: Surface, choice: GiantColour | undefined, lead = false): string {
+export function giantInk(surface: Surface, choice: GiantColour | undefined, lead = false, tone?: Tone): string {
   const chosen = choice && (INKS[choice] || colourHex(choice))
   if (chosen) return chosen
+  const own = lead ? toneOn(tone, ground(surface)) : undefined
+  if (own) return colourHex(own)
   if (isLight(surface)) return lead ? COLOUR.cobalt : COLOUR.basalt
   return COLOUR.white
 }
@@ -53,11 +56,11 @@ export function HeroNumber({
     <div className="hero-number" data-slot="hero" style={style}>
       <div
         className="t-title"
-        data-tone={both(giantInk(surface, colour ?? canvas?.layout.giantColour, true), giantInk(surface, colour ?? canvas?.layout.giantColour, false))}
+        data-tone={both(giantInk(surface, colour ?? canvas?.layout.giantColour, true, canvas?.layout.tone), giantInk(surface, colour ?? canvas?.layout.giantColour, false, canvas?.layout.tone))}
         style={{
           fontSize: px,
           lineHeight: 0.95,
-          color: giantInk(surface, colour ?? canvas?.layout.giantColour, lead),
+          color: giantInk(surface, colour ?? canvas?.layout.giantColour, lead, canvas?.layout.tone),
           fontVariantNumeric: 'tabular-nums',
           whiteSpace: 'nowrap',
         }}

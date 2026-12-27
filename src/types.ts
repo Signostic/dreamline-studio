@@ -1,5 +1,7 @@
 export type Category = 'social' | 'brochure' | 'report' | 'landowner'
-export type Surface = 'paper' | 'mist' | 'basalt' | 'cobalt' | 'white' | 'sky' | 'deep' | 'slate'
+export type Surface = 'paper' | 'mist' | 'basalt' | 'cobalt' | 'white' | 'sky' | 'deep' | 'slate' | 'coral' | 'lamp'
+/** The accent a page uses for its one lit thing. */
+export type Tone = 'cobalt' | 'coral' | 'lamp'
 export type PhotoSide = 'left' | 'right' | 'top' | 'bottom' | 'side'
 export type MaskAnchor =
   | 'upper-left'
@@ -76,6 +78,8 @@ export type StyleTag =
   | 'covers'
   | 'carousels'
   | 'moving'
+  | 'accent'
+  | 'living'
 export type ArchElement =
   | 'none'
   | 'skewed-window'
@@ -271,6 +275,8 @@ export type Block = BlockBox & {
   align?: Align
   valign?: TextPos
   colour?: string
+  /** The page accent, where this part shows it. Never saved. */
+  tone?: Tone
   second?: string
   third?: string
   fill?: string
@@ -291,6 +297,8 @@ export type Block = BlockBox & {
   extra?: number
   /** Strength of a shape, as a percentage. */
   fade?: number
+  /** Parts with the same name are picked and moved as one. */
+  group?: string
   /** The set of rows or columns this part belongs to, and its place in it. */
   run?: { g: string; key: string; i: number; n: number }
 }
@@ -346,7 +354,16 @@ export type LandLot = {
 export type Room = { top: number; right: number; bottom: number; left: number }
 
 /** One component on a page. Its words and parts are named with its id in front. */
-export type Section = { id: string; name: string; recipe: string; /** Share of the page height. */ h: number; fill?: string }
+export type SectionSide = 'top' | 'foot' | 'left' | 'right'
+export type Section = {
+  id: string; name: string; recipe: string; /** Share of the page height. */ h: number; fill?: string
+  /** Which edge of the page it keeps to. Everything else fills what is left. */
+  at?: SectionSide
+  /** Shares a row with the one before it. */
+  beside?: boolean
+  /** Share of the page width for a column, or of its row when it sits beside another. */
+  w?: number
+}
 
 export type FolioSpot = 'top-left' | 'top-centre' | 'top-right' | 'bottom-left' | 'bottom-centre' | 'bottom-right'
 export type FolioStyle = {
@@ -440,6 +457,8 @@ export type LayoutState = {
   sections: Section[]
   /** Which end of a page with its own content the components sit at. */
   sectionsAt: 'top' | 'foot'
+  /** The page accent. Pages saved before there was one keep the colours they had. */
+  tone?: Tone
   /** Where the page number and company name sit. Left out until someone changes them. */
   folio?: FolioStyle
   copyOffsetX: number
@@ -594,6 +613,8 @@ export type TemplateDef = {
   surfaces: Surface[]
   defaultSurface: Surface
   accentAllowed: boolean
+  /** The accent it starts with, when it should not be left to chance. */
+  tone?: Tone
   photoSlots: number
   slots: TextSlot[]
   defaultCopy: Record<string, string>

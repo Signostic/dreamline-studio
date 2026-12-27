@@ -797,7 +797,7 @@
 
 /* Handles for the layout's own space and the heights of components. */
 .room-handles {
-  --one: calc(1px / var(--zoom, 1));
+  --one: 1px;
   position: absolute;
   inset: 0;
   z-index: 30;
@@ -869,3 +869,96 @@
   background: #fff;
   transform: translate(-50%, -50%);
 }
+.part-line.is-upright {
+  right: auto;
+  width: calc(var(--one) * 14);
+  background: linear-gradient(var(--accent), var(--accent)) center / calc(var(--one) * 1.5) 100% no-repeat;
+  transform: translateX(-50%);
+  cursor: ew-resize;
+}
+.part-line.is-upright::after {
+  width: calc(var(--one) * 10);
+  height: calc(var(--one) * 44);
+}
+.part-frame {
+  position: absolute;
+  outline: calc(var(--one) * 2) solid var(--accent);
+  outline-offset: calc(var(--one) * -2);
+}
+.part-frame.is-held {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+/* The name of a component hangs outside the page, so it never covers the work. */
+.part-grip {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--one) * 4);
+  max-width: calc(var(--one) * 150);
+  height: calc(var(--one) * 24);
+  padding: 0 calc(var(--one) * 8) 0 calc(var(--one) * 4);
+  border: calc(var(--one) * 1) solid var(--line);
+  border-radius: calc(var(--one) * 6);
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: calc(var(--one) * 12);
+  white-space: nowrap;
+  transform: translateX(calc(-100% - var(--one) * 8));
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+.part-grip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.part-grip svg {
+  flex: none;
+  width: calc(var(--one) * 12);
+  height: calc(var(--one) * 12);
+}
+.part-grip.is-right {
+  transform: translateX(calc(var(--one) * 8));
+}
+.part-grip.is-inside {
+  transform: translate(calc(var(--one) * 6), calc(var(--one) * 6));
+}
+.part-grip:is(.is-on, :hover, :focus-visible) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.part-grip:active {
+  cursor: grabbing;
+}
+.part-drop {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: calc(var(--one) * 2) solid var(--accent);
+}
+.part-drop span {
+  padding: calc(var(--one) * 4) calc(var(--one) * 8);
+  border-radius: calc(var(--one) * 6);
+  background: var(--accent);
+  color: #fff;
+  font-size: calc(var(--one) * 13);
+  white-space: nowrap;
+}
+
+/* Small windows that light in turn while a file is being made. */
+.workspace-status.is-busy { display: flex; align-items: center; gap: 10px; }
+.lattice { display: grid; grid-template-columns: repeat(3, 5px); gap: 2px; flex: none; }
+.lattice i { width: 5px; height: 6px; background: currentColor; clip-path: polygon(0 0, 100% 24%, 100% 100%, 0 88%); opacity: .25; animation: lattice 1.2s linear infinite; }
+.lattice i:nth-child(1) { animation-delay: 0s; } .lattice i:nth-child(2) { animation-delay: .13s; } .lattice i:nth-child(3) { animation-delay: .26s; }
+.lattice i:nth-child(6) { animation-delay: .39s; } .lattice i:nth-child(9) { animation-delay: .52s; } .lattice i:nth-child(8) { animation-delay: .65s; }
+.lattice i:nth-child(7) { animation-delay: .78s; } .lattice i:nth-child(4) { animation-delay: .91s; } .lattice i:nth-child(5) { animation-delay: 1.04s; }
+@keyframes lattice { 0% { opacity: 1; } 45%, 100% { opacity: .25; } }
+
+/* The tick draws itself once the work is kept. */
+.save-mark { width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.save-mark path { stroke-dasharray: 16; animation: save-mark .35s ease-out both; }
+.save-mark.is-saving path { stroke-dashoffset: 10; animation: none; opacity: .5; }
+@keyframes save-mark { from { stroke-dashoffset: 16; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .lattice i, .save-mark path { animation: none; } .lattice i { opacity: .7; } }

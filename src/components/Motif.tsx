@@ -6,6 +6,8 @@ import * as land from './art/land'
 import * as scenes from './art/scenes'
 import * as tiles from './art/pattern'
 import * as works from './art/works'
+import { LiveArt } from './LiveArt'
+import { isLive, LIVE } from '../lib/live'
 
 /**
  * Brand shapes. Every one grows from the logo: the four-sided window, the way its storeys
@@ -13,8 +15,8 @@ import * as works from './art/works'
  * Detailed scenes and repeats live in ./art. All of them are sized from the shorter side, so a new page shape shows more and never stretches.
  */
 
-export type MotifGroup = 'Logo and windows' | 'Buildings' | 'Construction' | 'Land' | 'Backgrounds'
-export const MOTIF_GROUPS: MotifGroup[] = ['Logo and windows', 'Buildings', 'Construction', 'Land', 'Backgrounds']
+export type MotifGroup = 'Logo and windows' | 'Buildings' | 'Construction' | 'Land' | 'Backgrounds' | 'Moving backgrounds'
+export const MOTIF_GROUPS: MotifGroup[] = ['Logo and windows', 'Buildings', 'Construction', 'Land', 'Backgrounds', 'Moving backgrounds']
 
 export type MotifSpec = {
   id: string
@@ -89,6 +91,7 @@ export const MOTIFS: MotifSpec[] = [
   { id: 'pattern', label: 'Window repeat', group: 'Backgrounds', count: [3, 6, 14], counts: 'Across', about: 'The logo window across a page', tile: true },
   { id: 'blades', label: 'Roof blades', group: 'Backgrounds', count: [2, 5, 12], about: 'The band at the top of the logo, repeated' },
   { id: 'horizon', label: 'Horizon', group: 'Backgrounds', count: [2, 5, 9], about: 'Bands of dusk in flat colour' },
+  ...LIVE.map((item): MotifSpec => ({ id: item.id, label: item.label, group: 'Moving backgrounds', count: item.count, counts: item.counts, about: item.about, mix: true, tile: true })),
 ]
 
 const ART: Record<string, (art: Art) => ReactNode> = {
@@ -130,6 +133,7 @@ export function Motif({ id, w, h, main, rest, accent, lead = 0, count, mirror, o
 }) {
   const spec = motifById(id)
   const n = Math.round(Math.min(spec.count?.[2] ?? 1, Math.max(spec.count?.[0] ?? 1, count || spec.count?.[1] || 1)))
+  if (isLive(spec.id)) return <LiveArt args={{ id: spec.id, w, h, n, seed, main, rest, accent, on, mirror }} fade={fade} />
   const at = lead > 0 ? Math.min(lead, n) - 1 : Math.floor(n * 0.6)
   const g = Math.min(w, h)
   const shape = (points: P[], fill: string, key?: number | string, extra?: { opacity?: number; stroke?: string; width?: number }) => (

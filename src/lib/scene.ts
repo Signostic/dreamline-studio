@@ -1,3 +1,5 @@
+import type { LiveArgs } from './live'
+
 /**
  * Reads a finished page into flat pieces: words, rectangles, outlines and photos.
  * The pieces can then be redrawn on a canvas at any moment of an animation, as sharp as the page itself.
@@ -12,7 +14,9 @@ export type TextPiece = Base & { type: 'text'; text: string; base: number; font:
 export type RectPiece = Base & { type: 'rect'; fill: string; rule?: boolean; stripe?: number }
 export type PathPiece = Base & { type: 'path'; path: Path2D; matrix: DOMMatrix; fill: string; stroke: string; width: number; cap: CanvasLineCap; join: CanvasLineJoin; dash: number[]; length: number }
 export type ImagePiece = Base & { type: 'image'; image: CanvasImageSource; photo: boolean }
-export type Piece = TextPiece | RectPiece | PathPiece | ImagePiece
+/** A drawing that never stops. `now` is how far through its round it is, from 0 to 1. */
+export type LivePiece = Base & { type: 'live'; args: LiveArgs; now?: number }
+export type Piece = TextPiece | RectPiece | PathPiece | ImagePiece | LivePiece
 
 /** `make` names the chart or shape, and `lit` is the colour of its leading piece. */
 export type ScenePart = { id: string; kind: string; make?: string; lit?: string; x: number; y: number; w: number; h: number }
@@ -374,6 +378,7 @@ export async function readScene(board: HTMLElement, detail = 1): Promise<Scene> 
         const clip = boxPath(at.x, at.y, at.w, at.h)
         next.clips = [...next.clips, clip]
       }
+      if (el.dataset.live) return void pieces.push({ type: 'live', ...at, item: next.item, part: next.part, clips: next.clips, alpha: next.alpha, args: JSON.parse(el.dataset.live) as LiveArgs })
       for (const child of el.children) if (child instanceof SVGElement) walkSvg(child, el, next)
       return
     }

@@ -3,8 +3,9 @@ import type { Motion, MotionEffect, MotionOrder } from '../types'
 import { COLOUR } from './brand'
 import { easeOf } from './easing'
 import { EXITS, kept, MOVES, onLayer, OPENINGS, show, slope, type Box, type State, type Unit } from './effects'
+import { isLive, paintLive } from './live'
 import { CLEAR, EFFECTS_FOR, effectSpec, isEndless, lookSpec } from './motion'
-import type { PathPiece, Piece, Scene, ScenePart, TextPiece } from './scene'
+import type { LivePiece, PathPiece, Piece, Scene, ScenePart, TextPiece } from './scene'
 
 /** Draws one page of a film at any moment, in seconds from its start. */
 export type Shot = { scene: Scene; seconds: number; loops: boolean; clears: boolean; cut: string; roll?: Roll; draw: (ctx: CanvasRenderingContext2D, t: number) => void }
@@ -35,7 +36,7 @@ function paint(ctx: CanvasRenderingContext2D, from: Piece, fill?: string) {
   ctx.scale(live.scale, live.scale)
   ctx.translate(-live.x, -live.y)
   const { fill: colour } = live
-  stamp(ctx, !colour ? from : from.type === 'path' ? { ...from, ...(from.fill ? { fill: colour } : { stroke: colour }) } : from.type === 'image' ? from : { ...from, fill: colour, ...(from.type === 'rect' && live.h ? { h: live.h } : {}) }, fill)
+  stamp(ctx, !colour ? from : from.type === 'path' ? { ...from, ...(from.fill ? { fill: colour } : { stroke: colour }) } : from.type === 'image' || from.type === 'live' ? from : { ...from, fill: colour, ...(from.type === 'rect' && live.h ? { h: live.h } : {}) }, fill)
   ctx.restore()
 }
 
@@ -68,6 +69,12 @@ function stamp(ctx: CanvasRenderingContext2D, piece: Piece, fill?: string) {
     }
     if (piece.stroke) strokePath(ctx, piece, fill ?? piece.stroke, piece.width)
     ctx.restore()
+  } else if (piece.type === 'live') {
+    ctx.save()
+    ctx.translate(piece.x, piece.y)
+    ctx.scale(piece.w / piece.args.w, piece.h / piece.args.h)
+    paintLive(ctx, piece.args, piece.now ?? 0)
+    ctx.restore()
   } else ctx.drawImage(piece.image, piece.x, piece.y, piece.w, piece.h)
 }
 
@@ -93,6 +100,12 @@ function countTo(text: string, p: number): string {
 
 /** What each kind of part does under the look chosen for the page. */
 function effectFor(part: ScenePart, motion: Motion, facts: { numeric: boolean; biggest: boolean; listed: boolean }): MotionEffect {
+  const effect = pickEffect(part, motion, facts)
+  // One that moves by itself is a single picture, so there are no pieces to bring in one by one.
+  return isLive(part.make) && !motion.parts[part.id]?.effect && effectSpec(effect)?.group === 'Drawings' ? 'wipe' : effect
+}
+
+function pickEffect(part: ScenePart, motion: Motion, facts: { numeric: boolean; biggest: boolean; listed: boolean }): MotionEffect {
   const own = motion.parts[part.id]?.effect
   if (own) return own
   const { look } = motion
@@ -680,6 +693,10 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
     paint(ctx, piece)
   }
 
+  // Moving drawings go round a whole number of times, so the end of the film meets its start.
+  const lives = pieces.filter((piece): piece is LivePiece => piece.type === 'live')
+  const rounds = Math.max(1, Math.round(seconds / 8))
+  const quiet = (piece: LivePiece) => motion.parts[piece.part]?.keep === 'none'
   const cleared = clears ? CLEAR : 0
   const touches = (part: ScenePart) => part.x <= 1 || part.y <= 1 || part.x + part.w >= W - 1 || part.y + part.h >= H - 1
   const groups = runs.map((run, n) => {
@@ -720,6 +737,7 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
     clears,
     cut: motion.cut ?? plan?.cut ?? 'slope',
     draw(ctx, t) {
+      for (const piece of lives) piece.now = quiet(piece) ? 0 : (((t / seconds) * rounds) % 1 + 1) % 1
       if (roll) roll.at(t)
       else for (const piece of pieces) if (piece.live) piece.live = undefined
       ctx.save()

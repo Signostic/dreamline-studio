@@ -1,5 +1,7 @@
 /** Sizes where a layout runs out of room for its words, found by measuring every layout at every size. They are not offered. */
 export const SIZE_SKIPS: Record<string, string[]> = {
+  S547: ['linkedin'],
+  S573: ['linkedin', 'wide'],
   B127: ['a4-landscape'],
   B136: ['a5'],
   B145: ['a4-landscape', 'a5'],

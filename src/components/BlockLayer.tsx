@@ -2,13 +2,16 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { colourHex, isHeadingFont, stylePx, typeStyle } from '../data/brandKit'
 import { blockInk, blockText, KIND_LABELS, panelHex } from '../lib/blocks'
 import { COLOUR, ground } from '../lib/brand'
-import { qrCode } from '../lib/qr'
+import { qrColours } from '../lib/qrLook'
+import { QrArt } from './QrArt'
+import { toneOn } from '../lib/tone'
 import { slotForKey } from '../lib/slots'
 import { acrossLines, cornerAt, downLines, nearest, placesOn, type Place } from '../lib/snap'
 import type { Block, BlockBox, PhotoState, SizeSpec, StudioDoc, Surface } from '../types'
 import { BrandIcon } from './BrandIcon'
 import { Logo } from './Marks'
 import { Motif, photoClip } from './Motif'
+import { isLive } from '../lib/live'
 import { PhotoFrame } from './PhotoFrame'
 import { TreatedPhoto } from './TreatedPhoto'
 import { both, leadItem, leadsIn } from '../lib/leads'
@@ -31,15 +34,22 @@ export function motifColours(on: string): { main: string; rest: string; accent: 
   if (on === COLOUR.basalt || on === colourHex('stone-dark-2') || on === colourHex('stone-dark-3') || on === colourHex('cobalt-dark-2') || on === colourHex('cobalt-10')) {
     return { main: COLOUR.cobalt, rest: colourHex('cobalt-dark-4'), accent: COLOUR.lamp }
   }
-  if (on === COLOUR.lamp) return { main: colourHex('lamp-8'), rest: colourHex('lamp-6'), accent: COLOUR.basalt }
-  if (on === COLOUR.coral) return { main: colourHex('alert-6'), rest: colourHex('alert-8'), accent: COLOUR.white }
+  if (on === COLOUR.lamp || on === colourHex('lamp-8')) return { main: colourHex('lamp-10'), rest: colourHex('lamp-6'), accent: COLOUR.basalt }
+  if (on === COLOUR.coral || on === colourHex('alert-8') || on === colourHex('alert-9')) return { main: colourHex('alert-6'), rest: colourHex('alert-8'), accent: COLOUR.white }
   return { main: colourHex('cobalt-3'), rest: colourHex('stone-4'), accent: COLOUR.cobalt }
 }
 
 function surfaceOf(on: string): Surface {
   if (on === COLOUR.cobalt || on === colourHex('cobalt-8') || on === colourHex('cobalt-9')) return 'cobalt'
   if (on === COLOUR.basalt || on === colourHex('stone-dark-2') || on === colourHex('stone-dark-3') || on === colourHex('cobalt-dark-2')) return 'basalt'
+  if (on === COLOUR.coral || on === colourHex('alert-8') || on === colourHex('alert-9')) return 'coral'
   return 'paper'
+}
+
+/** The colours a drawing starts with here, with its lit part in the page accent. */
+function tonesOf(block: Block, on: string) {
+  const tones = motifColours(on)
+  return { ...tones, accent: colourHex(toneOn(block.tone, on), tones.accent) }
 }
 
 export function BlockArt({ block, doc, size, w, h, editing, cropping, onPan }: {
@@ -99,21 +109,13 @@ export function BlockArt({ block, doc, size, w, h, editing, cropping, onPan }: {
     return <BrandIcon id={block.icon} w={w} h={h} colour={ink} />
   }
   if (block.kind === 'motif') {
-    const tones = motifColours(on)
+    const tones = tonesOf(block, on)
     return (
       <Motif id={block.motif ?? 'window'} w={w} h={h} main={colourHex(block.colour, tones.main)} rest={colourHex(block.second, tones.rest)} accent={colourHex(block.third, tones.accent)} lead={block.lead} count={block.count} mirror={block.mirror} on={on} seed={block.seed} extra={block.extra} fade={block.fade} />
     )
   }
   if (block.kind === 'qr') {
-    const cells = qrCode(blockText(block, doc.copy).trim() || 'https://')
-    if (!cells) return <div style={{ width: w, height: h, background: '#fff', color: COLOUR.basalt, padding: 8 }}>This link is too long for a code.</div>
-    const n = cells.length + 8
-    return (
-      <svg width={w} height={h} viewBox={`0 0 ${n} ${n}`} shapeRendering="crispEdges" aria-hidden="true">
-        <rect width={n} height={n} fill="#fff" />
-        <path fill={COLOUR.basalt} d={cells.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x + 4} ${y + 4}h1v1h-1z` : ''))).join('')} />
-      </svg>
-    )
+    return <QrArt text={blockText(block, doc.copy).trim() || 'https://'} w={w} h={h} colours={qrColours(block, on)} />
   }
   return (
     <Widget
@@ -126,7 +128,7 @@ export function BlockArt({ block, doc, size, w, h, editing, cropping, onPan }: {
       lead={block.lead ?? 0}
       label={stylePx(typeStyle(size.medium === 'print' ? 'label-17' : 'label-16')!, size) * (size.medium === 'print' ? 1 : 0.95)}
       floor={size.medium === 'print' ? 14 : stylePx(typeStyle('label-16')!, size) * 0.72}
-      accent={colourHex(block.colour)}
+      accent={colourHex(block.colour, colourHex(toneOn(block.tone, on)) || (isLive(block.data) && on === COLOUR.cobalt ? COLOUR.lamp : ''))}
       main={colourHex(block.second)}
     />
   )
@@ -293,7 +295,7 @@ export function BlockLayer({ blocks, doc, size, interactive, handlers }: {
             data-tone={block.run && leads.get(block.run.g)?.ids.includes(block.id) ? both(blockInk({ ...block, colour: 'auto-lead' }, doc.surface), blockInk({ ...block, colour: undefined }, doc.surface)) : undefined}
             data-kind={block.kind}
             data-make={block.motif ?? block.data}
-            data-lit={block.kind === 'motif' ? colourHex(block.third, motifColours(block.on || ground(doc.surface)).accent) : undefined}
+            data-lit={block.kind === 'motif' ? colourHex(block.third, tonesOf(block, block.on || ground(doc.surface)).accent) : undefined}
             data-rows={block.kind === 'data' && widgetById(block.data).group !== 'Charts' ? blockText(block, doc.copy) : undefined}
             data-slot={slot ?? undefined}
             role={on ? 'group' : undefined}

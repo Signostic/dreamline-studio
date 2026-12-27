@@ -1,9 +1,11 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Logo } from '../components/Marks'
+import { colourHex } from '../data/brandKit'
+import { toneOn } from '../lib/tone'
 import { PhotoFrame } from '../components/PhotoFrame'
 import { COLOUR, ground, ink, isLight, pt, windowClip } from '../lib/brand'
 import { CopyBlock, EditableText, slotAttr, useCanvas, useTextAlign, useTypeScale } from '../lib/canvas'
-import type { LayoutState, PhotoState, SizeSpec, StudioDoc, Surface, TemplateDef } from '../types'
+import type { LayoutState, PhotoState, SizeSpec, StudioDoc, Surface, TemplateDef, Tone } from '../types'
 
 export type Pan = (slot: number, x: number, y: number) => void
 
@@ -168,12 +170,13 @@ export function Mark({ template, doc, size, scale = 1 }: { template: TemplateDef
 
 /** Thin rules carry the grid. A strong rule marks the one block that leads. */
 export function Rule({ surface, strong, style }: { surface: Surface; strong?: boolean; style?: CSSProperties }) {
+  const tone = useCanvas()?.layout.tone
   return (
     <div
       style={{
         height: strong ? 4 : 1,
         flex: '0 0 auto',
-        background: strong ? leadColour(surface) : hairline(surface),
+        background: strong ? leadColour(surface, tone) : hairline(surface),
         ...style,
       }}
     />
@@ -184,8 +187,10 @@ export function hairline(surface: Surface): string {
   return isLight(surface) ? COLOUR.steel : 'rgba(255, 255, 255, 0.45)'
 }
 
-/** The colour that leads on a ground: Cobalt on light, Lamp on dark. */
-export function leadColour(surface: Surface): string {
+/** The colour that leads on a ground: the page accent where it shows, or Cobalt on light and Lamp on dark. */
+export function leadColour(surface: Surface, tone?: Tone): string {
+  const own = toneOn(tone, ground(surface))
+  if (own) return colourHex(own)
   if (isLight(surface)) return COLOUR.cobalt
   return surface === 'basalt' ? COLOUR.lightBlue : COLOUR.white
 }

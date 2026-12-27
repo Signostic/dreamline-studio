@@ -3,6 +3,7 @@
  * It is bundled by itself and copied into the file, so the page needs nothing else.
  */
 import { drawFilm, makeShot, type Shot } from './animate'
+import { HEAD } from './live'
 import { normaliseMotion } from './motion'
 import { unpack, type PackedPage } from './packed'
 
@@ -10,7 +11,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
 async function start() {
   const pages = JSON.parse(document.getElementById('pages')!.textContent!) as PackedPage[]
-  await Promise.all([...new Set(pages.flatMap((page) => page.pieces.flatMap((piece) => (piece.type === 'text' ? [String(piece.font)] : []))))].map((font) => document.fonts.load(font).catch(() => [])))
+  await Promise.all([...new Set(pages.flatMap((page) => page.pieces.flatMap((piece) => (piece.type === 'text' ? [String(piece.font)] : piece.type === 'live' ? [`700 20px ${HEAD}`, `600 20px ${HEAD}`] : []))))].map((font) => document.fonts.load(font).catch(() => [])))
   const sections = [...document.querySelectorAll<HTMLElement>('[data-page]')]
   await Promise.all(sections.map(async (section, i) => {
     const canvas = section.querySelector('canvas')!

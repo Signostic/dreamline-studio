@@ -30,7 +30,7 @@ export function pt(n: number): number {
 }
 
 export function isLight(surface: Surface): boolean {
-  return surface === 'paper' || surface === 'mist' || surface === 'white' || surface === 'sky'
+  return surface === 'paper' || surface === 'mist' || surface === 'white' || surface === 'sky' || surface === 'lamp'
 }
 
 export function ground(surface: Surface): string {
@@ -41,6 +41,8 @@ export function ground(surface: Surface): string {
   if (surface === 'sky') return '#E3EAFF'
   if (surface === 'deep') return '#14278A'
   if (surface === 'slate') return '#323943'
+  if (surface === 'coral') return COLOUR.coral
+  if (surface === 'lamp') return COLOUR.lamp
   return COLOUR.paper
 }
 
@@ -50,12 +52,13 @@ export function ink(surface: Surface): string {
 
 export function mutedInk(surface: Surface): string {
   if (surface === 'basalt') return COLOUR.lightBlue
+  if (surface === 'coral') return COLOUR.white
   if (!isLight(surface)) return COLOUR.mist
   return COLOUR.basalt
 }
 
 export function logoSrc(surface: Surface, stacked = false): string {
-  if (surface === 'cobalt' || surface === 'deep') {
+  if (surface === 'cobalt' || surface === 'deep' || surface === 'coral') {
     return stacked
       ? assetUrl('/system/logo/on-cobalt-stacked.svg')
       : assetUrl('/system/logo/on-cobalt-horizontal.svg')
@@ -82,6 +85,8 @@ export const SURFACE_LABELS: Record<Surface, string> = {
   deep: 'Deep cobalt',
   basalt: 'Basalt',
   slate: 'Slate',
+  coral: 'Deep coral',
+  lamp: 'Lamp',
 }
 
 export function windowClip(mirror: boolean): string {

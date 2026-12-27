@@ -2,6 +2,7 @@ import { colourHex, contrast, READABLE } from '../data/brandKit'
 import { sizeById, templateById } from '../data/templates'
 import { blockInk, blocksOf, panelHex } from './blocks'
 import { checkCopy, ground } from './brand'
+import { overPhoto, qrColours, qrTrouble } from './qrLook'
 import { slotsFor } from './copySlots'
 import type { DocumentPage, TemplateDef, TextSlot } from '../types'
 
@@ -52,7 +53,12 @@ export function checkPages(pages: DocumentPage[], boards: HTMLElement[]): Issue[
     }
 
     const photos = [...board.querySelectorAll<HTMLImageElement>('.photo-frame img')]
-    for (const block of blocksOf(template, page, sizeById(template, page.sizeId))) {
+    const parts = blocksOf(template, page, sizeById(template, page.sizeId))
+    for (const block of parts) {
+      if (block.kind === 'qr' && !block.hidden) {
+        const trouble = qrTrouble(qrColours(block, block.on || ground(page.surface)), overPhoto(block, parts))
+        if (trouble) add({ ...trouble, copyKey: block.key, tab: 'copy' })
+      }
       if (block.kind !== 'text' || block.hidden || !block.key || !page.copy[block.key]?.trim()) continue
       const behind = panelHex(block.fill, page.surface) || block.on || ground(page.surface)
       const ratio = contrast(blockInk(block, page.surface), behind)

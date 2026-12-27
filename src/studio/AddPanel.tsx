@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { BrandIcon } from '../components/BrandIcon'
+import { Alive } from '../components/Alive'
 import { Motif, MOTIF_GROUPS, MOTIFS, type MotifGroup } from '../components/Motif'
 import { Accordion } from '../components/ui'
-import { Widget, WIDGETS } from '../components/Widgets'
+import { Widget, WIDGET_GROUPS, WIDGETS } from '../components/Widgets'
 import { BRAND_ICONS } from '../data/brandIcons'
 import type { Block, BlockKind } from '../types'
 
@@ -17,6 +18,9 @@ const COPY: [string, string, string][] = [
   ['Figure', 'fig-96', '112'],
 ]
 
+/** The picture on a button. The ones that move play under the pointer. */
+const tile = (moves: boolean, art: React.ReactNode, className?: string) => <span className={className}>{moves ? <Alive>{art}</Alive> : art}</span>
+
 /** Everything that can be added to the page in view. */
 export function AddPanel({ onAdd, components }: { onAdd: (what: AddWhat) => void; components: React.ReactNode }) {
   const [open, setOpen] = useState('Components')
@@ -26,7 +30,7 @@ export function AddPanel({ onAdd, components }: { onAdd: (what: AddWhat) => void
   )
   const word = find.trim().toLowerCase()
   const shapes = (group: MotifGroup, back: boolean) => {
-    const list = MOTIFS.filter((motif) => motif.group === group && (back ? motif.tile || group === 'Backgrounds' : !word || `${motif.label} ${motif.about} ${group}`.toLowerCase().includes(word)))
+    const list = MOTIFS.filter((motif) => motif.group === group && (back ? motif.tile || /ackgrounds$/.test(group) : !word || `${motif.label} ${motif.about} ${group}`.toLowerCase().includes(word)))
     if (!list.length) return null
     return (
       <div key={group} className="add-group">
@@ -34,7 +38,7 @@ export function AddPanel({ onAdd, components }: { onAdd: (what: AddWhat) => void
         <div className="add-tiles">
           {list.map((motif) => (
             <button key={motif.id} type="button" title={motif.about} onClick={() => onAdd({ kind: 'motif', block: { motif: motif.id }, back })}>
-              <span><Motif id={motif.id} w={76} h={60} main="#A9BDFF" rest="#C6CCD4" accent="#2450E0" /></span>
+              {tile(group === 'Moving backgrounds', <Motif id={motif.id} w={76} h={60} main="#A9BDFF" rest="#C6CCD4" accent={group === 'Moving backgrounds' ? '#C93312' : '#2450E0'} />)}
               {motif.label}
             </button>
           ))}
@@ -67,23 +71,24 @@ export function AddPanel({ onAdd, components }: { onAdd: (what: AddWhat) => void
       {part('Drawings and brand shapes', (
         <>
           <input type="search" className="tile-search" value={find} placeholder="Find a drawing, such as crane or timber" aria-label="Find a drawing" onChange={(e) => setFind(e.target.value)} />
-          {MOTIF_GROUPS.filter((group) => group !== 'Backgrounds').map((group) => shapes(group, false))}
+          {MOTIF_GROUPS.filter((group) => !/ackgrounds$/.test(group)).map((group) => shapes(group, false))}
         </>
       ))}
       {part('Backgrounds and patterns', (
         <>
-          <p className="hint">These fill the page behind everything else. Pick one, then change its colours, its strength and how close the pattern sits.</p>
+          <p className="hint">These fill the page behind everything else. Pick one, then change its colours, its strength and how close the pattern sits. The moving ones play here under the pointer, and on the page once it is animated.</p>
+          {shapes('Moving backgrounds', true)}
           {shapes('Backgrounds', true)}
           {shapes('Land', true)}
         </>
       ))}
-      {part('Charts, tables and lists', (['Charts', 'Time', 'Lists and tables'] as const).map((group) => (
+      {part('Charts, tables and lists', WIDGET_GROUPS.map((group) => (
         <div key={group} className="add-group">
           <h4>{group}</h4>
           <div className="add-tiles">
             {WIDGETS.filter((item) => item.group === group).map((item) => (
               <button key={item.id} type="button" title={item.hint} onClick={() => onAdd({ kind: 'data', block: { data: item.id }, text: item.sample })}>
-                <span className="widget-tile"><i><Widget id={item.id} text={item.sample} w={420} h={330} surface="white" on="#FFFFFF" label={20} floor={17} lead={0} /></i></span>
+                {tile(group === 'Moving words and dials', <i><Widget id={item.id} text={item.sample} w={420} h={330} surface="white" on="#FFFFFF" label={20} floor={17} lead={0} /></i>, 'widget-tile')}
                 {item.label}
               </button>
             ))}

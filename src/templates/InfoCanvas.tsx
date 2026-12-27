@@ -72,6 +72,7 @@ function metrics({ size, doc, template }: CanvasProps) {
     report,
     surface: doc.surface,
     colour: ink(doc.surface),
+    tone: doc.layout.tone,
     inner: size.width - p * 2,
     innerH: size.height - top - p,
     wide: size.width > size.height,
@@ -162,13 +163,13 @@ function FigureGrid(props: CanvasProps) {
           ))}
         </div>
         {noteBeside ? (
-          <div style={{ width: '26%', borderTop: `4px solid ${leadColour(m.surface)}`, paddingTop: m.gap * 0.8 }}>
+          <div style={{ width: '26%', borderTop: `4px solid ${leadColour(m.surface, m.tone)}`, paddingTop: m.gap * 0.8 }}>
             <Body size={typeSize(size, 28, 14)} color={m.colour} copyKey="note" slot="caption">{note}</Body>
           </div>
         ) : null}
       </div>
       {note && !noteBeside ? (
-        <div style={{ borderTop: `4px solid ${leadColour(m.surface)}`, paddingTop: m.gap * 0.8 }}>
+        <div style={{ borderTop: `4px solid ${leadColour(m.surface, m.tone)}`, paddingTop: m.gap * 0.8 }}>
           <Body size={typeSize(size, 28, 14)} color={m.colour} copyKey="note" slot="caption" style={{ maxWidth: '64%' }}>{note}</Body>
         </div>
       ) : null}
@@ -204,7 +205,7 @@ function Stat(props: CanvasProps) {
         />
       </div>
       <div style={{ ...inset, marginTop: photo ? m.gap : 'auto', display: 'flex', flexDirection: social || long ? 'column' : 'row', gap: long ? m.gap * 0.7 : m.gap, flex: photo ? 1 : undefined }}>
-        <div style={{ flex: social || long ? undefined : '0 0 44%', borderTop: social ? undefined : `4px solid ${leadColour(m.surface)}`, paddingTop: social ? 0 : 16 }}>
+        <div style={{ flex: social || long ? undefined : '0 0 44%', borderTop: social ? undefined : `4px solid ${leadColour(m.surface, m.tone)}`, paddingTop: social ? 0 : 16 }}>
           <Title size={typeSize(size, 58, long ? 22 : 28)} color={m.colour} copyKey="finding" slot="subhead" style={{ textAlign: social ? align : undefined }}>
             {m.text('finding')}
           </Title>
@@ -241,7 +242,7 @@ function Row({ m, i, k = 1, name, nameKey, text, textKey, props, lead, children 
   return (
     <div {...leadItem(i, -1)} style={{ flex: '1 1 auto', borderTop: `1px solid ${hairline(m.surface)}`, padding: `${m.gap * 0.8 * k}px 0`, display: 'flex', gap: m.gap, minHeight: 0 }}>
       {lead}
-      <div data-tone={both(leadColour(m.surface), m.colour)} style={{ flex: '0 0 34%', minWidth: 0 }}>
+      <div data-tone={both(leadColour(m.surface, m.tone), m.colour)} style={{ flex: '0 0 34%', minWidth: 0 }}>
         <Title size={typeSize(size, 42, 22) * k} color={m.colour} copyKey={nameKey}>{name}</Title>
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -316,7 +317,7 @@ function Projects(props: CanvasProps) {
       ) : (
         <div style={{ flex: 1, display: 'grid', gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))`, gridAutoRows: 'minmax(0, 1fr)', gap: m.gap, marginTop: m.gap * 1.4, minHeight: 0 }}>
           {list.map((n) => (
-            <div key={n} {...leadItem(n - 1, -1)} data-rule={`${both(leadColour(m.surface), hairline(m.surface))}|4|1`} style={{ borderTop: `1px solid ${hairline(m.surface)}`, paddingTop: m.gap * 0.6, minWidth: 0 }}>
+            <div key={n} {...leadItem(n - 1, -1)} data-rule={`${both(leadColour(m.surface, m.tone), hairline(m.surface))}|4|1`} style={{ borderTop: `1px solid ${hairline(m.surface)}`, paddingTop: m.gap * 0.6, minWidth: 0 }}>
               <Title size={nameSize * k} color={m.colour} copyKey={`p${n}name`}>{m.text(`p${n}name`)}</Title>
               <Body size={textSize * Math.max(0.76, k)} color={m.colour} copyKey={`p${n}facts`} style={{ marginTop: 10 }}>{m.text(`p${n}facts`)}</Body>
             </div>
@@ -360,7 +361,7 @@ function Columns(props: CanvasProps) {
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))`, gap: m.gap, marginTop: 'auto', paddingTop: m.gap }}>
           {Array.from({ length: n }, (_, i) => (
-            <div key={i} {...leadItem(i, top)} data-rule={`${both(leadColour(m.surface), hairline(m.surface))}|4|1`} style={{ minWidth: 0, borderTop: `${i === top ? 4 : 1}px solid ${i === top ? leadColour(m.surface) : hairline(m.surface)}`, paddingTop: i === top ? 17 : 20 }}>
+            <div key={i} {...leadItem(i, top)} data-rule={`${both(leadColour(m.surface, m.tone), hairline(m.surface))}|4|1`} style={{ minWidth: 0, borderTop: `${i === top ? 4 : 1}px solid ${i === top ? leadColour(m.surface, m.tone) : hairline(m.surface)}`, paddingTop: i === top ? 17 : 20 }}>
               <Title size={nameSize * k} color={m.colour} copyKey={`c${i + 1}name`}>{m.text(`c${i + 1}name`)}</Title>
               <Body size={textSize * Math.max(0.74, k)} color={m.colour} copyKey={`c${i + 1}text`} style={{ marginTop: 14 * k }}>{m.text(`c${i + 1}text`)}</Body>
             </div>
@@ -406,7 +407,7 @@ export function Steps(props: CanvasProps) {
             <div
               key={i}
               {...leadItem(i, -1)}
-              data-tone={both(leadColour(m.surface), m.colour)}
+              data-tone={both(leadColour(m.surface, m.tone), m.colour)}
               style={{
                 flex: '1 1 0',
                 minWidth: 0,
@@ -429,7 +430,7 @@ export function Steps(props: CanvasProps) {
                   index={i}
                 />
               </div>
-              <div style={{ minWidth: 0, width: vertical ? undefined : '100%', flex: vertical ? 1 : undefined, borderTop: vertical ? undefined : `${!process && state === 'under-way' ? 4 : 1}px solid ${!process && state === 'under-way' ? leadColour(m.surface) : hairline(m.surface)}`, paddingTop: vertical ? 0 : m.gap * 0.6, minHeight: vertical ? undefined : label * 6 }}>
+              <div style={{ minWidth: 0, width: vertical ? undefined : '100%', flex: vertical ? 1 : undefined, borderTop: vertical ? undefined : `${!process && state === 'under-way' ? 4 : 1}px solid ${!process && state === 'under-way' ? leadColour(m.surface, m.tone) : hairline(m.surface)}`, paddingTop: vertical ? 0 : m.gap * 0.6, minHeight: vertical ? undefined : label * 6 }}>
                 <Title size={label} color={m.colour} copyKey={`s${i + 1}`} slot="body">{m.text(`s${i + 1}`)}</Title>
                 {process ? null : (
                   <Body size={typeSize(size, 30, 13)} color={m.colour} copyKey={words[state][0]} style={{ marginTop: 6 }}>{words[state][1]}</Body>
@@ -548,7 +549,7 @@ function Contents(props: CanvasProps) {
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', marginTop: m.gap * 1.6, minHeight: 0 }}>
           {items.map(([label, page], i) => (
             <div key={i} style={{ flex: '1 1 0', maxHeight: line * 4.4, borderTop: `1px solid ${hairline(m.surface)}`, display: 'flex', gap: m.gap, paddingTop: line * 0.55, minHeight: 0 }}>
-              <div className="t-title" style={{ fontSize: line, lineHeight: 1.1, width: '2.4em', flex: '0 0 auto', color: leadColour(m.surface), fontVariantNumeric: 'tabular-nums' }}>{page}</div>
+              <div className="t-title" style={{ fontSize: line, lineHeight: 1.1, width: '2.4em', flex: '0 0 auto', color: leadColour(m.surface, m.tone), fontVariantNumeric: 'tabular-nums' }}>{page}</div>
               <div className="t-title" style={{ fontSize: line, lineHeight: 1.1, minWidth: 0 }}>{label}</div>
             </div>
           ))}
@@ -615,9 +616,9 @@ function Table(props: CanvasProps) {
   const gap = Math.min(m.gap, m.inner / cols / 7)
   const grid = `${cols > 1 ? 'minmax(0, 1.7fr)' : '1fr'} ${Array(Math.max(0, cols - 1)).fill('minmax(0, 1fr)').join(' ')}`
   const line = (cells: string[], top: boolean, i: number) => (
-    <div key={i} style={{ display: 'grid', gridTemplateColumns: grid, gap, flex: '1 1 0', maxHeight: type * 5, alignItems: 'center', borderTop: `${i === 0 ? 4 : 1}px solid ${i === 0 ? leadColour(m.surface) : hairline(m.surface)}`, minHeight: 0 }}>
+    <div key={i} style={{ display: 'grid', gridTemplateColumns: grid, gap, flex: '1 1 0', maxHeight: type * 5, alignItems: 'center', borderTop: `${i === 0 ? 4 : 1}px solid ${i === 0 ? leadColour(m.surface, m.tone) : hairline(m.surface)}`, minHeight: 0 }}>
       {cells.map((cell, c) => (
-        <span key={c} style={{ fontSize: type, lineHeight: 1.25, fontWeight: top || c === 0 ? 600 : 400, textAlign: c === 0 ? 'left' : 'right', fontVariantNumeric: 'tabular-nums', color: !top && c === 1 ? leadColour(m.surface) : m.colour }}>{cell}</span>
+        <span key={c} style={{ fontSize: type, lineHeight: 1.25, fontWeight: top || c === 0 ? 600 : 400, textAlign: c === 0 ? 'left' : 'right', fontVariantNumeric: 'tabular-nums', color: !top && c === 1 ? leadColour(m.surface, m.tone) : m.colour }}>{cell}</span>
       ))}
     </div>
   )
@@ -649,7 +650,7 @@ function Timeline(props: CanvasProps) {
         {items.map((item, i) => (
           <div key={i} {...leadItem(i, items.length - 1)} style={{ position: 'relative', flex: '1 1 0', minWidth: 0, minHeight: across ? '46%' : 0, paddingLeft: across ? 0 : dot * 3, paddingTop: across ? dot * 2.6 : 0 }}>
             <div style={{ position: 'absolute', background: hairline(m.surface), ...(across ? { left: 0, right: i === items.length - 1 ? 0 : -m.gap, top: dot / 2 - 1, height: 2 } : { left: dot / 2 - 1, top: dot * 0.4, bottom: i === items.length - 1 ? '40%' : 0, width: 2 }) }} />
-            <div data-fill={both(leadColour(m.surface), m.colour)} style={{ position: 'absolute', left: 0, top: across ? 0 : dot * 0.4, width: dot, height: dot, background: i === items.length - 1 ? leadColour(m.surface) : m.colour }} />
+            <div data-fill={both(leadColour(m.surface, m.tone), m.colour)} style={{ position: 'absolute', left: 0, top: across ? 0 : dot * 0.4, width: dot, height: dot, background: i === items.length - 1 ? leadColour(m.surface, m.tone) : m.colour }} />
             <div style={{ display: across ? 'block' : 'flex', gap: m.gap }}>
               <div className="t-title" style={{ fontSize: year, lineHeight: 1, color: m.colour, flex: '0 0 32%' }}>{item.when}</div>
               <div className="t-body" style={{ fontSize: reading, lineHeight: 1.4, color: m.colour, marginTop: across ? 12 : 4 }}>{item.text}</div>
@@ -717,7 +718,7 @@ function Divider(props: CanvasProps) {
       {photo ? (
         <Photo doc={doc} slot={0} interactive={interactive} onPan={onPan} clip={windowClip(false)} style={{ position: 'absolute', right: -size.width * 0.06, top: size.height * 0.05, width: m.wide ? '56%' : '78%', aspectRatio: '217.51 / 192.53' }} />
       ) : null}
-      <Title size={Math.min(typeSize(size, 420, 220), m.innerH * 0.42)} color={leadColour(m.surface)} copyKey="figure" slot="hero" style={{ lineHeight: 0.85, position: 'relative' }}>{number}</Title>
+      <Title size={Math.min(typeSize(size, 420, 220), m.innerH * 0.42)} color={leadColour(m.surface, m.tone)} copyKey="figure" slot="hero" style={{ lineHeight: 0.85, position: 'relative' }}>{number}</Title>
       <div style={{ marginTop: 'auto', position: 'relative' }}>
         <Heading props={props} max={typeSize(size, 120, 60)} height={0.3} />
         <Rule surface={m.surface} style={{ margin: `${m.gap}px 0` }} />
@@ -752,8 +753,8 @@ function SlidePoint(props: CanvasProps) {
   const number = m.text('figure')
   return (
     <Page size={size} surface={m.surface}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', borderTop: `${8 * unit(size)}px solid ${leadColour(m.surface)}`, paddingTop: m.gap }}>
-        <Title size={typeSize(size, 150, 80)} color={leadColour(m.surface)} copyKey="figure" slot="hero" style={{ lineHeight: 0.9 }}>{number}</Title>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', borderTop: `${8 * unit(size)}px solid ${leadColour(m.surface, m.tone)}`, paddingTop: m.gap }}>
+        <Title size={typeSize(size, 150, 80)} color={leadColour(m.surface, m.tone)} copyKey="figure" slot="hero" style={{ lineHeight: 0.9 }}>{number}</Title>
       </div>
       <div style={{ marginTop: 'auto' }}>
         <Title size={fitTitle(m.heading, m.inner, m.innerH * 0.42, typeSize(size, 124, 60))} color={m.colour} copyKey="title">{m.heading}</Title>

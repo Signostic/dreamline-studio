@@ -4,13 +4,14 @@ import { Motif, MOTIF_GROUPS, MOTIFS, motifById, PHOTO_SHAPES, photoClip } from 
 import { NumberControl } from '../components/NumberControl'
 import { FitTo } from './FitTo'
 import { Segmented } from '../components/ui'
-import { WIDGETS, widgetById } from '../components/Widgets'
+import { WIDGET_GROUPS, WIDGETS, widgetById } from '../components/Widgets'
 import { BRAND_ICONS } from '../data/brandIcons'
-import { colourHex, isHeadingFont, typeStyle } from '../data/brandKit'
+import { colourHex, contrast, isHeadingFont, typeStyle } from '../data/brandKit'
 import { KIND_LABELS, panelHex } from '../lib/blocks'
 import type { Order, Side } from '../lib/blockActions'
 import { ground } from '../lib/brand'
 import { capLead, leadRange } from '../lib/leads'
+import { overPhoto, qrColours, qrTrouble } from '../lib/qrLook'
 import type { Block, SizeSpec, StudioDoc } from '../types'
 
 const PANELS: [string, string][] = [['quiet', 'Quiet'], ['soft', 'Soft cobalt'], ['plain', 'White'], ['lead', 'Lead'], ['dark', 'Dark'], ['urgent', 'Accent']]
@@ -27,6 +28,9 @@ export type BlockActions = {
   note: () => void
 }
 
+/** The accent that stays clear enough to scan here. */
+const qrAccent = (on: string) => ['coral', 'lamp', 'cobalt'].find((id) => contrast(colourHex(id), on) >= 4.5)
+
 /** Which floor, lot or row leads. It can never go past the number there are. */
 function LeadControl({ block, text, onChange }: { block: Block; text: string; onChange: (lead: number) => void }) {
   const range = leadRange(block, text)
@@ -41,13 +45,15 @@ function LeadControl({ block, text, onChange }: { block: Block; text: string; on
 }
 
 /** Settings for whatever is selected on the page. */
-export function BlockInspector({ blocks, doc, size, actions }: { blocks: Block[]; doc: StudioDoc; size: SizeSpec; actions: BlockActions }) {
+export function BlockInspector({ blocks, all, doc, size, actions }: { blocks: Block[]; /** Every part of the page. */ all: Block[]; doc: StudioDoc; size: SizeSpec; actions: BlockActions }) {
   const block = blocks[0]
   if (!block) return null
   const one = blocks.length === 1
   const same = blocks.every((item) => item.kind === block.kind)
   const behind = panelHex(block.fill, doc.surface) || block.on || ground(doc.surface)
   const { patch } = actions
+  const page = block.on || ground(doc.surface)
+  const trouble = block.kind === 'qr' ? qrTrouble(qrColours(block, page), overPhoto(block, all)) : undefined
   const style = typeStyle(block.style)
   const px = (n: number, of: number) => Math.round((n / 100) * of)
   return (
@@ -165,7 +171,7 @@ export function BlockInspector({ blocks, doc, size, actions }: { blocks: Block[]
           <div className="field">
             <label htmlFor="block-data">Show it as</label>
             <select id="block-data" value={block.data} onChange={(e) => patch({ data: e.target.value })}>
-              {(['Charts', 'Time', 'Lists and tables'] as const).map((group) => (
+              {WIDGET_GROUPS.map((group) => (
                 <optgroup key={group} label={group}>
                   {WIDGETS.filter((item) => item.group === group).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </optgroup>
@@ -194,6 +200,19 @@ export function BlockInspector({ blocks, doc, size, actions }: { blocks: Block[]
           <input id="block-link" type="text" value={doc.copy[block.key] ?? ''} onChange={(e) => actions.copy(block.key!, e.target.value)} />
           <p className="hint">Scan it with a phone before you print it. Keep it at least 20 mm wide.</p>
         </div>
+      ) : null}
+      {same && block.kind === 'qr' ? (
+        <>
+          <div className="reset-group">
+            <button type="button" onClick={() => patch({ third: 'none', colour: undefined, second: qrAccent(page) })}>Match the page</button>
+            <button type="button" onClick={() => patch({ third: undefined, colour: undefined, second: undefined })}>Plain black and white</button>
+          </div>
+          <ColourPicker label="Code" value={block.colour} onChange={(colour) => patch({ colour })} />
+          <ColourPicker label="Corner squares" auto="As the code" value={block.second} onChange={(second) => patch({ second })} />
+          <Segmented label="Behind it" value={block.third === 'none' ? 'clear' : 'colour'} options={[['clear', 'Show the page'], ['colour', 'A colour']]} onChange={(v) => patch({ third: v === 'clear' ? 'none' : undefined })} />
+          {block.third === 'none' ? null : <ColourPicker label="Ground" auto="White" value={block.third} onChange={(third) => patch({ third })} />}
+          {trouble ? <p className="warn">{trouble.message}</p> : <p className="hint">These colours are clear enough to scan.</p>}
+        </>
       ) : null}
 
       <div className="field">

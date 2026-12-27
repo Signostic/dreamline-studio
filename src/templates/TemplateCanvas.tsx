@@ -978,7 +978,7 @@ function R01({ size, doc, photo, interactive, pan }: Inner) {
   const figures = (
     <div style={{ display: 'grid', gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))`, gap }}>
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} {...leadItem(i, top)} data-rule={`${both(leadColour(surface), hairline(surface))}|4|1`} style={{ borderTop: `${i === top ? 4 : 1}px solid ${i === top ? leadColour(surface) : hairline(surface)}`, paddingTop: i === top ? 17 : 20 }}>
+        <div key={i} {...leadItem(i, top)} data-rule={`${both(leadColour(surface, layout.tone), hairline(surface))}|4|1`} style={{ borderTop: `${i === top ? 4 : 1}px solid ${i === top ? leadColour(surface, layout.tone) : hairline(surface)}`, paddingTop: i === top ? 17 : 20 }}>
           <HeroNumber value={doc.copy[`f${i + 1}`]} unit={doc.copy[`f${i + 1}line`]} unitSize={pt(13) * k} surface={surface} size={figure} width={cell} colour={layout.giantColour} lead={i === top} copyKey={`f${i + 1}`} unitKey={`f${i + 1}line`} />
         </div>
       ))}

@@ -95,8 +95,9 @@ export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
   }))
   merged.sections = (Array.isArray(partial?.sections) ? partial.sections : [])
     .filter((item) => item && typeof item.id === 'string' && typeof item.recipe === 'string')
-    .map((item) => ({ ...item, h: Math.min(100, Math.max(4, Number(item.h) || 20)) }))
+    .map((item) => ({ ...item, h: Math.min(100, Math.max(4, Number(item.h) || 20)), at: ['top', 'foot', 'left', 'right'].includes(item.at ?? '') ? item.at : undefined, beside: item.beside === true || undefined, w: Number(item.w) > 0 ? Math.min(90, Math.max(10, Number(item.w))) : undefined }))
   merged.sectionsAt = merged.sectionsAt === 'top' ? 'top' : 'foot'
+  merged.tone = ['cobalt', 'coral', 'lamp'].includes(merged.tone ?? '') ? merged.tone : undefined
   merged.area = partial?.area ? { top: side(partial.area.top), right: side(partial.area.right), bottom: side(partial.area.bottom), left: side(partial.area.left) } : undefined
   merged.folio = partial?.folio && typeof partial.folio === 'object' ? { ...partial.folio } : undefined
   merged.selectedPart = merged.selectedPart ?? ''

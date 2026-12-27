@@ -8,8 +8,9 @@ import { COMPONENT_GROUPS, COMPONENTS, type Component } from '../data/components
 import { EVENING_PHOTOS, photoFromLibrary } from '../data/photos'
 import { composeBlocks, recipeWithGround } from '../lib/blocks'
 import { makeDoc } from '../lib/pages'
-import { wordsFor } from '../lib/sections'
-import type { Section, SizeSpec, StudioDoc } from '../types'
+import { rowsOf, sideOf, SIDE_WIDTH } from '../lib/room'
+import { stepFor, wordsFor, type Spot } from '../lib/sections'
+import type { Section, SectionSide, SizeSpec, StudioDoc, TemplateDef } from '../types'
 
 const WIDTH = 1000
 /** A component drawn small, from the same recipe the page uses. */
@@ -28,14 +29,18 @@ const Thumb = memo(function Thumb({ item }: { item: Component }) {
 })
 
 /** Ready-made strips to stack down the page. */
-export function ComponentsPanel({ onAdd }: { onAdd: (item: Component) => void }) {
+export type AddAt = 'next' | 'top' | 'left' | 'right' | 'beside'
+export function ComponentsPanel({ some, at, onAt, onAdd }: { some: boolean; at: AddAt; onAt: (at: AddAt) => void; onAdd: (item: Component) => void }) {
   const [group, setGroup] = useState<string>(COMPONENT_GROUPS[0])
   const [find, setFind] = useState('')
   const word = find.trim().toLowerCase()
-  const list = COMPONENTS.filter((item) => (word ? `${item.name} ${item.about} ${item.group}`.toLowerCase().includes(word) : item.group === group))
+  const found = COMPONENTS.filter((item) => (word ? `${item.name} ${item.about} ${item.group}`.toLowerCase().includes(word) : item.group === group))
+  // A match on the name comes before one in the description.
+  const list = word ? [...found].sort((a, b) => Number(b.name.toLowerCase().includes(word)) - Number(a.name.toLowerCase().includes(word))) : found
   return (
     <div className="parts-panel">
-      <p className="hint">Stack these down a page like sections on a website. Start from a blank page to use nothing else. On a page with its own content, that content moves up to make room.</p>
+      <p className="hint">Stack these down a page like sections on a website. Everything else on the page moves over to make room. Start from a blank page to use nothing else.</p>
+      <Segmented label="Add it" value={!some && at === 'beside' ? 'next' : at} options={[['top', 'At the top'], ['next', some ? 'Under the last' : 'At the foot'], ['left', 'Down the left'], ['right', 'Down the right'], ...(some ? [['beside', 'Beside the last'] as [string, string]] : [])]} onChange={(v) => onAt(v as AddAt)} />
       <input type="search" className="tile-search" value={find} placeholder="Find a component, such as chart or sign-off" aria-label="Find a component" onChange={(event) => setFind(event.target.value)} />
       {word ? null : (
         <select className="part-group" aria-label="Kind of component" value={group} onChange={(event) => setGroup(event.target.value)}>
@@ -56,39 +61,51 @@ export function ComponentsPanel({ onAdd }: { onAdd: (item: Component) => void })
   )
 }
 
-export type SectionActions = { patch: (id: string, partial: Partial<Section>) => void; move: (id: string, by: number) => void; copy: (id: string) => void; remove: (id: string) => void; fill: () => void; at: (at: 'top' | 'foot') => void }
+export type SectionActions = { patch: (id: string, partial: Partial<Section>) => void; place: (id: string, spot: Spot) => void; move: (id: string, by: number) => void; copy: (id: string) => void; remove: (id: string) => void; fill: () => void }
 
-/** The components on the page, in the order they stack. */
-export function SectionList({ doc, blank, actions }: { doc: StudioDoc; blank: boolean; actions: SectionActions }) {
-  const [open, setOpen] = useState('')
-  const { sections, sectionsAt } = doc.layout
-  if (sections.length === 0) return null
-  const total = sections.reduce((sum, section) => sum + section.h, 0)
+/** The components on the page, in the order they read. */
+export function SectionList({ doc, template, blank, open, onOpen, actions }: { doc: StudioDoc; template: TemplateDef; blank: boolean; open: string; onOpen: (id: string) => void; actions: SectionActions }) {
+  const { layout } = doc
+  if (layout.sections.length === 0) return null
+  const sides = ['top', 'left', 'right', 'foot'] as const
+  const rows = sides.flatMap((side) => rowsOf(template, layout, side))
+  const sections = rows.flat()
+  const total = [...rowsOf(template, layout, 'top'), ...rowsOf(template, layout, 'foot')].reduce((sum, [section]) => sum + section.h, 0)
+  const only = sections.every((section) => ['top', 'foot'].includes(sideOf(template, layout, section)))
   return (
     <div className="panel-block section-list">
       <h3>Components on this page</h3>
-      <p className="hint">Drag the lines between them on the page to change their height.</p>
+      <p className="hint">Drag a name beside the page to move the whole component. Drag the lines to change its size. Your own copy and elements move with the space around them.</p>
       <ol>
-        {sections.map((section, i) => (
-          <li key={section.id} className={open === section.id ? 'is-open' : ''}>
-            <div className="section-row">
-              <button type="button" className="section-name" aria-expanded={open === section.id} onClick={() => setOpen(open === section.id ? '' : section.id)}>{section.name}</button>
-              <button type="button" className="mini" title="Move up" aria-label={`Move ${section.name} up`} disabled={i === 0} onClick={() => actions.move(section.id, -1)}><Icon name="chevron" size={13} style={{ transform: 'rotate(180deg)' }} /></button>
-              <button type="button" className="mini" title="Move down" aria-label={`Move ${section.name} down`} disabled={i === sections.length - 1} onClick={() => actions.move(section.id, 1)}><Icon name="chevron" size={13} /></button>
-              <button type="button" className="mini" title="Duplicate" aria-label={`Duplicate ${section.name}`} onClick={() => actions.copy(section.id)}><Icon name="plus" size={13} /></button>
-              <button type="button" className="mini" title="Remove" aria-label={`Remove ${section.name}`} onClick={() => actions.remove(section.id)}><Icon name="close" size={13} /></button>
-            </div>
-            {open === section.id ? (
-              <div className="section-more">
-                <NumberControl label="Height" unit="% of the page" min={6} max={100} value={Math.round(section.h)} base={20} onChange={(h) => actions.patch(section.id, { h })} />
-                <ColourPicker label="Colour behind it" value={section.fill} onChange={(fill) => actions.patch(section.id, { fill })} />
+        {sections.map((section) => {
+          const side = sideOf(template, layout, section)
+          const row = rows.find((items) => items.includes(section))!
+          const column = side === 'left' || side === 'right'
+          const [before] = sections.slice(0, sections.indexOf(section)).filter((item) => sideOf(template, layout, item) === side).slice(-1)
+          return (
+            <li key={section.id} className={open === section.id ? 'is-open' : ''}>
+              <div className="section-row">
+                <button type="button" className="section-name" aria-expanded={open === section.id} onClick={() => onOpen(open === section.id ? '' : section.id)}>{section.name}</button>
+                <button type="button" className="mini" title="Move up" aria-label={`Move ${section.name} up`} disabled={!stepFor(template, doc, section.id, -1)} onClick={() => actions.move(section.id, -1)}><Icon name="chevron" size={13} style={{ transform: 'rotate(180deg)' }} /></button>
+                <button type="button" className="mini" title="Move down" aria-label={`Move ${section.name} down`} disabled={!stepFor(template, doc, section.id, 1)} onClick={() => actions.move(section.id, 1)}><Icon name="chevron" size={13} /></button>
+                <button type="button" className="mini" title="Duplicate" aria-label={`Duplicate ${section.name}`} onClick={() => actions.copy(section.id)}><Icon name="plus" size={13} /></button>
+                <button type="button" className="mini" title="Remove" aria-label={`Remove ${section.name}`} onClick={() => actions.remove(section.id)}><Icon name="close" size={13} /></button>
               </div>
-            ) : null}
-          </li>
-        ))}
+              {open === section.id ? (
+                <div className="section-more">
+                  <Segmented label="Where it sits" value={side} options={[['top', 'Top'], ['left', 'Left'], ['right', 'Right'], ['foot', 'Foot']]} onChange={(at) => actions.place(section.id, { side: at as SectionSide })} />
+                  {!column && before && !section.beside ? <button type="button" className="ghost wide" onClick={() => actions.place(section.id, { next: before.id, as: 'beside' })}>Put it beside {before.name.toLowerCase()}</button> : null}
+                  {section.beside ? <button type="button" className="ghost wide" onClick={() => actions.place(section.id, { next: row[0].id, as: 'after' })}>Give it a row of its own</button> : null}
+                  {column ? <NumberControl label="Width" unit="%" min={15} max={66} value={Math.round(section.w ?? SIDE_WIDTH)} base={SIDE_WIDTH} onChange={(w) => row.concat(rowsOf(template, layout, side).flat()).forEach((item) => actions.patch(item.id, { w }))} />
+                    : <NumberControl label="Height" unit="%" min={6} max={100} value={Math.round(row[0].h)} base={20} onChange={(h) => actions.patch(row[0].id, { h })} />}
+                  <ColourPicker label="Colour behind it" value={section.fill} onChange={(fill) => actions.patch(section.id, { fill })} />
+                </div>
+              ) : null}
+            </li>
+          )
+        })}
       </ol>
-      {blank ? null : <Segmented label="Where they sit" value={sectionsAt} options={[['top', 'Top of the page'], ['foot', 'Foot of the page']]} onChange={(at) => actions.at(at as 'top' | 'foot')} />}
-      {blank && Math.round(total) !== 100 ? <button type="button" className="ghost wide" onClick={actions.fill}>{total > 100 ? 'Fit them to the page' : 'Stretch them to fill the page'}</button> : null}
+      {blank && only && Math.round(total) !== 100 ? <button type="button" className="ghost wide" onClick={actions.fill}>{total > 100 ? 'Fit them to the page' : 'Stretch them to fill the page'}</button> : null}
     </div>
   )
 }

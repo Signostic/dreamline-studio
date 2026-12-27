@@ -180,7 +180,9 @@ export function model(turn: number, tilt: number, /** Page units to the metre, w
       const [x, y] = flat(item.ball)
       return [[x - item.rx, y - item.ry], [x + item.rx, y + item.ry]]
     })
-    const [l, r, t, b] = [Math.min(...spots.map((p) => p[0])), Math.max(...spots.map((p) => p[0])), Math.min(...spots.map((p) => p[1])), Math.max(...spots.map((p) => p[1]))]
+    // A wide city has more points than a browser can take as one list of numbers, so they are measured one by one.
+    let [l, r, t, b] = [Infinity, -Infinity, Infinity, -Infinity]
+    for (const [x, y] of spots) { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y) }
     const k = scale ?? Math[how === 'whole' ? 'min' : 'max'](w / (r - l + pad * 2), h / (b - t + pad * 2))
     const middle = flat(centre)
     const [x0, y0] = scale ? [w / 2 - middle[0] * k, h / 2 - middle[1] * k] : [(w - (r - l) * k) / 2 - l * k, (h - (b - t + pad * 2) * k) * foot + pad * k - t * k]

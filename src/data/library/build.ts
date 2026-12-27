@@ -30,8 +30,8 @@ const SIZES = {
   letter: [A4P, A5, DL],
 } satisfies Record<string, SizeSpec[]>
 
-const SURFACES: Record<string, Surface> = { p: 'paper', w: 'white', m: 'mist', b: 'basalt', c: 'cobalt', k: 'sky', d: 'deep', s: 'slate' }
-const ALL: Surface[] = ['paper', 'white', 'mist', 'sky', 'cobalt', 'deep', 'basalt', 'slate']
+const SURFACES: Record<string, Surface> = { p: 'paper', w: 'white', m: 'mist', b: 'basalt', c: 'cobalt', k: 'sky', d: 'deep', s: 'slate', o: 'coral', y: 'lamp' }
+const ALL: Surface[] = ['paper', 'white', 'mist', 'sky', 'cobalt', 'deep', 'basalt', 'slate', 'coral', 'lamp']
 const PHOTOS = ['front', 'living', 'aerial', 'balcony', 'entry', 'kitchen']
 const AUTO: Record<string, string> = {
   w: `${COMPANY.email}\n${COMPANY.website}`,

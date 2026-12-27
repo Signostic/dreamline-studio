@@ -1,7 +1,8 @@
 import { colourHex, inkFor, isColour, isHeadingFont, stylePx, TYPE_STYLES, typeStyle, type TypeStyle } from '../data/brandKit'
 import { countLines, widestWord } from './fit'
 import { ground, isLight } from './brand'
-import { contentBox, sectionBoxes } from './room'
+import { contentBox, planOf } from './room'
+import { toneBlocks, toneOn, toneRecipe } from './tone'
 import type { Block, BlockBox, BlockEdit, BlockKind, Section, SizeSpec, StudioDoc, Surface, TemplateDef } from '../types'
 
 /**
@@ -189,9 +190,19 @@ export function countPhotos(recipe: string): number {
   return count
 }
 
+/** On a coral or lamp page every panel is a step of that colour, or Basalt or white. */
+const ACCENT_PANELS: Record<'coral' | 'lamp', Record<string, string>> = {
+  coral: { lead: 'basalt', dark: 'basalt', quiet: 'alert-8', soft: 'alert-9', plain: 'white', urgent: 'lamp' },
+  lamp: { lead: 'basalt', dark: 'basalt', quiet: 'lamp-8', soft: 'lamp-10', plain: 'white', urgent: 'coral' },
+}
+
 /** Panel colours that hold their job on every ground. */
 export function panelHex(fill: string | undefined, surface: Surface): string {
   if (!fill) return ''
+  if (surface === 'coral' || surface === 'lamp') {
+    const own = ACCENT_PANELS[surface][fill]
+    return colourHex(own ?? fill)
+  }
   const light = isLight(surface)
   const onCobalt = surface === 'cobalt' || surface === 'deep'
   switch (fill) {
@@ -258,6 +269,8 @@ type Context = {
   strip?: boolean
   /** Columns share their type sizes and line up, however long the words in each are. */
   even?: boolean
+  /** A tall, narrow space, where things that sit side by side go one under another. */
+  narrow?: boolean
   run?: { g: string; key: string }
 }
 
@@ -461,7 +474,8 @@ function placeNode(ctx: Context, node: Node, rect: Rect, on: string, inside: boo
   if (node.dir === 'S') return placeStack(ctx, node, box, ground)
   if (node.dir === 'O') return node.children.forEach((child) => place(ctx, child, box, ground, inside || node.pad === 'full'))
   const wide = ctx.size.width > ctx.size.height * 1.15
-  const across = node.dir === 'H' || (node.dir === 'F' && wide)
+  const turned = ctx.narrow && (node.children.length > 2 || node.children.some((child) => child.type === 'group' || 'pdmrl'.includes(child.part)))
+  const across = !turned && (node.dir === 'H' || (node.dir === 'F' && wide))
   const gap = node.pad === 'none' ? 0 : ctx.gap * (ctx.strip && !across ? 0.7 : 1)
   const twins = ctx.even && across && node.children.length > 1 && node.children.every((child) => child.type === 'group' && child.dir === 'S' && !child.fill && signature(child) === signature(node.children[0])) ? (node.children as Extract<Node, { type: 'group' }>[]) : undefined
   const children = node.dir === 'F' && node.tags.includes('turn') && wide ? [...node.children].reverse() : node.children
@@ -484,7 +498,7 @@ function placeNode(ctx: Context, node: Node, rect: Rect, on: string, inside: boo
 export function composeBlocks(recipe: string, size: SizeSpec, surface: Surface, copy: Record<string, string>, report: boolean, { repeats, rect, prefix = '' }: { repeats?: Repeats; rect?: Rect; prefix?: string } = {}): Block[] {
   const page = size.width > size.height * 1.3 ? size.height : size.width
   const margin = size.medium === 'print' ? page * 0.07 : 64 * Math.max(0.6, Math.min(size.width, size.height * 1.4) / 1080)
-  const ctx: Context = { size, surface, copy, margin, gap: margin * 0.5, top: report ? 30 : 0, blocks: [], strip: Boolean(prefix), even: Boolean(prefix) || Object.keys(repeats ?? {}).length > 0 }
+  const ctx: Context = { size, surface, copy, margin, gap: margin * 0.5, top: report ? 30 : 0, blocks: [], strip: Boolean(prefix), narrow: Boolean(prefix && rect && rect.w < size.width * 0.75 && rect.w < rect.h * 1.25), even: Boolean(prefix) || Object.keys(repeats ?? {}).length > 0 }
   const root = grown(recipe, repeats, size.width > size.height * 1.15).root
   if (root.type === 'group') place(ctx, root, rect ?? { x: 0, y: 0, w: size.width, h: size.height }, ground(surface), false)
   // Rows and columns are counted off, so one of them can lead and the lead can move along.
@@ -514,11 +528,11 @@ export function blocksOf(template: TemplateDef, doc: StudioDoc, size: SizeSpec):
   const edits = doc.layout.blocks ?? {}
   const report = template.category === 'report'
   const px = (box: BlockBox): Rect => ({ x: (box.x / 100) * size.width, y: (box.y / 100) * size.height, w: (box.w / 100) * size.width, h: (box.h / 100) * size.height })
-  const own = template.blocks ? composeBlocks(template.blocks, size, doc.surface, doc.copy, report, { repeats: repeatsFor(doc.layout.repeats), rect: px(contentBox(template, doc.layout)) }) : []
-  const boxes = sectionBoxes(template, doc.layout)
-  doc.layout.sections?.forEach((section, i) => {
+  const own = template.blocks ? composeBlocks(toneRecipe(template.blocks, doc.layout.tone, doc.surface), size, doc.surface, doc.copy, report, { repeats: repeatsFor(doc.layout.repeats), rect: px(contentBox(template, doc.layout)) }) : []
+  const { boxes } = planOf(template, doc.layout)
+  doc.layout.sections?.forEach((section) => {
     const prefix = `${section.id}.`
-    own.push(...composeBlocks(recipeWithGround(section), size, doc.surface, copyFor(doc.copy, prefix), report, { repeats: repeatsFor(doc.layout.repeats, prefix), rect: px(boxes[i]), prefix }))
+    own.push(...composeBlocks(recipeWithGround(section), size, doc.surface, copyFor(doc.copy, prefix), report, { repeats: repeatsFor(doc.layout.repeats, prefix), rect: px(boxes[section.id]), prefix }))
   })
   const merged: Block[] = []
   own.forEach((block, i) => {
@@ -537,7 +551,7 @@ export function blocksOf(template: TemplateDef, doc: StudioDoc, size: SizeSpec):
     if (!edit.added || edit.gone) continue
     merged.push({ x: 10, y: 10, w: 40, h: 20, kind: 'panel', z: 1000 + n++, ...clean(edit), id, added: true, ...edit.at?.[doc.sizeId] } as Block)
   }
-  return merged.sort((a, b) => (a.z ?? 0) - (b.z ?? 0))
+  return toneBlocks(merged.sort((a, b) => (a.z ?? 0) - (b.z ?? 0)), doc.layout.tone, doc.copy)
 }
 
 function clean(edit: BlockEdit | undefined): Partial<Block> {
@@ -553,6 +567,8 @@ export function blockText(block: Block, copy: Record<string, string>): string {
 /** Black or white words, whichever reads best on what is behind them. */
 export function blockInk(block: Block, surface: Surface): string {
   const behind = panelHex(block.fill, surface) || block.on || ground(surface)
+  const tone = block.colour === 'auto-lead' || !block.colour ? toneOn(block.tone, behind, true) : undefined
+  if (tone) return colourHex(tone)
   if (block.colour === 'auto-lead') {
     const dark = inkFor(behind) === colourHex('white')
     return dark ? (behind === colourHex('basalt') ? colourHex('cobalt-light') : colourHex('white')) : colourHex('cobalt')

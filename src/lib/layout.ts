@@ -73,6 +73,9 @@ export const DEFAULT_LAYOUT: LayoutState = {
   projectCount: 4,
   qaCount: 3,
   bulletCount: 3,
+  repeats: {},
+  sections: [],
+  sectionsAt: 'foot',
   copyOffsetX: 0,
   copyOffsetY: 0,
 }
@@ -86,6 +89,16 @@ export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
   merged.partMirrors = { ...(partial?.partMirrors ?? {}) }
   merged.copyStyles = normaliseCopyStyles(partial?.copyStyles)
   merged.blocks = normaliseBlocks(partial?.blocks)
+  merged.repeats = Object.fromEntries(Object.entries(partial?.repeats ?? {}).flatMap(([path, order]) => {
+    const list = Array.isArray(order) ? [...new Set(order.filter((n) => Number.isInteger(n) && n >= 0 && n < 100))].slice(0, 16) : []
+    return list.length ? [[path, list]] : []
+  }))
+  merged.sections = (Array.isArray(partial?.sections) ? partial.sections : [])
+    .filter((item) => item && typeof item.id === 'string' && typeof item.recipe === 'string')
+    .map((item) => ({ ...item, h: Math.min(100, Math.max(4, Number(item.h) || 20)) }))
+  merged.sectionsAt = merged.sectionsAt === 'top' ? 'top' : 'foot'
+  merged.area = partial?.area ? { top: side(partial.area.top), right: side(partial.area.right), bottom: side(partial.area.bottom), left: side(partial.area.left) } : undefined
+  merged.folio = partial?.folio && typeof partial.folio === 'object' ? { ...partial.folio } : undefined
   merged.selectedPart = merged.selectedPart ?? ''
   merged.buildingMode = merged.buildingMode ?? 'full'
   merged.lotStyle = merged.lotStyle === 'flat' ? 'flat' : 'angled'
@@ -97,13 +110,13 @@ export function mergeLayout(partial?: Partial<LayoutState>): LayoutState {
   merged.showLotSqm = merged.showLotSqm !== false
   merged.showLotNumbers = merged.showLotNumbers !== false
   merged.showFolio = merged.showFolio !== false
-  merged.figureCount = clamp(merged.figureCount, 1, 8)
-  merged.columns = clamp(merged.columns, 1, 4)
-  merged.stages = clamp(merged.stages, 2, 10)
-  merged.rowCount = clamp(merged.rowCount, 1, 8)
+  merged.figureCount = clamp(merged.figureCount, 1, 12)
+  merged.columns = clamp(merged.columns, 1, 8)
+  merged.stages = clamp(merged.stages, 2, 12)
+  merged.rowCount = clamp(merged.rowCount, 1, 12)
   merged.beliefCount = clamp(merged.beliefCount, 1, 8)
-  merged.projectCount = clamp(merged.projectCount, 1, 8)
-  merged.qaCount = clamp(merged.qaCount, 1, 6)
+  merged.projectCount = clamp(merged.projectCount, 1, 12)
+  merged.qaCount = clamp(merged.qaCount, 1, 10)
   merged.bulletCount = clamp(merged.bulletCount, 1, 8)
   merged.buildingFloors = clamp(merged.buildingFloors, 2, 40)
   merged.buildingBays = clamp(merged.buildingBays, 1, 40)
@@ -147,6 +160,8 @@ export function scaleFactor(scale: LayoutState['typeScale']): number {
   if (scale === 'hero') return 1.22
   return 1
 }
+
+const side = (n: unknown) => Math.min(70, Math.max(0, Number(n) || 0))
 
 function clamp(n: number, min: number, max: number): number {
   if (!Number.isFinite(n)) return min

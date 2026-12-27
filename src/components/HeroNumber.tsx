@@ -1,3 +1,4 @@
+import { both } from '../lib/leads'
 import type { CSSProperties } from 'react'
 import { EditableText, useCanvas } from '../lib/canvas'
 import { COLOUR, isLight } from '../lib/brand'
@@ -52,6 +53,7 @@ export function HeroNumber({
     <div className="hero-number" data-slot="hero" style={style}>
       <div
         className="t-title"
+        data-tone={both(giantInk(surface, colour ?? canvas?.layout.giantColour, true), giantInk(surface, colour ?? canvas?.layout.giantColour, false))}
         style={{
           fontSize: px,
           lineHeight: 0.95,

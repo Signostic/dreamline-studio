@@ -9,7 +9,7 @@ const HEADLINE_KEYS = new Set([
   'line',
   'name',
 ])
-const SUBHEAD_KEYS = new Set(['supporting', 'finding', 'descriptor', 'signoff'])
+const SUBHEAD_KEYS = new Set(['supporting', 'finding', 'descriptor', 'signoff', 'signrole'])
 const BODY_KEYS = new Set(['body', 'credit', 'facts'])
 const HERO_KEYS = new Set(['figure'])
 const CAPTION_KEYS = new Set([

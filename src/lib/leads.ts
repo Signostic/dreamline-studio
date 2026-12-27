@@ -45,3 +45,25 @@ export function leadRange(block: Pick<Block, 'kind' | 'motif' | 'count' | 'data'
 
 /** Pulls a lead back to the last piece when pieces are taken away. */
 export const capLead = (lead: number | undefined, range: LeadRange | null) => (lead && range ? Math.min(lead, range.max) : lead)
+
+/** Marks one of several items that can take the lead, so a page can hand the lead on. */
+export const leadItem = (i: number, lead: number, group?: string) => ({ 'data-lead-item': i, 'data-lead-group': group, 'data-lead-on': i === lead ? '' : undefined })
+/** The colour something takes in the lead and out of it. */
+export const both = (on: string, off: string) => `${on}|${off}`
+
+/** Which figure or column leads in the older layouts. The first one does until someone chooses. */
+export const chosenLead = (accentIndex: number, count: number) => (accentIndex > 0 ? Math.min(accentIndex, count) - 1 : 0)
+
+/** In each set of rows or columns, the words that take the lead colour, and which row or column has it now. */
+export function leadsIn(blocks: Block[]): Map<string, { lead: number; ids: string[] }> {
+  const sets = new Map<string, { lead: number; ids: string[] }>()
+  for (const g of new Set(blocks.flatMap((block) => (block.run && block.run.n > 1 ? [block.run.g] : [])))) {
+    const set = blocks.filter((block) => block.run?.g === g && block.kind === 'text')
+    const part = ['figure', 'title', 'heading', 'pull'].find((name) => set.some((block) => block.id.includes(`${name}-`)))
+    const marks = set.filter((block) => part && block.id.includes(`${part}-`))
+    // The first of these words in each row or column stands for it.
+    const firsts = marks.filter((block, at) => marks.findIndex((other) => other.run!.i === block.run!.i) === at)
+    sets.set(g, { lead: firsts.find((block) => block.colour === 'auto-lead')?.run!.i ?? -1, ids: firsts.map((block) => block.id) })
+  }
+  return sets
+}

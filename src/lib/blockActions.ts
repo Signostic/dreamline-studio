@@ -1,4 +1,5 @@
 import { typeStyle } from '../data/brandKit'
+import { leadsIn } from './leads'
 import { blocksOf, editBlock, newId, removeBlock } from './blocks'
 import type { Block, BlockBox, BlockEdit, PhotoState, SizeSpec, StudioDoc, TemplateDef } from '../types'
 
@@ -69,6 +70,12 @@ export function resetBlocks(doc: StudioDoc, ids: string[]): StudioDoc {
   return withBlocks(doc, blocks)
 }
 
+/** Hands the lead colour to one row or column, or to nobody. */
+export function leadRun(doc: StudioDoc, blocks: Block[], g: string, i: number): StudioDoc {
+  const ids = leadsIn(blocks).get(g)?.ids ?? []
+  return ids.reduce((next, id) => patchBlocks(next, [id], { colour: blocks.find((block) => block.id === id)?.run?.i === i ? 'auto-lead' : 'auto' }), doc)
+}
+
 export type Order = 'front' | 'forward' | 'backward' | 'back'
 
 export function orderBlocks(template: TemplateDef, doc: StudioDoc, size: SizeSpec, ids: string[], order: Order): StudioDoc {
@@ -123,14 +130,29 @@ export function carryBlocks(from: StudioDoc, to: StudioDoc): StudioDoc {
     }
     blocks[id] = carried
   }
+  // Components come along whole, with their words, photos, changes and added rows.
+  const sections = from.layout.sections ?? []
+  if (sections.length > 0 && to.layout.sections.length === 0) {
+    const mine = (name: string) => sections.some((section) => name.startsWith(`${section.id}.`))
+    for (const [key, text] of Object.entries(from.copy)) if (mine(key)) next.copy[key] = text
+    for (const [id, edit] of Object.entries(from.layout.blocks ?? {})) {
+      if (!mine(id)) continue
+      blocks[id] = { ...edit }
+      if (edit.slot != null) {
+        blocks[id].slot = next.photos.length
+        next.photos.push(from.photos[edit.slot])
+      }
+    }
+    next.layout = { ...next.layout, sections: structuredClone(sections), sectionsAt: from.layout.sectionsAt, repeats: { ...next.layout.repeats, ...Object.fromEntries(Object.entries(from.layout.repeats).filter(([path]) => mine(path))) } }
+  }
   return withBlocks(next, blocks)
 }
 
 /** Every photo space on the page, the layout's own first. */
 export function photoSpaces(template: TemplateDef, doc: StudioDoc): number[] {
   const own = Array.from({ length: template.photoSlots }, (_, i) => i).filter((i) => !doc.layout.blocks[`photo-${i + 1}`]?.gone || !template.blocks)
-  const added = Object.values(doc.layout.blocks).filter((edit) => edit.added && !edit.gone && edit.kind === 'photo').map((edit) => edit.slot ?? 0)
-  return [...own, ...added]
+  const added = Object.values(doc.layout.blocks).filter((edit) => edit.slot != null && !edit.gone && (edit.kind === 'photo' || !edit.added)).map((edit) => edit.slot!)
+  return [...new Set([...own, ...added])]
 }
 
 export const isTitleStyle = (id: string | undefined) => ['title', 'figure'].includes(typeStyle(id)?.family ?? '')

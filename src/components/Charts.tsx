@@ -1,3 +1,4 @@
+import { both, leadItem } from '../lib/leads'
 import type { CSSProperties, MouseEvent } from 'react'
 import { COLOUR, ink, isLight } from '../lib/brand'
 import { hairline } from '../templates/kit'
@@ -42,6 +43,7 @@ export function BarRows({ points, surface, type, lead = leadIndex(points), leadC
       {points.map((point, i) => (
         <div
           key={i}
+          {...leadItem(i, lead)}
           style={{
             flex: '1 1 0',
             maxHeight: type * 8,
@@ -58,6 +60,7 @@ export function BarRows({ points, surface, type, lead = leadIndex(points), leadC
             <div style={{ flex: 1, minWidth: 0 }}>
               <div
                 data-bar={i}
+                data-fill={both(tone.lead, tone.rest)}
                 className={onPart ? 'is-clickable' : undefined}
                 onClick={(event) => onPart?.(i === lead ? 'chart-lead' : 'chart-rest', event)}
                 style={{
@@ -101,6 +104,8 @@ export function LineChart({
   const y = (value: number) => box.bottom - ((box.bottom - box.top) * Math.max(0, value)) / top
   const end = points[Math.min(Math.max(lead, 0), points.length - 1)]
   const at = points.indexOf(end)
+  /** Keeps the first and last labels inside the chart. */
+  const half = (label: string) => Math.min(width / 2, label.length * type * 0.3)
   return (
     <svg viewBox={`0 0 ${width} ${height}`} style={{ display: 'block', width, height, fontFamily: FONT, ...style }} role="img" aria-label={points.map((point) => `${point.label} ${point.text}`).join(', ')}>
       {ticks.map((tick) => (
@@ -123,7 +128,7 @@ export function LineChart({
         return (
           <g key={i}>
             <rect data-point={i} className={onPart ? 'is-clickable' : undefined} onClick={(event) => onPart?.(i === at ? 'chart-lead' : 'chart-rest', event)} x={x(i) - s / 2} y={y(point.value) - s / 2} width={s} height={s} fill={i === at ? tone.lead : tone.rest} />
-            <text x={x(i)} y={height - type * 0.4} textAnchor="middle" fontSize={type} fontWeight={i === at ? 700 : 400} fill={tone.ink}>
+            <text x={Math.min(Math.max(x(i), half(point.label)), width - half(point.label))} y={height - type * 0.4} textAnchor="middle" fontSize={type} fontWeight={i === at ? 700 : 400} fill={tone.ink}>
               {point.label}
             </text>
           </g>
@@ -148,8 +153,8 @@ export function ShareStack({ points, surface, type, lead = leadIndex(points), le
         const share = Math.max(0, point.value) / total
         const fill = i === lead ? fills[0] : fills[1 + (quiet++ % 3)]
         return (
-          <div key={i} style={{ flex: `${Math.max(share, 0.04)} 1 0`, minHeight: type * 3, display: 'flex', gap: type * 1.4 }}>
-            <div data-share={i} style={{ width: '38%', background: fill, flex: '0 0 auto' }} />
+          <div key={i} {...leadItem(i, lead)} style={{ flex: `${Math.max(share, 0.04)} 1 0`, minHeight: type * 3, display: 'flex', gap: type * 1.4 }}>
+            <div data-share={i} data-fill={both(fills[0], fills[1])} style={{ width: '38%', background: fill, flex: '0 0 auto' }} />
             <div style={{ flex: 1, borderTop: `1px solid ${tone.line}`, paddingTop: type * 0.6, minWidth: 0 }}>
               <div className="t-title" style={{ fontSize: type * 2.6, lineHeight: 1 }}>{point.text}</div>
               <div style={{ fontSize: type, marginTop: type * 0.4, lineHeight: 1.35 }}>

@@ -70,7 +70,7 @@ const entries: Entry[] = [
   ['Essay, two columns', 'A longer page to read', 'words', 'w', '[t:48.5 s.35 H{b b}2]', ['What a good plan leaves out', 'Less hallway, more window.', '[First column.]', '[Second column.]']],
   ['Essay with a photo', 'A page to read beside a view', 'words', 'p', 'H(p.9 [t:40.5 b2]1.4)', ['The balcony is a room', '[Your essay. Say what happens there at different times of the day.]'], 'a4', 'balcony'],
   ['Pull line page', 'One line in the middle of a long read', 'quote', 'm', 'H(m.3:storeys [q1.4:mid c.3]2)', ['We draw the shade before we draw the walls', 'From the design notes']],
-  ['Letter from Ben', 'A short letter to a buyer', 'words', 'w', '[_.3 t:40.4 b2.2 k.02 h:21.2 c.3]', ['Thank you for thinking about it', '[Three short paragraphs. What this place is, what we promise, and who to call.]', 'Ben Ferris', 'Director, Dreamline Developments']],
+  ['Letter from Ben', 'A short letter to a buyer', 'words', 'w', '[_.3 t:40.4 b2.2 k.02 <h:21 s:18>.35]', ['Thank you for thinking about it', '[Three short paragraphs. What this place is, what we promise, and who to call.]', 'Ben Ferris', 'Director, Dreamline Developments']],
   ['Questions page', 'Answer what buyers ask first', 'questions', 'p', '[t:40.5 d3:questions]', ['Asked at every open home', 'When can I move in?: [Date]. If it moves, you hear it from us first\nCan I bring the dog?: [What the body corporate rules say]\nWhat are the fees?: [Amount and what it covers]\nWho fixes things?: [Name and number]']],
   ['Questions, two columns', 'Six short answers', 'questions', 'w', '[t:40.4 H{d:questions d:questions}2.4]', ['Before you sign', '[Question]: [Answer]\n[Question]: [Answer]\n[Question]: [Answer]', '[Question]: [Answer]\n[Question]: [Answer]\n[Question]: [Answer]']],
   ['One big question', 'Answer one worry properly', 'questions', 'b', '([t:end]1.3 [s b]1@lead)', ['What if the date moves?', 'You hear it from us first.', 'We ring, we say why, and we give you the new date in writing.']],
@@ -100,7 +100,7 @@ const entries: Entry[] = [
   ['DL, code', 'A card to scan', 'contact', 'd', 'H([t:40:end c.3]1.6 [r])', ['Plans on your phone', 'Point your camera at the square'], 'dl'],
   ['A5, one home', 'One home on a small sheet', 'place', 'w', '(p1.2 [t:40.5 d1.3:prices w.4]1.6)', ['[Home type]', ROOMS], 'a5'],
   ['A5, open home', 'A sheet to take away', 'news', 'k', '([t:48 s.5]1 [d:agenda]1@lead [w].4)', ['Have a proper look', '[Address], [date]', '[Time]: Walk through\n[Time]: Ask the architect\n[Time]: Coffee downstairs'], 'a5'],
-  ['A5, thank you note', 'A note for the day they move in', 'words', 'c', '(m.7:windows [t:48 b h:21.2]1.6)', ['Welcome home', '[Two lines, written by hand if you can.]', 'Ben Ferris'], 'a5'],
+  ['A5, thank you note', 'A note for the day they move in', 'words', 'c', '(m.7:windows [t:48 b <h:21 s:18>.4]1.6)', ['Welcome home', '[Two lines, written by hand if you can.]', 'Ben Ferris', 'Director'], 'a5'],
   // Posters and signs
   ['Poster, photo', 'A poster with one view', 'photo', 'b', '(p2.4 [n:160.9 H{s w}.4 l.2]1.2)', ['We’d live here', 'Sky Gardens, Upper Mount Gravatt'], 'poster'],
   ['Poster, storeys', 'A poster made of shape and one line', 'cover', 'c', '(m2.2:towers [n:160 w.3]1)', ['Look up'], 'poster'],

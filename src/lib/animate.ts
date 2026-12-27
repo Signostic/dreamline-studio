@@ -1,3 +1,4 @@
+import { rollsOf, type Roll } from './rolls'
 import type { Motion, MotionEffect, MotionOrder } from '../types'
 import { COLOUR } from './brand'
 import { easeOf } from './easing'
@@ -6,7 +7,7 @@ import { CLEAR, EFFECTS_FOR, effectSpec, isEndless, lookSpec } from './motion'
 import type { PathPiece, Piece, Scene, ScenePart, TextPiece } from './scene'
 
 /** Draws one page of a film at any moment, in seconds from its start. */
-export type Shot = { scene: Scene; seconds: number; loops: boolean; clears: boolean; cut: string; draw: (ctx: CanvasRenderingContext2D, t: number) => void }
+export type Shot = { scene: Scene; seconds: number; loops: boolean; clears: boolean; cut: string; roll?: Roll; draw: (ctx: CanvasRenderingContext2D, t: number) => void }
 
 type Timing = { effect: MotionEffect; at: number }
 
@@ -25,7 +26,20 @@ const OPENS = ['window', 'shadow', 'pair']
 const BLEEDS = ['parcels', 'pattern', 'blocks', 'lights', 'contours', 'logos', 'logoweave', 'wood', 'slab', 'rings', 'herringbone', 'battens', 'brick', 'concrete', 'rebar', 'terrazzo', 'hexes', 'folds', 'facade', 'grid', 'blades', 'city', 'masterplan']
 const SIDEWAYS = ['columns', 'split', 'line', 'slope']
 
-function paint(ctx: CanvasRenderingContext2D, piece: Piece, fill?: string) {
+function paint(ctx: CanvasRenderingContext2D, from: Piece, fill?: string) {
+  const live = from.live
+  if (!live) return stamp(ctx, from, fill)
+  ctx.save()
+  ctx.globalAlpha *= live.alpha
+  ctx.translate(live.x, live.y + live.dy)
+  ctx.scale(live.scale, live.scale)
+  ctx.translate(-live.x, -live.y)
+  const { fill: colour } = live
+  stamp(ctx, !colour ? from : from.type === 'path' ? { ...from, ...(from.fill ? { fill: colour } : { stroke: colour }) } : from.type === 'image' ? from : { ...from, fill: colour, ...(from.type === 'rect' && live.h ? { h: live.h } : {}) }, fill)
+  ctx.restore()
+}
+
+function stamp(ctx: CanvasRenderingContext2D, piece: Piece, fill?: string) {
   if (piece.type === 'text') {
     ctx.font = piece.font
     ctx.letterSpacing = piece.spacing
@@ -694,13 +708,20 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
     }
   })
 
+  // The lead starts to move once everything has arrived, and is back where it began before the page clears.
+  const arrived = Math.min(seconds * 0.6, endless ? 0.4 : Math.max(...[...timing].map(([id, item]) => item.at + pace(partOf.get(id)?.kind === 'data' ? 1.2 : 0.8))))
+  const roll = motion.roll ? rollsOf(scene, motion.roll, motion.rollBy === 'pointer' ? undefined : [arrived, seconds - cleared - (clears ? 0.3 : 0.1)], motion.rollEvery ?? 1.1) : undefined
+
   return {
     scene,
     seconds,
+    roll,
     loops: motion.ending === 'loop',
     clears,
     cut: motion.cut ?? plan?.cut ?? 'slope',
     draw(ctx, t) {
+      if (roll) roll.at(t)
+      else for (const piece of pieces) if (piece.live) piece.live = undefined
       ctx.save()
       ctx.fillStyle = scene.ground
       if (motion.look === 'window') {

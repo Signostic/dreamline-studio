@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Segmented } from '../components/ui'
 import { EASES } from '../lib/easing'
-import { CUTS, DIRS, EFFECT_GROUPS, EFFECT_LIST, effectSpec, isEndless, KEEPS, LEAVES, LENGTHS, LOOK_GROUPS, LOOKS, lookSpec, ORDERS } from '../lib/motion'
+import { CUTS, DIRS, EFFECT_GROUPS, EFFECT_LIST, effectSpec, isEndless, KEEPS, LEAVES, LENGTHS, LOOK_GROUPS, LOOKS, ROLLS, lookSpec, ORDERS } from '../lib/motion'
 import type { PartInfo } from '../lib/scene'
 import type { Motion, MotionBy, PartMotion } from '../types'
 import { EaseCurve, MotionTile } from './MotionTile'
@@ -62,8 +62,10 @@ function Range({ id, label, hint, value, min, max, step, onChange }: { id: strin
   )
 }
 
-export function MotionPanel({ motion, parts, aimed, pageCount, movingCount, busy, onAim, onMotion, onAll, onPlay, onSave, onStop }: {
+export function MotionPanel({ motion, rolls, parts, aimed, pageCount, movingCount, busy, onAim, onMotion, onAll, onPlay, onSave, onStop }: {
   motion: Motion | undefined
+  /** The page has figures, bars, rows or columns that can take turns in the lead. */
+  rolls: boolean
   /** Everything on the page that can move by itself. */
   parts: PartInfo[]
   /** The parts being changed. Empty means the whole page. */
@@ -198,6 +200,19 @@ export function MotionPanel({ motion, parts, aimed, pageCount, movingCount, busy
           })}
           {looks.length === 0 ? <p className="hint">No animations match that search.</p> : null}
           <p className="hint">{lookSpec(motion.look).about}.</p>
+          <h3>Rollover</h3>
+          {rolls ? (
+            <>
+              <Choice id="motion-roll" label="As the lead moves" value={motion.roll} first="Off, the lead stays put" options={ROLLS.map((item) => [item.id, item.label])} onChange={(roll) => { patch({ roll }); onPlay('page') }} />
+              {motion.roll ? (
+                <>
+                  <Segmented label="What moves it" value={motion.rollBy ?? 'both'} options={[['both', 'By itself and the pointer'], ['pointer', 'The pointer only']]} onChange={(v) => { patch({ rollBy: v === 'pointer' ? 'pointer' : undefined }); onPlay('page') }} />
+                  {motion.rollBy === 'pointer' ? null : <Range id="motion-roll-every" label="Each one leads for about" min={0.4} max={4} step={0.1} value={motion.rollEvery ?? 1.1} hint={`${(motion.rollEvery ?? 1.1).toFixed(1)} seconds, and the page fits in every one`} onChange={(rollEvery) => patch({ rollEvery })} />}
+                </>
+              ) : null}
+              <p className="hint">{motion.roll ? 'Move the pointer over a figure, bar or row in the preview to try it. The pointer works in a saved web page. Videos and GIFs show the lead moving by itself.' : 'Turn it on to hand the lead from one figure, bar or row to the next.'}</p>
+            </>
+          ) : <p className="hint">Add figures, a chart, or rows and columns to this page to hand the lead from one to the next.</p>}
           <h3>Timing and easing</h3>
           <Range id="motion-seconds" label="Length" min={2} max={30} step={1} value={motion.seconds} hint={`${motion.seconds} seconds`} onChange={(seconds) => patch({ seconds })} />
           <Segmented label="Quick lengths" value={String(motion.seconds)} options={LENGTHS.map((n) => [String(n), `${n} s`])} onChange={(v) => patch({ seconds: Number(v) })} />

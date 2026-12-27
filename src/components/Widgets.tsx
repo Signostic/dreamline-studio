@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { cloneElement, type CSSProperties, type ReactElement } from 'react'
+import { both, leadItem } from '../lib/leads'
 import { BarRows, LineChart, ShareStack, leadIndex } from './Charts'
 import { colourHex, inkFor } from '../data/brandKit'
 import { COLOUR } from '../lib/brand'
@@ -63,8 +64,9 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
   const pick = (max: number, fallback: number) => (lead > 0 ? Math.min(lead, max) - 1 : fallback)
   const base: CSSProperties = { width: w, height: h, color: ink, fontFamily: TEXT, fontSize: label, lineHeight: 1.35, overflow: 'hidden' }
   const strong = (size: number): CSSProperties => ({ fontFamily: HEAD, fontWeight: 700, fontSize: size, lineHeight: 1.08 })
-  const glyph = (size: number, fill: string, state?: string) => (
+  const glyph = (size: number, fill: string, state?: string, tone?: string) => (
     <span
+      data-fill={tone}
       style={{
         flex: '0 0 auto', width: size, height: size, display: 'block', clipPath: window4,
         background: state === 'under way' ? `repeating-linear-gradient(180deg, ${fill} 0 ${size / 8}px, transparent ${size / 8}px ${size / 4}px)` : fill,
@@ -74,7 +76,11 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
   const hollow = (size: number, colour: string) => (
     <svg width={size} height={size} viewBox="0 0 20 20" style={{ flex: '0 0 auto' }} aria-hidden="true"><polygon points="1.5,2 18.5,7 18.5,18.5 1.5,16.5" fill="none" stroke={colour} strokeWidth="2" /></svg>
   )
-  const stackRows = (children: ReactNode[], gap = 0) => <div style={{ ...base, display: 'flex', flexDirection: 'column', gap }}>{children}</div>
+  /** The two colours a shape or some words can take as the lead comes and goes. */
+  const shape = both(hot, cool)
+  const words = both(hot, ink)
+  const over = both(inkFor(hot), ink)
+  const stackRows = (children: ReactElement[], at = -1) => <div style={{ ...base, display: 'flex', flexDirection: 'column' }}>{children.map((child, i) => cloneElement(child, leadItem(i, at)))}</div>
   const rule = (i: number): CSSProperties => ({ borderTop: i ? `1px solid ${line}` : 'none' })
 
   switch (id) {
@@ -89,9 +95,9 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
       return (
         <div style={{ ...base, display: 'flex', alignItems: 'flex-end', gap: w * 0.02 }}>
           {series.map((item, i) => (
-            <div key={i} style={{ flex: 1, minWidth: 0 }}>
+            <div key={i} {...leadItem(i, at)} style={{ flex: 1, minWidth: 0 }}>
               <div style={{ ...strong(size * 1.25), marginBottom: size * 0.4, whiteSpace: 'nowrap' }}>{item.text}</div>
-              <div style={{ height: Math.max(2, (room * Math.max(0, item.value)) / top), background: i === at ? hot : cool }} />
+              <div data-fill={shape} style={{ height: Math.max(2, (room * Math.max(0, item.value)) / top), background: i === at ? hot : cool }} />
               <div style={{ fontSize: size, paddingTop: size * 0.4, lineHeight: 1.2, height: size * 2 }}>{item.label}</div>
             </div>
           ))}
@@ -105,8 +111,8 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
       return (
         <div style={{ ...base, display: 'flex', gap: 3 }}>
           {series.map((item, i) => (
-            <div key={i} style={{ flex: `${Math.max(item.value / total, 0.08)} 1 0`, minWidth: 0, display: 'flex', flexDirection: 'column', gap: size * 0.6 }}>
-              <div style={{ flex: 1, background: i === at ? hot : cool }} />
+            <div key={i} {...leadItem(i, at)} style={{ flex: `${Math.max(item.value / total, 0.08)} 1 0`, minWidth: 0, display: 'flex', flexDirection: 'column', gap: size * 0.6 }}>
+              <div data-fill={shape} style={{ flex: 1, background: i === at ? hot : cool }} />
               <div style={strong(size * 2)}>{item.text}</div>
               <div style={{ fontSize: size, lineHeight: 1.25, minHeight: size * 2.5 }}>{item.label}</div>
             </div>
@@ -143,10 +149,10 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: size }}><span>{item.label}</span><b style={{ fontFamily: HEAD }}>{item.text}</b></div>
           <div style={{ position: 'relative', height: size * 1.1 }}>
             <span style={{ position: 'absolute', left: 0, right: 0, top: '50%', height: 2, marginTop: -1, background: cool }} />
-            <span style={{ position: 'absolute', left: `calc(${(Math.max(0, item.value) / top) * 100}% - ${size * 1.1 * (Math.max(0, item.value) / top)}px)`, width: size * 1.1, height: size * 1.1, background: i === at ? hot : ink, clipPath: window4 }} />
+            <span data-fill={words} style={{ position: 'absolute', left: `calc(${(Math.max(0, item.value) / top) * 100}% - ${size * 1.1 * (Math.max(0, item.value) / top)}px)`, width: size * 1.1, height: size * 1.1, background: i === at ? hot : ink, clipPath: window4 }} />
           </div>
         </div>
-      )))
+      )), at)
     }
     case 'slope': {
       const cells = parseTable(text)
@@ -162,8 +168,8 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
             const on1 = i === pick(cells.length, 0)
             const [a, b] = [y(num(row[1])), y(num(row[2]))]
             return (
-              <g key={i}>
-                <line x1={x[0]} y1={a} x2={x[1]} y2={b} stroke={on1 ? hot : cool} strokeWidth={on1 ? size * 0.3 : size * 0.16} />
+              <g key={i} {...leadItem(i, pick(cells.length, 0))}>
+                <line data-fill={shape} x1={x[0]} y1={a} x2={x[1]} y2={b} stroke={on1 ? hot : cool} strokeWidth={on1 ? size * 0.3 : size * 0.16} />
                 <text x={x[0] - size * 0.6} y={a} dy="0.35em" textAnchor="end" fontSize={size * 1.3} fontWeight={700} fontFamily={HEAD} fill={ink}>{row[1]}</text>
                 <text x={x[1] + size * 0.6} y={b} dy="0.35em" fontSize={size * 1.3} fontWeight={700} fontFamily={HEAD} fill={ink}>{row[2]}</text>
                 <text x={x[0] + size * 0.8} y={a + (b < a ? size * 1.5 : -size * 0.9)} fontSize={size} fill={ink}>{row[0]}</text>
@@ -200,7 +206,7 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
             const size = Math.max(floor, Math.min(label, box.w / 7, box.h / 3.4))
             const roomy = box.w > size * 3.6 && box.h > size * 2.6
             return (
-              <div key={box.item.i} style={{ position: 'absolute', left: box.x, top: box.y, width: box.w - 4, height: box.h - 4, background: fill, color: inkFor(fill), padding: size * 0.5, overflow: 'hidden', fontSize: size, lineHeight: 1.2 }}>
+              <div key={box.item.i} {...leadItem(box.item.i, at)} data-fill={shape} data-tone={both(inkFor(hot), inkFor(cool))} style={{ position: 'absolute', left: box.x, top: box.y, width: box.w - 4, height: box.h - 4, background: fill, color: inkFor(fill), padding: size * 0.5, overflow: 'hidden', fontSize: size, lineHeight: 1.2 }}>
                 {roomy ? <><div style={strong(size * 1.3)}>{box.item.text}</div>{box.item.label}</> : box.item.label}
               </div>
             )
@@ -230,10 +236,10 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
         <div key={i} style={{ flex: 1, ...rule(i), display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: size * 0.4 }}>
           <div style={{ fontSize: size, display: 'flex', justifyContent: 'space-between' }}><span>{item.name}</span><span>Months {item.span}</span></div>
           <div style={{ position: 'relative', height: size * 1.1 }}>
-            <span style={{ position: 'absolute', left: `${((item.a - from) / (to - from)) * 100}%`, width: `${((item.b - item.a) / (to - from)) * 100}%`, top: 0, bottom: 0, background: i === at ? hot : cool }} />
+            <span data-fill={shape} style={{ position: 'absolute', left: `${((item.a - from) / (to - from)) * 100}%`, width: `${((item.b - item.a) / (to - from)) * 100}%`, top: 0, bottom: 0, background: i === at ? hot : cool }} />
           </div>
         </div>
-      )))
+      )), at)
     }
     case 'timeline': {
       const across = w > h * 1.5
@@ -243,8 +249,8 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
         return (
           <div style={{ ...base, display: 'flex', gap: w * 0.02 }}>
             {rows.map(([date, what], i) => (
-              <div key={i} style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', marginRight: i < count - 1 ? -w * 0.02 : 0 }}>{glyph(size * 1.7, i === at ? hot : i < at || at < 0 ? ink : cool)}<span style={{ flex: 1, height: 2, background: i < count - 1 ? line : 'transparent' }} /></div>
+              <div key={i} {...leadItem(i, at)} style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', marginRight: i < count - 1 ? -w * 0.02 : 0 }}>{glyph(size * 1.7, i === at ? hot : i < at || at < 0 ? ink : cool, undefined, both(hot, i < at || at < 0 ? ink : cool))}<span style={{ flex: 1, height: 2, background: i < count - 1 ? line : 'transparent' }} /></div>
                 <div style={{ ...strong(size * 1.3), margin: `${size * 0.8}px 0 ${size * 0.4}px` }}>{date}</div>
                 <div style={{ fontSize: size }}>{what}</div>
               </div>
@@ -255,10 +261,10 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
       const size = type(3.8, 20)
       return stackRows(rows.map(([date, what], i) => (
         <div key={i} style={{ flex: 1, display: 'flex', gap: size * 1.2 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>{glyph(size * 1.4, i === at ? hot : i < at || at < 0 ? ink : cool)}<span style={{ flex: 1, width: 2, background: i < count - 1 ? line : 'transparent' }} /></div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>{glyph(size * 1.4, i === at ? hot : i < at || at < 0 ? ink : cool, undefined, both(hot, i < at || at < 0 ? ink : cool))}<span style={{ flex: 1, width: 2, background: i < count - 1 ? line : 'transparent' }} /></div>
           <div style={{ paddingBottom: size * 0.8 }}><div style={strong(size * 1.3)}>{date}</div><div style={{ fontSize: size, paddingTop: size * 0.3 }}>{what}</div></div>
         </div>
-      )))
+      )), at)
     }
     case 'steps': {
       const across = w > h * 1.7
@@ -266,8 +272,8 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
       return (
         <div style={{ ...base, display: 'flex', flexDirection: across ? 'row' : 'column', gap: across ? w * 0.03 : 0 }}>
           {rows.map(([name, what], i) => (
-            <div key={i} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: across ? 'column' : 'row', gap: size, borderTop: `1px solid ${line}`, paddingTop: size * 0.7 }}>
-              <div style={{ ...strong(size * 2.2), color: lead > 0 && i === lead - 1 ? hot : ink, width: across ? undefined : size * 2.4, flex: 'none' }}>{i + 1}</div>
+            <div key={i} {...leadItem(i, lead > 0 ? Math.min(lead, count) - 1 : -1)} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: across ? 'column' : 'row', gap: size, borderTop: `1px solid ${line}`, paddingTop: size * 0.7 }}>
+              <div data-tone={words} style={{ ...strong(size * 2.2), color: lead > 0 && i === lead - 1 ? hot : ink, width: across ? undefined : size * 2.4, flex: 'none' }}>{i + 1}</div>
               <div><div style={strong(size * 1.3)}>{name}</div><div style={{ fontSize: size, paddingTop: size * 0.4 }}>{what}</div></div>
             </div>
           ))}
@@ -280,10 +286,10 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
       const size = type(id === 'agenda' ? 2.9 : 2.7, 17)
       const at = pick(count, -1)
       return stackRows(rows.map(([a, b], i) => (
-        <div key={i} style={{ flex: 1, maxHeight: size * 4.4, ...rule(i), display: 'flex', alignItems: 'center', gap: size, fontSize: size * 1.1, color: i === at ? hot : ink }}>
+        <div key={i} data-tone={words} style={{ flex: 1, maxHeight: size * 4.4, ...rule(i), display: 'flex', alignItems: 'center', gap: size, fontSize: size * 1.1, color: i === at ? hot : ink }}>
           {id === 'agenda' ? <><b style={{ fontFamily: HEAD, width: '26%' }}>{a}</b><span style={{ flex: 1 }}>{b}</span></> : <><span style={{ flex: 1, ...(id === 'contents' ? { fontFamily: HEAD, fontWeight: 700 } : {}) }}>{a}</span><b style={{ fontFamily: HEAD, fontVariantNumeric: 'tabular-nums' }}>{b}</b></>}
         </div>
-      )))
+      )), at)
     }
     case 'checks': {
       const size = type(2.7, 19)
@@ -322,7 +328,7 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
               {row.map((cell, c) => {
                 const lit = id === 'compare' ? c === at && c > 0 : r === at && r > 0
                 return (
-                  <div key={c} style={{ flex: c === 0 ? 1.25 : 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: id === 'table' && c > 0 && /^[\d$[(-]/.test(cells[1]?.[c] ?? '') ? 'flex-end' : 'flex-start', padding: `0 ${size * 0.6}px 0 ${c === 0 && !lit ? 0 : size * 0.6}px`, background: lit ? hot : undefined, color: lit ? inkFor(hot) : ink, fontSize: size, lineHeight: 1.25, ...(r === 0 ? { fontFamily: HEAD, fontWeight: 700, fontSize: size * 1.1 } : {}), fontVariantNumeric: 'tabular-nums' }}>
+                  <div key={c} {...(id === 'compare' ? (c > 0 ? leadItem(c - 1, at - 1, 'cells') : {}) : r > 0 ? leadItem(r - 1, at - 1, 'cells') : {})} data-fill={both(hot, 'rgba(0, 0, 0, 0)')} data-tone={over} style={{ flex: c === 0 ? 1.25 : 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: id === 'table' && c > 0 && /^[\d$[(-]/.test(cells[1]?.[c] ?? '') ? 'flex-end' : 'flex-start', padding: `0 ${size * 0.6}px 0 ${c === 0 && !lit ? 0 : size * 0.6}px`, background: lit ? hot : undefined, color: lit ? inkFor(hot) : ink, fontSize: size, lineHeight: 1.25, ...(r === 0 ? { fontFamily: HEAD, fontWeight: 700, fontSize: size * 1.1 } : {}), fontVariantNumeric: 'tabular-nums' }}>
                     {cell}
                   </div>
                 )
@@ -355,8 +361,8 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
       return (
         <div style={{ ...base, display: 'grid', gridTemplateColumns: `repeat(${cols}, 1fr)`, gridAutoRows: '1fr', columnGap: w * 0.04 }}>
           {rows.map(([name, value], i) => (
-            <div key={i} style={{ borderTop: `${i === at ? 4 : 1}px solid ${i === at ? hot : line}`, paddingTop: size * 0.7, minWidth: 0 }}>
-              <div style={{ ...strong(figure), color: i === at && !blue ? hot : ink, whiteSpace: 'nowrap' }}>{value}</div>
+            <div key={i} {...leadItem(i, at)} data-rule={`${both(hot, line)}|4|1`} style={{ borderTop: `${i === at ? 4 : 1}px solid ${i === at ? hot : line}`, paddingTop: size * 0.7, minWidth: 0 }}>
+              <div data-tone={both(blue ? ink : hot, ink)} style={{ ...strong(figure), color: i === at && !blue ? hot : ink, whiteSpace: 'nowrap' }}>{value}</div>
               <div style={{ fontSize: size, paddingTop: size * 0.5, lineHeight: 1.25 }}>{name}</div>
             </div>
           ))}
@@ -371,8 +377,8 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
       return (
         <div style={{ ...base, display: 'grid', gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: `${size}px ${w * 0.03}px`, alignContent: 'start' }}>
           {rows.map(([name, role], i) => (
-            <div key={i} style={{ minWidth: 0 }}>
-              <div style={{ height: tall, background: i === pick(count, 0) ? hot : cool, clipPath: 'polygon(0 0, 100% 12%, 100% 100%, 0 100%)', color: inkFor(i === pick(count, 0) ? hot : cool), display: 'flex', alignItems: 'flex-end', padding: size * 0.8, ...strong(Math.min(tall * 0.4, size * 3)) }}>
+            <div key={i} {...leadItem(i, pick(count, 0))} style={{ minWidth: 0 }}>
+              <div data-fill={shape} data-tone={both(inkFor(hot), inkFor(cool))} style={{ height: tall, background: i === pick(count, 0) ? hot : cool, clipPath: 'polygon(0 0, 100% 12%, 100% 100%, 0 100%)', color: inkFor(i === pick(count, 0) ? hot : cool), display: 'flex', alignItems: 'flex-end', padding: size * 0.8, ...strong(Math.min(tall * 0.4, size * 3)) }}>
                 {name.replace(/[[\]]/g, '').split(/\s+/).map((word) => word[0]).join('').slice(0, 2)}
               </div>
               <div style={{ ...strong(size * 1.25), paddingTop: size * 0.7 }}>{name}</div>
@@ -396,13 +402,13 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
       const top = Math.max(...series.map((item) => item.value), 1)
       return stackRows(series.map((item, i) => (
         <div key={i} style={{ flex: 1, display: 'flex', alignItems: 'center', gap: size }}>
-          <div style={{ ...strong(size * 2.2), width: size * 3, color: i === pick(count, -1) ? hot : ink }}>{item.text}</div>
+          <div data-tone={words} style={{ ...strong(size * 2.2), width: size * 3, color: i === pick(count, -1) ? hot : ink }}>{item.text}</div>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: size, paddingBottom: size * 0.4 }}>{item.label}, minutes on foot</div>
             <div style={{ height: 4, width: `${(Math.max(0, item.value) / top) * 100}%`, background: hot }} />
           </div>
         </div>
-      )))
+      )), pick(count, -1))
     }
     case 'quadrant': {
       const size = Math.max(floor, Math.min(label, w / 26, h / 16))
@@ -420,7 +426,7 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
             const fill = heat >= 6 ? (dark ? COLOUR.lamp : COLOUR.coral) : heat === 5 ? hot : heat === 4 ? cool : dark ? 'rgba(255,255,255,0.12)' : colourHex('stone-2')
             const names = points.filter((point) => point.likely === likely && point.serious === serious)
             const words = heat >= 6 ? inkFor(dark ? COLOUR.lamp : COLOUR.coral) : heat === 5 ? inkFor(hot) : heat === 4 ? inkFor(cool) : ink
-            return <div key={i} style={{ position: 'absolute', left: size * 1.8 + (grid.w * (i % 3)) / 3, top: (grid.h * Math.floor(i / 3)) / 3, width: grid.w / 3 - 4, height: grid.h / 3 - 4, background: fill, color: words, padding: size * 0.5, lineHeight: 1.2 }}>{names.map((point) => <div key={point.name}>{point.name}</div>)}</div>
+            return <div key={i} style={{ position: 'absolute', left: size * 1.8 + (grid.w * (i % 3)) / 3, top: (grid.h * Math.floor(i / 3)) / 3, width: grid.w / 3 - 4, height: grid.h / 3 - 4, background: fill, color: words, padding: size * 0.5, lineHeight: 1.2 }}>{names.map((point, n) => <div key={n}>{point.name}</div>)}</div>
           })}
           <div style={{ position: 'absolute', left: size * 1.8, bottom: 0 }}>More likely →</div>
           <div style={{ position: 'absolute', left: 0, top: grid.h, transformOrigin: '0 0', transform: 'rotate(-90deg)', whiteSpace: 'nowrap', lineHeight: 1.2 }}>More serious →</div>

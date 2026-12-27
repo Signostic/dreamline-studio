@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { colourHex, isHeadingFont, stylePx, typeStyle } from '../data/brandKit'
 import { blockInk, blockText, KIND_LABELS, panelHex } from '../lib/blocks'
 import { COLOUR, ground } from '../lib/brand'
@@ -11,6 +11,7 @@ import { Logo } from './Marks'
 import { Motif, photoClip } from './Motif'
 import { PhotoFrame } from './PhotoFrame'
 import { TreatedPhoto } from './TreatedPhoto'
+import { both, leadItem, leadsIn } from '../lib/leads'
 import { Widget, widgetById } from './Widgets'
 
 export type BlockHandlers = {
@@ -271,6 +272,7 @@ export function BlockLayer({ blocks, doc, size, interactive, handlers }: {
     }
   }
 
+  const leads = useMemo(() => leadsIn(blocks), [blocks])
   const only = picked.length === 1 ? blocks.find((block) => block.id === picked[0]) : undefined
   return (
     <div className="block-layer" ref={root}>
@@ -287,6 +289,8 @@ export function BlockLayer({ blocks, doc, size, interactive, handlers }: {
             key={block.id}
             className={`block-item${on ? ' is-live' : ''}${picked.includes(block.id) ? ' is-picked' : ''}`}
             data-block={block.id}
+            {...(block.run && leads.has(block.run.g) ? leadItem(block.run.i, leads.get(block.run.g)!.lead, `run:${block.run.g}`) : {})}
+            data-tone={block.run && leads.get(block.run.g)?.ids.includes(block.id) ? both(blockInk({ ...block, colour: 'auto-lead' }, doc.surface), blockInk({ ...block, colour: undefined }, doc.surface)) : undefined}
             data-kind={block.kind}
             data-make={block.motif ?? block.data}
             data-lit={block.kind === 'motif' ? colourHex(block.third, motifColours(block.on || ground(doc.surface)).accent) : undefined}

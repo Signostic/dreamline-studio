@@ -4,6 +4,7 @@ const PATHS = {
   export: 'M12 15V3M7 8l5-5 5 5M4 15v5h16v-5',
   chevron: 'm6 9 6 6 6-6',
   close: 'M6 6l12 12M18 6 6 18',
+  grip: 'M9 5v.01M15 5v.01M9 12v.01M15 12v.01M9 19v.01M15 19v.01',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4',

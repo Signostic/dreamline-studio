@@ -5,13 +5,18 @@ import { colourHex, inkFor } from '../data/brandKit'
 import { COLOUR } from '../lib/brand'
 import { pairs, parseSeries, parseTable } from '../lib/series'
 import type { Surface } from '../types'
+import { isLive, mix as mixTo } from '../lib/live'
+import { LiveArt } from './LiveArt'
 
 export type WidgetId =
   | 'bars' | 'columns' | 'line' | 'share' | 'split' | 'lights' | 'dots' | 'slope' | 'areas' | 'levels'
   | 'gantt' | 'timeline' | 'steps' | 'agenda' | 'checks' | 'list' | 'contents'
   | 'table' | 'prices' | 'status' | 'compare' | 'facts' | 'people' | 'questions' | 'minutes' | 'quadrant'
+  | 'ring' | 'loop' | 'passing' | 'rotate' | 'finder' | 'tank' | 'dial'
 
-export const WIDGETS: { id: WidgetId; label: string; group: 'Charts' | 'Time' | 'Lists and tables'; hint: string; sample: string }[] = [
+export const WIDGET_GROUPS = ['Charts', 'Time', 'Lists and tables', 'Moving words and dials'] as const
+
+export const WIDGETS: { id: WidgetId; label: string; group: (typeof WIDGET_GROUPS)[number]; hint: string; sample: string }[] = [
   { id: 'bars', label: 'Bars', group: 'Charts', hint: 'One a line, as Label: number', sample: 'Sky Gardens: 112\nTrudgian Street approved: 42\nMenser Street approved: 23\nWeedon Street lots: 6' },
   { id: 'columns', label: 'Columns', group: 'Charts', hint: 'One a line, as Label: number', sample: 'Lot 1: 760\nLot 2: 1735\nLot 3: 2112\nLot 4: 2206\nLot 5: 2113\nLot 6: 5004' },
   { id: 'line', label: 'Line', group: 'Charts', hint: 'One a line, as Label: number', sample: 'Example 1: 2\nExample 2: 5\nExample 3: 4\nExample 4: 8' },
@@ -38,6 +43,13 @@ export const WIDGETS: { id: WidgetId; label: string; group: 'Charts' | 'Time' | 
   { id: 'questions', label: 'Questions', group: 'Lists and tables', hint: 'One a line, as Question?: answer', sample: 'Do I have to sell?: No. You can wait, or share\nWill you tell me what it is worth?: We show you the working' },
   { id: 'minutes', label: 'Minutes on foot', group: 'Lists and tables', hint: 'One a line, as Place: minutes', sample: '[Station]: 4\n[Shops]: 7\n[Park]: 9' },
   { id: 'quadrant', label: 'Likely and serious', group: 'Lists and tables', hint: 'One a line, as Risk: likely 1 to 3, serious 1 to 3', sample: '[Risk 1]: 1, 3\n[Risk 2]: 2, 2\n[Risk 3]: 3, 1' },
+  { id: 'rotate', label: 'Changing word', group: 'Moving words and dials', hint: 'The line that stays, then one a line for the words that change', sample: 'A place to\ngrow up\nput down roots\ncook for ten' },
+  { id: 'finder', label: 'One word in focus', group: 'Moving words and dials', hint: 'One short line. A frame moves from word to word', sample: 'Look north before you look at the kitchen' },
+  { id: 'passing', label: 'Passing lines', group: 'Moving words and dials', hint: 'One a line. Each runs the opposite way to the last', sample: 'Land into addresses\nDreamline Developments' },
+  { id: 'loop', label: 'Line on a curve', group: 'Moving words and dials', hint: 'One short line that runs along a bend', sample: 'Come and see where it goes' },
+  { id: 'ring', label: 'Ring of words', group: 'Moving words and dials', hint: 'A few words that turn around the logo window', sample: 'Land into addresses' },
+  { id: 'tank', label: 'Filling squares', group: 'Moving words and dials', hint: 'One a line, as Label: percent', sample: '[Homes sold]: 72\n[Homes let]: 40' },
+  { id: 'dial', label: 'Dials', group: 'Moving words and dials', hint: 'One a line, as Label: percent', sample: '[Stage 1]: 80\n[Stage 2]: 35' },
 ]
 
 export const widgetById = (id: string | undefined) => WIDGETS.find((item) => item.id === id) ?? WIDGETS[0]
@@ -51,11 +63,13 @@ export type WidgetProps = { id: string; text: string; w: number; h: number; surf
 export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, accent, main }: WidgetProps) {
   const ink = inkFor(on)
   const dark = ink === COLOUR.white
-  const blue = on === COLOUR.cobalt || on === colourHex('cobalt-8')
+  const red = on === COLOUR.coral || on === colourHex('alert-8') || on === colourHex('alert-9')
+  const gold = on === COLOUR.lamp || on === colourHex('lamp-8')
+  const blue = red || on === COLOUR.cobalt || on === colourHex('cobalt-8')
   // Charts read the ground they sit on, which may be a panel and not the page.
   const surface: Surface = dark ? (blue ? 'cobalt' : 'basalt') : page
-  const hot = accent || (dark ? (blue ? COLOUR.white : COLOUR.lightBlue) : COLOUR.cobalt)
-  const cool = main || (dark ? (blue ? colourHex('cobalt-5') : colourHex('stone-dark-5')) : colourHex('stone-4'))
+  const hot = accent || (dark ? (blue ? COLOUR.white : COLOUR.lightBlue) : gold ? COLOUR.basalt : COLOUR.cobalt)
+  const cool = main || (dark ? (red ? colourHex('alert-4') : blue ? colourHex('cobalt-5') : colourHex('stone-dark-5')) : gold ? colourHex('lamp-6') : colourHex('stone-4'))
   const line = dark ? 'rgba(255,255,255,0.4)' : COLOUR.steel
   const rows = pairs(text)
   const series = parseSeries(text)
@@ -82,6 +96,8 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
   const over = both(inkFor(hot), ink)
   const stackRows = (children: ReactElement[], at = -1) => <div style={{ ...base, display: 'flex', flexDirection: 'column' }}>{children.map((child, i) => cloneElement(child, leadItem(i, at)))}</div>
   const rule = (i: number): CSSProperties => ({ borderTop: i ? `1px solid ${line}` : 'none' })
+
+  if (isLive(id)) return <LiveArt args={{ id, w, h, n: count, seed: 0, main: cool, rest: line.startsWith('rgba') ? mixTo(on, COLOUR.white, 0.24) : colourHex('stone-3'), accent: hot, on, ink, text, type: label }} />
 
   switch (id) {
     case 'bars': return <BarRows points={series} surface={surface} type={type(4.4, 22)} lead={pick(count, leadIndex(series))} leadColour={hot} restColour={cool} style={{ width: w, height: h }} />

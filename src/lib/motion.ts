@@ -45,6 +45,10 @@ export const EFFECT_LIST: EffectSpec[] = [
   { id: 'open', label: 'Letters open out', about: 'Letters spread from the middle', group: 'Words and letters', for: ['text'], by: 'letter', time: 1.1, gap: 0 },
   { id: 'decode', label: 'Decode', about: 'Letters shuffle until they are right', group: 'Words and letters', for: ['text'], by: 'letter', time: 0.8, gap: 0.035, ease: 'even' },
   { id: 'flap', label: 'Departure board', about: 'Letters flip over like a station board', group: 'Words and letters', for: ['text'], by: 'letter', time: 0.9, gap: 0.035, ease: 'even' },
+  { id: 'shuffle', label: 'Shuffle', about: 'Other letters run through each place, then stop', group: 'Words and letters', for: ['text'], by: 'letter', dir: 'right', time: 0.9, gap: 0.03, ease: 'cubic' },
+  { id: 'glitch', label: 'Bad signal', about: 'Slips sideways in strips, then locks', group: 'Words and letters', for: ['text', 'photo', 'logo', 'icon', 'motif'], by: 'line', split: 'part', time: 0.8, gap: 0.1, ease: 'even' },
+  { id: 'depth', label: 'Stacked copies', about: 'Faint copies close up behind the words', group: 'Words and letters', for: ['text', 'icon', 'logo'], by: 'line', split: 'part', dir: 'up', time: 1.1, gap: 0.12 },
+  { id: 'warp', label: 'Rubber', about: 'Letters bend and stretch, then hold their shape', group: 'Words and letters', for: ['text'], by: 'letter', time: 1.2, gap: 0.02, ease: 'cubic' },
   { id: 'roll', label: 'Rolling numbers', about: 'Figures roll into place like a meter', group: 'Words and letters', for: ['text'], by: 'letter', time: 1.5, gap: 0.09, ease: 'glide' },
   { id: 'outline', label: 'Outline, then fill', about: 'Letters are drawn as lines, then filled', group: 'Words and letters', for: ['text'], by: 'letter', time: 1.3, gap: 0.03, ease: 'inout' },
   { id: 'echo', label: 'Echo', about: 'Copies trail behind and catch up', group: 'Words and letters', for: ['text'], by: 'line', dir: 'left', time: 1.1, gap: 0.12 },
@@ -59,6 +63,7 @@ export const EFFECT_LIST: EffectSpec[] = [
   { id: 'fold', label: 'Unfold', about: 'Opens down from its top edge', group: 'Bold', for: ANY, by: 'line', split: 'part', time: 0.8, gap: 0.14 },
   { id: 'stretch', label: 'Stretch', about: 'Starts tall and thin, then relaxes', group: 'Bold', for: ANY, by: 'letter', split: 'part', time: 0.9, gap: 0.03, ease: 'spring' },
   { id: 'lean', label: 'Express', about: 'Rushes in at a lean and straightens', group: 'Bold', for: ANY, by: 'line', split: 'part', dir: 'left', time: 0.9, gap: 0.1, ease: 'back' },
+  { id: 'deal', label: 'Dealt like cards', about: 'Flicked up from the foot of the page into place', group: 'Bold', for: SOLID, by: 'part', split: 'part', time: 0.9, gap: 0.1, ease: 'back' },
   { id: 'block', label: 'Colour block', about: 'A block of colour sweeps over and leaves it behind', group: 'Reveal', for: ANY, by: 'line', split: 'part', dir: 'right', time: 1.1, gap: 0.16, ease: 'inout' },
   { id: 'wipe', label: 'Open on the slope', about: 'Opens along the slope of the logo', group: 'Reveal', for: SOLID },
   { id: 'sweep', label: 'Straight wipe', about: 'Uncovered from one side', group: 'Reveal', for: ANY, by: 'line', split: 'part', dir: 'right', time: 1, gap: 0.16, ease: 'inout' },
@@ -66,6 +71,9 @@ export const EFFECT_LIST: EffectSpec[] = [
   { id: 'iris', label: 'Spotlight', about: 'A circle opens to show it', group: 'Reveal', for: ANY, by: 'part', split: 'part', time: 1.2, ease: 'inout' },
   { id: 'pane', label: 'Logo window', about: 'The logo window opens to show it', group: 'Reveal', for: ANY, by: 'part', split: 'part', time: 1.3, ease: 'inout' },
   { id: 'blinds', label: 'Blinds', about: 'Slats turn to show it', group: 'Reveal', for: ANY, by: 'part', split: 'part', dir: 'down', time: 1.1, ease: 'inout' },
+  { id: 'dots', label: 'Print dots', about: 'Dots grow until they join', group: 'Reveal', for: ANY, by: 'part', split: 'part', time: 1.3, ease: 'even' },
+  { id: 'crease', label: 'Unfold like a map', about: 'Strips open out, one under the other', group: 'Reveal', for: ANY, by: 'line', split: 'part', time: 1.1, gap: 0.16, ease: 'cubic' },
+  { id: 'peel', label: 'From the corner', about: 'Uncovered on a slant from one corner', group: 'Reveal', for: ANY, by: 'part', split: 'part', time: 1.1, ease: 'inout' },
   { id: 'tiles', label: 'Tiles', about: 'Small squares fill in at random', group: 'Reveal', for: ANY, by: 'part', split: 'part', time: 1.3, ease: 'even' },
   { id: 'strips', label: 'Strips', about: 'Strips slide in from opposite sides', group: 'Reveal', for: ANY, by: 'part', split: 'part', dir: 'up', time: 1.2, ease: 'expo' },
   { id: 'storeys', label: 'Floor by floor', about: 'Rises one floor at a time, from the ground', group: 'Reveal', for: SOLID, by: 'part', split: 'part', time: 1.4, ease: 'even' },
@@ -87,7 +95,7 @@ export const EFFECT_GROUPS: EffectGroup[] = ['Simple', 'Words and letters', 'Bol
 /** What a part goes on doing once it is in place. Each one ends where it began, so loops have no join. */
 export const KEEPS: { id: string; label: string }[] = [
   { id: 'none', label: 'Stay still' }, { id: 'float', label: 'Float up and down' }, { id: 'sideways', label: 'Drift side to side' }, { id: 'pulse', label: 'Breathe' }, { id: 'beat', label: 'Heartbeat' },
-  { id: 'sway', label: 'Sway' }, { id: 'turn', label: 'Turn right around' }, { id: 'hop', label: 'Hop' }, { id: 'nudge', label: 'Nudge, now and then' }, { id: 'blink', label: 'Glow and dim' }, { id: 'sheen', label: 'Light passes over' },
+  { id: 'sway', label: 'Sway' }, { id: 'turn', label: 'Turn right around' }, { id: 'hop', label: 'Hop' }, { id: 'nudge', label: 'Nudge, now and then' }, { id: 'blink', label: 'Glow and dim' }, { id: 'orbit', label: 'Small circles' }, { id: 'tilt', label: 'Tilt to and fro' }, { id: 'wobble', label: 'Wobble, now and then' }, { id: 'jelly', label: 'Squash, now and then' }, { id: 'flicker', label: 'Flicker, now and then' }, { id: 'sheen', label: 'Light passes over' },
   { id: 'zoom-in', label: 'Slow zoom in' }, { id: 'zoom-out', label: 'Slow zoom out' }, { id: 'pan-left', label: 'Pan left' }, { id: 'pan-right', label: 'Pan right' }, { id: 'pan-up', label: 'Pan up' },
 ]
 export const LEAVES: { id: string; label: string }[] = [
@@ -96,7 +104,7 @@ export const LEAVES: { id: string; label: string }[] = [
 ]
 export const CUTS: { id: string; label: string }[] = [
   { id: 'slope', label: 'Logo slope' }, { id: 'fade', label: 'Fade' }, { id: 'left', label: 'Push left' }, { id: 'right', label: 'Push right' }, { id: 'up', label: 'Push up' }, { id: 'over', label: 'Slide over' }, { id: 'zoom', label: 'Zoom through' }, { id: 'pane', label: 'Logo window' },
-  { id: 'iris', label: 'Circle' }, { id: 'blinds', label: 'Blinds' }, { id: 'storeys', label: 'Floor by floor' }, { id: 'tiles', label: 'Tiles' }, { id: 'none', label: 'Straight cut' },
+  { id: 'iris', label: 'Circle' }, { id: 'blinds', label: 'Blinds' }, { id: 'storeys', label: 'Floor by floor' }, { id: 'tiles', label: 'Tiles' }, { id: 'dots', label: 'Print dots' }, { id: 'peel', label: 'From the corner' }, { id: 'none', label: 'Straight cut' },
 ]
 export const DIRS: [MotionDir, string][] = [['up', 'Up'], ['down', 'Down'], ['left', 'Left'], ['right', 'Right']]
 export const ORDERS: [MotionOrder, string][] = [['first', 'First to last'], ['last', 'Last to first'], ['middle', 'From the middle'], ['edges', 'From the ends'], ['random', 'In any order']]
@@ -122,6 +130,10 @@ export const LOOKS: LookSpec[] = [
   { id: 'decode', group: 'Words lead', label: 'Decode', about: 'The headline shuffles until it reads', plan: { text: 'fade', big: 'decode', photo: 'tiles', motif: 'random', first: 'words' } },
   { id: 'board', group: 'Words lead', label: 'Departure board', about: 'Letters flip over like a station board', plan: { text: 'move', big: 'flap', photo: 'blinds', motif: 'random', first: 'words' } },
   { id: 'outline', group: 'Words lead', label: 'Outline', about: 'The headline is drawn, then filled', plan: { text: 'fade', big: 'outline', photo: 'fade', motif: 'draw', icon: 'draw', first: 'words' } },
+  { id: 'shuffle', group: 'Words lead', label: 'Shuffle', about: 'Letters run through each place and stop on the right one', plan: { text: 'fade', big: 'shuffle', photo: 'crease', motif: 'random', first: 'words' } },
+  { id: 'signal', group: 'Words lead', label: 'Bad signal', about: 'The headline slips in strips, then locks', plan: { text: 'fade', big: 'glitch', photo: 'glitch', motif: 'glitch', first: 'words', cut: 'none' } },
+  { id: 'stacked', group: 'Words lead', label: 'Stacked', about: 'Faint copies close up behind the headline', plan: { text: 'move', big: 'depth', photo: 'crease', motif: 'build' } },
+  { id: 'rubber', group: 'Words lead', label: 'Rubber', about: 'The headline bends, then holds its shape', plan: { text: 'move', big: 'warp', photo: 'grow', motif: 'pop' } },
   { id: 'wave', group: 'Words lead', label: 'Wave', about: 'Letters roll in on a wave', plan: { text: 'move', big: 'wave', photo: 'sweep', motif: 'spread', first: 'words' } },
   { id: 'gather', group: 'Words lead', label: 'Gather', about: 'Scattered letters and pieces come together', plan: { text: 'fade', big: 'gather', photo: 'iris', motif: 'gather', first: 'words' } },
   { id: 'echo', group: 'Words lead', label: 'Echo', about: 'Copies of the headline trail in behind it', plan: { text: 'move', big: 'echo', photo: 'slide', motif: 'build', cut: 'left' } },
@@ -140,6 +152,9 @@ export const LOOKS: LookSpec[] = [
   { id: 'plans', group: 'Building and drawing', label: 'Blueprint', about: 'Drawn as lines, with typed notes', plan: { text: 'type', photo: 'sweep', motif: 'draw', icon: 'draw', data: 'build' } },
   { id: 'blinds', group: 'Building and drawing', label: 'Blinds', about: 'Slats open across photos and drawings', plan: { text: 'rise', photo: 'blinds', motif: 'blinds', panel: 'blinds', ease: 'inout', cut: 'blinds' } },
   { id: 'mosaic', group: 'Building and drawing', label: 'Mosaic', about: 'Pictures fill in tile by tile', plan: { text: 'words', photo: 'tiles', motif: 'tiles', cut: 'tiles' } },
+  { id: 'print', group: 'Building and drawing', label: 'Print dots', about: 'Pictures appear as dots that grow and join', plan: { text: 'fade', photo: 'dots', motif: 'dots', cut: 'dots' } },
+  { id: 'map', group: 'Building and drawing', label: 'Unfolded map', about: 'Pictures and words open out in folds', plan: { text: 'crease', photo: 'crease', motif: 'crease', panel: 'crease', ease: 'cubic' } },
+  { id: 'dealt', group: 'Building and drawing', label: 'Dealt', about: 'Pictures are flicked up into place like cards', plan: { text: 'move', photo: 'deal', motif: 'deal', icon: 'deal', data: 'deal', ease: 'back', cut: 'up' } },
   { id: 'curtain', group: 'Building and drawing', label: 'Open house', about: 'Pictures open from the middle, like doors', plan: { text: 'part', photo: 'part', motif: 'part', panel: 'part', ease: 'inout' } },
   { id: 'spotlight', group: 'Building and drawing', label: 'Spotlight', about: 'A circle of light opens on each picture', plan: { text: 'fade', photo: 'iris', motif: 'iris', ease: 'inout', cut: 'iris' } },
   { id: 'panes', group: 'Building and drawing', label: 'Window by window', about: 'Every picture opens through the logo window', plan: { text: 'rise', photo: 'pane', motif: 'pane', cut: 'pane' } },

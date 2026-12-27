@@ -29,8 +29,8 @@ export const frameItems = (value: string | undefined, choose: (id: string) => vo
 export const addItems = (add: (what: AddWhat) => void): QuickItem[] => [
   { label: 'Copy', run: () => add({ kind: 'text' }) },
   { label: 'Photo', run: () => add({ kind: 'photo' }) },
-  { label: 'Drawing or shape', items: MOTIF_GROUPS.filter((group) => group !== 'Backgrounds').map((group) => ({ label: group, items: MOTIFS.filter((motif) => motif.group === group).map((motif) => ({ label: motif.label, run: () => add({ kind: 'motif', block: { motif: motif.id } }) })) })) },
-  { label: 'Background', items: MOTIFS.filter((motif) => motif.group === 'Backgrounds').map((motif) => ({ label: motif.label, run: () => add({ kind: 'motif', back: true, block: { motif: motif.id } }) })) },
+  { label: 'Drawing or shape', items: MOTIF_GROUPS.filter((group) => !/ackgrounds$/.test(group)).map((group) => ({ label: group, items: MOTIFS.filter((motif) => motif.group === group).map((motif) => ({ label: motif.label, run: () => add({ kind: 'motif', block: { motif: motif.id } }) })) })) },
+  { label: 'Background', items: MOTIFS.filter((motif) => /ackgrounds$/.test(motif.group)).map((motif) => ({ label: motif.label, run: () => add({ kind: 'motif', back: true, block: { motif: motif.id } }) })) },
   { label: 'Chart, table or list', items: WIDGETS.map((item) => ({ label: item.label, run: () => add({ kind: 'data', block: { data: item.id }, text: item.sample }) })) },
   { label: 'Colour panel', run: () => add({ kind: 'panel' }) },
   { label: 'Line', run: () => add({ kind: 'line' }) },

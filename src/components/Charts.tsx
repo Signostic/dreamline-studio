@@ -1,6 +1,9 @@
 import { both, leadItem } from '../lib/leads'
 import type { CSSProperties, MouseEvent } from 'react'
-import { COLOUR, ink, isLight } from '../lib/brand'
+import { colourHex } from '../data/brandKit'
+import { COLOUR, ground, ink, isLight } from '../lib/brand'
+import { useCanvas } from '../lib/canvas'
+import { toneOn } from '../lib/tone'
 import { hairline } from '../templates/kit'
 import { formatNumber, niceScale, type SeriesPoint } from '../lib/series'
 import type { Surface } from '../types'
@@ -20,10 +23,11 @@ type ChartProps = {
   style?: CSSProperties
 }
 
-function tones(surface: Surface, leadColour?: string, restColour?: string) {
+function useTones(surface: Surface, leadColour?: string, restColour?: string) {
   const light = isLight(surface)
+  const own = toneOn(useCanvas()?.layout.tone, ground(surface))
   return {
-    lead: leadColour ?? (light ? COLOUR.cobalt : COLOUR.lamp),
+    lead: leadColour ?? (own ? colourHex(own) : light ? COLOUR.cobalt : COLOUR.lamp),
     rest: restColour ?? (light ? COLOUR.basalt : COLOUR.mist),
     ink: ink(surface),
     line: hairline(surface),
@@ -35,7 +39,7 @@ export function leadIndex(points: SeriesPoint[]): number {
 }
 
 export function BarRows({ points, surface, type, lead = leadIndex(points), leadColour, restColour, onPart, style }: ChartProps) {
-  const tone = tones(surface, leadColour, restColour)
+  const tone = useTones(surface, leadColour, restColour)
   const max = Math.max(...points.map((point) => point.value), 1)
   const digits = Math.max(...points.map((point) => point.text.length), 1)
   return (
@@ -95,7 +99,7 @@ export function LineChart({
   height,
   style,
 }: ChartProps & { width: number; height: number }) {
-  const tone = tones(surface, leadColour, restColour)
+  const tone = useTones(surface, leadColour, restColour)
   if (points.length === 0) return null
   const { top, ticks } = niceScale(Math.max(...points.map((point) => point.value)))
   const left = Math.max(...ticks.map((tick) => formatNumber(tick).length)) * type * 0.6 + type * 0.9
@@ -143,7 +147,7 @@ export function LineChart({
 
 /** One bar split into shares of the whole, each named beside its own block. */
 export function ShareStack({ points, surface, type, lead = leadIndex(points), leadColour, style }: ChartProps) {
-  const tone = tones(surface, leadColour)
+  const tone = useTones(surface, leadColour)
   const total = points.reduce((sum, point) => sum + Math.max(0, point.value), 0) || 1
   const fills = [tone.lead, tone.rest, COLOUR.steel, isLight(surface) ? COLOUR.mist : COLOUR.paper]
   let quiet = 0

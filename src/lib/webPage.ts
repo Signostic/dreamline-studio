@@ -1,6 +1,7 @@
 import type { Motion } from '../types'
 import { pack, type PackedPage } from './packed'
 import { readScene } from './scene'
+import { HEAD } from './live'
 import playerUrl from './webPlayer?worker&url'
 
 const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
@@ -19,7 +20,7 @@ async function dataUrl(url: string): Promise<string> {
 
 /** The brand fonts these pages use, written into the file. */
 async function fontFaces(pages: PackedPage[]): Promise<string> {
-  const used = pages.flatMap((page) => page.pieces.flatMap((piece) => (piece.type === 'text' ? [String(piece.font)] : []))).join(' ')
+  const used = pages.flatMap((page) => page.pieces.flatMap((piece) => (piece.type === 'text' ? [String(piece.font)] : piece.type === 'live' ? [HEAD] : []))).join(' ')
   const faces = [...document.styleSheets].flatMap((sheet) => {
     try {
       return [...sheet.cssRules].flatMap((rule) => (rule instanceof CSSFontFaceRule ? [{ rule, base: sheet.href ?? location.href }] : []))

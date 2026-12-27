@@ -77,6 +77,23 @@ export const OPENINGS: Record<string, (box: Box, p: number, dir?: MotionDir) => 
       return { x: x + cx + (size * (1 - q)) / 2, y: y + cy + (size * (1 - q)) / 2, w: size * q + (q === 1 ? 0.6 : 0), h: size * q + (q === 1 ? 0.6 : 0) }
     }))
   },
+  dots: ({ x, y, w, h }, p) => {
+    // Printer's dots, set on the slant, that grow until they meet.
+    const cell = Math.max(w, h) / 22
+    const [cols, rows] = [Math.ceil(w / cell) + 1, Math.ceil(h / (cell * 0.87)) + 1]
+    if (p >= 1) return rects([{ x, y, w, h }])
+    const path = new Path2D()
+    for (let row = 0; row < rows; row += 1) for (let col = 0; col < cols; col += 1) {
+      const [cx, cy] = [x + (col + (row % 2) / 2) * cell, y + row * cell * 0.87]
+      const r = cell * 0.62 * smooth(p * 1.8 - ((cx - x) / w + 1 - (cy - y) / h) * 0.4)
+      if (r > 0.2) { path.moveTo(cx + r, cy); path.arc(cx, cy, r, 0, Math.PI * 2) }
+    }
+    return path
+  },
+  peel: ({ x, y, w, h }, p) => {
+    const far = (w + h) * p
+    return poly([[x, y + h], [x, y + h - far], [x + far, y + h]])
+  },
   storeys: ({ x, y, w, h }, p) => {
     const n = 7
     return rects(Array.from({ length: n }, (_, i) => {
@@ -111,6 +128,38 @@ export const MOVES: Record<string, (u: Unit, e: number, p: number, ch: string) =
     const [k, part] = [Math.floor(at), at % 1]
     return { sy: Math.max(0.04, Math.abs(Math.cos(part * Math.PI))), glyph: p < 1 && k + (part > 0.5 ? 1 : 0) < turns ? other(ch, u.i * 7 + k + (part > 0.5 ? 1 : 0)) : undefined }
   },
+  shuffle: (u, e, p, ch) => {
+    // A strip of other letters runs through each place and stops on the right one.
+    const at = e * 4
+    const k = Math.min(4, Math.floor(at + 0.5))
+    const off = at + 0.5 - k - 0.5
+    const { x, y, w, h } = u.box
+    return p >= 1 ? {} : { glyph: k < 4 ? other(ch, u.i * 11 + k) : undefined, x: (u.dir === 'left' ? 1 : -1) * off * w * -1.1, clip: rects([{ x: x - w * 0.05, y: y - h * 0.1, w: w * 1.1, h: h * 1.2 }]) }
+  },
+  glitch: (u, _, p) => {
+    if (p >= 1) return {}
+    const { x, y, w, h } = u.line
+    const beat = Math.floor(p * 12)
+    const much = (1 - p) * h * 0.5
+    const cuts = [0, 0.22, 0.41, 0.63, 0.8, 1]
+    const pad = h * 2
+    return { copies: cuts.slice(1).map((to, i) => ({ clip: rects([{ x: x - pad, y: y + h * cuts[i] - (i ? 0 : h * 0.2), w: w + pad * 2, h: h * (to - cuts[i]) + (i ? 0.5 : h * 0.2) + (to === 1 ? h * 0.2 : 0) }]), x: chance(beat * 7 + i) > 0.45 ? (chance(beat * 13 + i + 2) - 0.5) * 2 * much : 0, a: chance(beat * 3 + i + 9) < 0.35 - p * 0.35 ? 0 : 1 })) }
+  },
+  depth: (u, e, p) => {
+    const [ax, ay] = AIM[u.dir]
+    const far = u.line.h * 0.5 * (1 - e)
+    return { copies: Array.from({ length: 6 }, (_, i) => ({ x: -ax * far * (1 - i / 5) + far * 0.35 * (1 - i / 5), y: -ay * far * (1 - i / 5) + far * 0.6 * (1 - i / 5), a: i === 5 ? clamp(p * 4) : p >= 1 ? 0 : clamp(p * 4) * 0.22 })) }
+  },
+  warp: (u, e, p) => ({ skew: Math.sin((1 - e) * Math.PI * 2 + u.i * 0.35) * 0.55 * (1 - p), sy: 1 + Math.sin((1 - e) * Math.PI * 1.5 + u.i * 0.3) * 0.7 * (1 - p), y: Math.sin(u.i * 0.5) * u.line.h * 0.3 * (1 - e), py: 1, a: clamp(p * 4) }),
+  crease: (u, e, p) => {
+    // Folded like a map: each strip opens out from the one above it.
+    const { x, y, w, h } = grown(u)
+    const n = u.text ? 3 : 5
+    return { copies: Array.from({ length: n }, (_, i) => { const q = clamp(e * (n + 0.6) * 0.62 - i * 0.62); return { clip: rects([{ x, y: y + (h * i) / n, w, h: (h / n) * q + (q === 1 ? 0.6 : 0) }]), y: 0, a: q > 0 ? clamp(p * 5) * (0.45 + 0.55 * q) : 0 } }) }
+  },
+  dots: (u, e) => ({ clip: OPENINGS.dots(grown(u), clamp(e)) }),
+  peel: (u, e) => ({ clip: OPENINGS.peel(grown(u), clamp(e)) }),
+  deal: (u, e, p) => ({ x: (u.W * 0.5 - u.box.x - u.box.w / 2) * (1 - e) * 0.9, y: (u.H * 1.1 - u.box.y) * (1 - e), rot: (u.r - 0.5) * 1.6 * (1 - e), a: p > 0 ? 1 : 0 }),
   roll: (u, e, p, ch) => (/\d/.test(ch) ? { roll: p < 1 ? e : undefined } : MOVES.letters(u, e, p, ch)),
   outline: (_, e) => ({ outline: e }),
   echo: (u, e, p) => {
@@ -204,6 +253,11 @@ export function kept(id: string, box: Box, t: number, seconds: number, at: numbe
   if (id === 'nudge') return { x: turn < 0.22 ? Math.sin((turn / 0.22) * Math.PI * 6) * (1 - turn / 0.22) * small * 0.012 : 0 }
   if (id === 'blink') return { a: 0.72 + 0.28 * Math.cos(turn * Math.PI * 2) }
   if (id === 'sheen') return { sheen: turn }
+  if (id === 'orbit') { const a = (turn + at * 0.17) * Math.PI * 2; return { x: Math.cos(a) * small * 0.014, y: Math.sin(a) * small * 0.014 } }
+  if (id === 'tilt') return { skew: wave * 0.05, sx: 1 - Math.abs(wave) * 0.025 }
+  if (id === 'wobble') { const k = turn < 0.35 ? Math.sin((turn / 0.35) * Math.PI * 5) * (1 - turn / 0.35) : 0; return { rot: k * 0.05 } }
+  if (id === 'jelly') { const k = turn < 0.4 ? Math.sin((turn / 0.4) * Math.PI * 4) * (1 - turn / 0.4) : 0; return { sx: 1 + k * 0.06, sy: 1 - k * 0.06, py: 1 } }
+  if (id === 'flicker') { const n = Math.floor(turn * 40); return { a: turn < 0.2 && chance(n + at * 7) < 0.4 ? 0.35 : 1 } }
   return undefined
 }
 

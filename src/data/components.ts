@@ -5,7 +5,7 @@ import { COMPANY } from './copy'
  * Each one is a short recipe, so it fits its words and data to whatever height it is given.
  */
 export type Component = { id: string; group: ComponentGroup; name: string; about: string; recipe: string; words: string[]; /** Share of an upright page. */ h: number; fill?: string }
-export const COMPONENT_GROUPS = ['Headings and copy', 'Figures', 'Charts', 'Compare', 'Time and steps', 'Photos', 'Quotes and sign-offs', 'Contact', 'Lists and tables'] as const
+export const COMPONENT_GROUPS = ['Headings and copy', 'Colour breaks', 'Always moving', 'Figures', 'Charts', 'Compare', 'Time and steps', 'Photos', 'Quotes and sign-offs', 'Contact', 'Lists and tables'] as const
 export type ComponentGroup = (typeof COMPONENT_GROUPS)[number]
 
 type Entry = [id: string, name: string, about: string, recipe: string, h: number, words: string[], fill?: string]
@@ -27,6 +27,36 @@ const ENTRIES: Record<ComponentGroup, Entry[]> = {
     ['text', 'Text only', 'One block of reading', '[b]', 18, [PARA]],
     ['rule', 'Line and small print', 'A thin line with a note under it', '[k.02 c:end]', 10, ['Drawing, not a survey plan.']],
     ['space', 'Empty space', 'Room for your own copy, photo or drawing', '[_]', 18, []],
+  ],
+  'Colour breaks': [
+    ['coral-line', 'Coral, one line', 'The one thing not to miss', '[t:56:mid]', 20, ['Doors open Saturday'], 'coral'],
+    ['lamp-line', 'Lamp, one line', 'Good news across the page', '[t:56:mid]', 20, ['The lights are on'], 'lamp'],
+    ['coral-call', 'Coral call to action', 'One line and how to reach us', 'H[<h:40 s>1.6:mid w:end:right]', 20, ['Talk to a person', 'Call and you talk to Ben.'], 'coral'],
+    ['lamp-figures', 'Figures on Lamp', 'Three figures on a bright strip', 'H[<n:96 c> <n:96 c> <n:96 c>]', 20, ['112', 'Apartments', '42', 'Homes approved', '6', 'Lots'], 'lamp'],
+    ['coral-figure', 'One figure on Coral', 'A date, a count or days to go', 'H[n:160:mid <h:32 b>:mid]', 24, ['[00]', 'days to go', LINE], 'coral'],
+    ['lamp-quote', 'Quote on Lamp', 'Kind words on a bright ground', '[<q:40 c>:mid]', 24, ['[One sentence, in their own words.]', '[Name, and who they are]'], 'lamp'],
+    ['photo-coral', 'Photo beside Coral', 'A photo with one bright panel', 'H(p1.4 [<h:40 s>:end]@coral)', 32, ['Last look inside', '[Date], [time] and [address]']],
+    ['photo-lamp', 'Lamp beside a photo', 'A bright panel, then a photo', 'H([<h:40 s>:end]@lamp p1.4)', 32, ['Dinner is on the balcony', '[Place]']],
+    ['coral-lamp', 'Coral and Lamp', 'Two bright halves, side by side', 'H([h:40:end]@coral [h:40:end]@lamp)', 24, ['Before', 'After']],
+    ['colour-bar', 'Three colours', 'A thin band of brand colours', 'H([_]3@lead [_]@coral [_]@lamp)', 6, []],
+    ['skyline-coral', 'Skyline on Coral', 'A line beside a drawing', 'H([h:40:mid] m1.4:skyline)', 26, ['Have a first look'], 'coral'],
+    ['terraces-lamp', 'Homes on Lamp', 'A drawing beside a line', 'H(m1.4:terraces [h:40:mid])', 26, ['Someone is home'], 'lamp'],
+  ],
+  'Always moving': [
+    ['live-rotate', 'Changing word', 'The line stays and the ending changes', '[d:rotate]', 24, ['A place to\ngrow up\nput down roots\ncook for ten']],
+    ['live-finder', 'One word in focus', 'A frame moves from word to word', '[d:finder]', 22, ['Look north before you look at the kitchen'], 'coral'],
+    ['live-passing', 'Passing lines', 'Two lines cross the page', '(d:passing)', 18, ['Land into addresses\nDreamline Developments'], 'lamp'],
+    ['live-loop', 'Line on a curve', 'Words that run along a bend', '(d:loop)', 26, ['Come and see where it goes'], 'lead'],
+    ['live-ring', 'Ring of words', 'Words that turn around the logo window', 'H[d:ring <h:40 s>1.4:mid]', 26, ['Land into addresses', 'Another one approved', '[Address], [suburb]']],
+    ['live-tank', 'Filling squares', 'How far along, as water in a square', 'H[<h:32 s>:mid d1.5:tank]', 26, ['Going, going', LINE, '[Homes sold]: 72\n[Homes left]: 28']],
+    ['live-dial', 'Dials', 'A dial for each stage', 'H[<h:32 s>:mid d1.5:dial]', 26, ['Where things are up to', LINE, '[Stage 1]: 80\n[Stage 2]: 35']],
+    ['live-silk', 'Silk band', 'Soft folds beside a line', 'H(m:silk [h:40:mid]1.3)', 24, ['Something new is coming'], 'coral'],
+    ['live-sun', 'Dotted sun', 'A sun made of dots beside a line', 'H([h:40:mid]1.2 m:sun)', 26, ['Up before the birds'], 'lamp'],
+    ['live-beams', 'Beams', 'A band of slanted light', '(m:beams)', 12, [], 'lead'],
+    ['live-swell', 'Swell', 'A band that rolls like water', '(m:swell)', 12, [], 'lamp'],
+    ['live-rows', 'Sliding windows', 'A band of windows that pass each other', '(m:rows)', 16, [], 'coral'],
+    ['live-meter', 'City meter', 'Towers that rise and fall', '(m:meter)', 16, [], 'dark'],
+    ['live-net', 'Joined points', 'A line beside points that drift', 'H([h:40:mid]1.2 m:net)', 24, ['It takes a street']],
   ],
   Figures: [
     ['one-figure', 'One large figure', 'A figure beside what it means', 'H[n:160:mid b:mid]', 24, ['112', 'Apartments at Sky Gardens, in two towers.']],
@@ -65,6 +95,9 @@ const ENTRIES: Record<ComponentGroup, Entry[]> = {
     ['agenda', 'Agenda', 'Times and what happens', '[h:32.35 d:agenda]', 28, ['On the day', '[Time]: Doors open\n[Time]: A walk through the plans\n[Time]: Questions']],
   ],
   Photos: [
+    ['bento', 'Tiles of different sizes', 'Photos, a figure and a line in one block', 'H{p1.5 ({[h:32:end]@coral [<n:96 c>:mid]@lamp}1.2) (p [s:mid].7@lead)}', 38, ['Come and look', '112', 'Apartments', 'Sky Gardens, Upper Mount Gravatt']],
+    ['masonry', 'Photos at different heights', 'Three columns that do not line up', 'H{{p1.6 p} {p p1.6} {p1.3 p1.3}}', 40, []],
+    ['photo-fan', 'One wide, three small', 'A photo that opens beside its slices', 'H{p3 p.8 p.8 p.8}', 26, []],
     ['photo', 'Photo, edge to edge', 'One photo across the page', '(p)', 34, []],
     ['photo-words', 'Photo beside words', 'A photo on the left, words on the right', 'H(p1.2 [<h:32 b>:mid])', 32, ['Sky Gardens', PARA]],
     ['words-photo', 'Words beside a photo', 'Words on the left, a photo on the right', 'H([<h:32 b>:mid] p1.2)', 32, ['Sky Gardens', PARA]],

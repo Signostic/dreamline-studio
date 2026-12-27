@@ -15,6 +15,8 @@ import {
   partFill,
   styleForPart,
 } from '../lib/parts'
+import { ground } from '../lib/brand'
+import { toneOn } from '../lib/tone'
 import { layerPartId } from '../lib/elements'
 import { useCanvas } from '../lib/canvas'
 import { stripeAngle, stripePatternId } from '../lib/partPaint'
@@ -454,9 +456,7 @@ export function WindowBuilding({
         const painted = partFill(surface, chosen, fill)
         const colour =
           chosen === 'default' && win.id === 'window-R3'
-            ? isLight(surface)
-              ? COLOUR.cobalt
-              : COLOUR.paper
+            ? colourHex(toneOn(layout?.tone, ground(surface)), isLight(surface) ? COLOUR.cobalt : COLOUR.paper)
             : painted
         const shape = styleForPart(layout, partId, chosen === 'default' ? styleForPart(layout, win.id, 'solid') : 'solid')
         const mirrored = mirrorForPart(layout, partId)

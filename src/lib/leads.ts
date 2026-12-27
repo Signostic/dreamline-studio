@@ -1,4 +1,5 @@
 import { motifById } from '../components/Motif'
+import { isLive } from './live'
 import { LOGO_PIECES } from '../data/logoMark'
 import type { Block } from '../types'
 import { pairs, parseTable } from './series'
@@ -22,7 +23,7 @@ const NONE = ['lights', 'terrazzo', 'rebar', 'facade', 'pattern', 'pegs', 'frame
 /** How far the lead can go for a drawing at this count, or null where nothing leads. */
 export function motifLead(id: string | undefined, count?: number): LeadRange | null {
   const spec = motifById(id)
-  if (NONE.includes(spec.id)) return null
+  if (NONE.includes(spec.id) || isLive(spec.id)) return null
   if (TOGGLES.includes(spec.id)) return { max: 1, label: 'Pick one out', toggle: true }
   if (FIXED[spec.id]) return { max: FIXED[spec.id][0], label: FIXED[spec.id][1] }
   if (!spec.count) return null

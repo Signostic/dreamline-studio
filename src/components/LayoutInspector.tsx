@@ -5,13 +5,13 @@ import { Accordion, Range, Segmented } from './ui'
 import { cloneLots, formatM2, makeLots, totalSqm } from '../lib/lots'
 import { SLOT_LABELS, SLOT_LAYOUT_KEY, slotsPresent } from '../lib/slots'
 import type {
-  AccentChoice,
   ControlId,
   LayoutState,
   LotStyle,
   StudioDoc,
   Surface,
   TemplateDef,
+  Tone,
 } from '../types'
 
 export function LayoutInspector({
@@ -66,19 +66,18 @@ export function LayoutInspector({
           options={surfaces.map((surface) => [surface, SURFACE_LABELS[surface]])}
           onChange={(v) => onPatch({ surface: v as Surface })}
         />
-        {template.accentAllowed ? (
-          <Segmented
+        <Segmented
             label="Accent"
-            value={doc.accentChoice}
+            value={doc.layout.tone ?? 'auto'}
             options={[
-              ['off', 'Off'],
+              ['auto', 'Automatic'],
+              ['cobalt', 'Cobalt'],
               ['coral', 'Deep coral'],
               ['lamp', 'Lamp'],
-              ['cobalt', 'Cobalt'],
             ]}
-            onChange={(v) => onPatch({ accentChoice: v as AccentChoice, accent: v !== 'off' })}
+            onChange={(v) => onLayout({ tone: v === 'auto' ? undefined : (v as Tone) })}
           />
-        ) : null}
+        <p className="hint">One thing on the page is lit in the accent. It keeps to grounds where it shows clearly, so Deep coral never sits on Cobalt.</p>
       </Accordion>
 
       <Accordion title="Type and visible parts" open={open.type} onToggle={() => toggle('type')}>

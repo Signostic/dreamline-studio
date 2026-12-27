@@ -39,6 +39,8 @@ The production build uses the GitHub Pages base path `/dreamline-studio/`. Previ
 - **Copy:** drag to move, Shift-click to select several, hold Shift to keep a straight line, hold Alt to turn off snapping, double-click to edit. Size, alignment and spacing are in the Copy tab.
 - **Word import:** Smart Compose turns a `.docx` file into a report. The file is read in the browser and is not uploaded.
 - **Motion:** any social page can move. Pick one of ten looks in the Motion tab, change how and when a single part comes in, and save an MP4 of one page or of every page as one film. Moving layouts are in `src/data/library/moving.ts`. `src/lib/scene.ts` reads the finished page, `animate.ts` draws it at any moment, and `video.ts` writes the file in the browser with no server and no extra packages.
+- **Components:** add one at the top, the foot, down a side or beside the last one. Everything else on the page moves over. Drag its name beside the page to move it later.
+- **Moving backgrounds:** drawn in `src/lib/live.ts` and written for this studio in the brand colours, after ideas in [React Bits](https://github.com/DavidHDev/react-bits) by David Haz. Its licence and notice are in `public/licenses/react-bits.txt`.
 - **Export:** double pages can stay whole or split into single pages. Word export offers editable text or exact page pictures.
 
 ## GitHub Pages

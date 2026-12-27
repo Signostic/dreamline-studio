@@ -50,6 +50,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
 const KEYS: [string, string][] = [
   ['Quick actions for anything on the page', 'Right-click'],
   ['Copy, paste or duplicate a part', 'Ctrl C, Ctrl V, Ctrl D'],
+  ['Group or ungroup parts', 'Ctrl G, Ctrl Shift G'],
   ['Bring a part forward or send it back', '] or ['],
   ['Find a command or layout', 'Ctrl K'],
   ['Undo, redo', 'Ctrl Z, Ctrl Y'],

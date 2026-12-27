@@ -4,6 +4,7 @@ import { applyBrandToCopy, loadActiveBrand } from './brandProfile'
 import { carryBlocks } from './blockActions'
 import { copyDefaultsFor, slotsFor } from './copySlots'
 import { mergeLayout } from './layout'
+import { toneFor } from './tone'
 import { motionFor } from './motionFor'
 import type { ControlId, SizeSpec, StudioDoc, TemplateDef } from '../types'
 
@@ -38,6 +39,8 @@ export function makeDoc(templateId: string): StudioDoc {
   const template = templateById(templateId)
   const layout = mergeLayout(template.defaultLayout)
   if (!controlsFor(template).includes('join') && template.defaultLayout.join == null) layout.join = 'straight'
+  layout.tone ??= toneFor(template)
+  if (layout.tone === 'coral') layout.lots = layout.lots.map((lot) => (lot.colour === 'cobalt' ? { ...lot, colour: 'coral' } : lot))
   const slots = Math.max(template.photoSlots, 1)
   return {
     templateId,

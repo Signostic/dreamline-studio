@@ -35,7 +35,7 @@ export function addClip(doc: StudioDoc, clip: Clip, shift = 0): { doc: StudioDoc
 
 export function clipOf(doc: StudioDoc, block: Block): Clip {
   return {
-    block,
+    block: { ...block, tone: undefined },
     text: block.key ? (doc.copy[block.key] ?? '') : undefined,
     photo: block.kind === 'photo' ? doc.photos[block.slot ?? 0] : undefined,
   }

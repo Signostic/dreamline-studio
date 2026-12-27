@@ -55,9 +55,12 @@ export function FolioPanel({ doc, page, pages, shown, scope, onScope, onChange, 
           {toggle('Page number', 'number')}
         </div>
       </div>
+      <div className="reset-group">
+        <button type="button" disabled={shown && look.name !== false && look.section !== false && look.number !== false} onClick={() => set({ name: true, section: true, number: true })}>Turn it all on</button>
+        <button type="button" disabled={!shown} onClick={() => onChange({ show: false })}>Turn it all off</button>
+      </div>
       {shown ? (
         <>
-          <button type="button" className="ghost wide" onClick={() => onChange({ show: false })}>Turn it all off</button>
           {look.name !== false ? <Spots label="Company name" value={look.nameAt ?? 'top-left'} onChange={(nameAt) => set({ nameAt })} /> : null}
           {look.number !== false || look.section !== false ? <Spots label="Section and page number" value={look.numberAt ?? 'top-right'} onChange={(numberAt) => set({ numberAt })} /> : null}
           {look.number !== false ? <Segmented label="Number style" value={look.format ?? '01 / 12'} options={[['01 / 12', '01 / 12'], ['01', '01'], ['1', '1'], ['Page 1', 'Page 1']]} onChange={(v) => set({ format: v as FolioStyle['format'] })} /> : null}
@@ -75,7 +78,7 @@ export function FolioPanel({ doc, page, pages, shown, scope, onScope, onChange, 
             <input id="folio-section" type="text" value={doc.copy.section ?? ''} onChange={(event) => onChange({ copy: { section: event.target.value } })} />
           </div>
         </>
-      ) : <p className="hint">Nothing shows on this page yet. Press one above to turn it on.</p>}
+      ) : <p className="hint">Nothing shows on this page yet. Press one above, or turn it all on.</p>}
     </div>
   )
 }

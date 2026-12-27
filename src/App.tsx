@@ -8,7 +8,8 @@ import { EVENING_PHOTOS, photoFromLibrary } from './data/photos'
 import { placesFor, shortPlace } from './data/sizes'
 import { sizeById, templateById, TEMPLATES } from './data/templates'
 import { applyBrandToCopy, loadActiveBrand, saveActiveBrand } from './lib/brandProfile'
-import { addSection, copySection, fillPage, moveSection, patchSection, removeSection } from './lib/sections'
+import { addSection, copySection, fillPage, moveSection, patchSection, placeSection, removeSection, setSections, topEnd, type Spot } from './lib/sections'
+import { sideOf } from './lib/room'
 import { listsFor } from './lib/lists'
 import { isBlank } from './lib/room'
 import type { Component } from './data/components'
@@ -38,7 +39,7 @@ import { deleteTemplate, listTemplates, saveDocument, saveTemplate } from './lib
 import { useStudio } from './lib/useStudio'
 import type { WordMode } from './lib/wordExport'
 import { isStandaloneDisplay, registerStudioWorker, type BeforeInstallPromptEvent } from './pwa'
-import { ComponentsPanel, SectionList } from './studio/ComponentsPanel'
+import { ComponentsPanel, SectionList, type AddAt } from './studio/ComponentsPanel'
 import { FolioPanel, type FolioChange, type FolioScope } from './studio/FolioPanel'
 import { RoomHandles, RoomPanel } from './studio/RoomPanel'
 import { RowsPanel } from './studio/RowsPanel'
@@ -271,7 +272,11 @@ export default function App() {
 
   const newPage = (id?: string) => change((d) => addPage(d, { ...makeDoc(id ?? nextTemplate(d)), ...(doc.still ? { motion: undefined, still: true } : {}) }), { step: true })
 
-  function pickBlocks(ids: string[]) {
+  function pickBlocks(wanted: string[]) {
+    // One of a group picks them all. A second click picks just the one.
+    const groups = new Set(blocks.flatMap((block) => (block.group && wanted.includes(block.id) ? [block.group] : [])))
+    const whole = blocks.flatMap((block) => (wanted.includes(block.id) || (block.group && groups.has(block.group)) ? [block.id] : []))
+    const ids = groups.size > 0 && !(wanted.length === 1 && whole.every((id) => picked.includes(id))) ? whole : wanted
     setPicked(ids)
     setAimed(ids)
     if (ids.length === 0) return
@@ -340,15 +345,21 @@ export default function App() {
     if (kind === 'photo') { setSlot(next.doc.photos.length - 1); setTab('photo') } else setTab('elements')
   }
 
-  /** Stacks a component under the others on the page. */
+  const [addAt, setAddAt] = useState<AddAt>('next')
+  const [openSection, setOpenSection] = useState('')
+  const placePart = (id: string, spot: Spot) => { setDoc((d) => placeSection(template, d, id, spot, size), { step: true }); setOpenSection(id) }
+  /** Adds a component where it was asked for, and moves everything else over. */
   function addComponent(item: Component) {
     const used = new Set(doc.photos.map((photo) => photo.src))
     const fresh = [...library.filter((photo) => !used.has(photo.src)), ...library].map(photoFromLibrary)
-    const next = addSection(doc, item, size, fresh)
+    const last = doc.layout.sections.at(-1)
+    const spot: Spot = addAt === 'beside' && last ? { next: last.id, as: 'beside' } : addAt === 'next' || addAt === 'beside' ? (last && ['top', 'foot'].includes(sideOf(template, doc.layout, last)) ? { next: last.id, as: 'after' } : isBlank(template) ? topEnd(template, doc) : { side: 'foot' }) : { side: addAt }
+    const next = addSection(template, doc, item, size, fresh, spot)
     setDoc(next.doc, { step: true })
     setPicked([])
     setFilm(null)
-    say(`Added ${item.name.toLowerCase()}. Click any part of it to edit, or drag its lower edge to change the height.`)
+    setOpenSection(next.id)
+    say(`Added ${item.name.toLowerCase()}. Drag its name beside the page to move the whole component.`)
   }
 
   /** Changes the running page number and company name on this page, or on a run of pages. */
@@ -369,6 +380,7 @@ export default function App() {
     setDoc(next.doc, { step: true })
     setPicked(next.ids)
   }
+  const groupParts = (on: boolean, ids = picked) => editBlocks((current) => patchBlocks(current, ids, { group: on ? `g${Date.now().toString(36)}` : undefined }))
   const copyParts = (ids = picked) => setClips(blocks.filter((block) => ids.includes(block.id)).map((block) => clipOf(doc, block)))
   function removeParts(ids = picked) {
     const free = ids.filter((id) => !blocks.find((block) => block.id === id)?.locked)
@@ -410,13 +422,13 @@ export default function App() {
   }
 
   const sectionList = (
-    <SectionList doc={doc} blank={isBlank(template)} actions={{
-      patch: (id, partial) => setDoc((d) => patchSection(d, id, partial)),
-      move: (id, by) => setDoc((d) => moveSection(d, id, by), { step: true }),
-      copy: (id) => setDoc((d) => copySection(d, id).doc, { step: true }),
-      remove: (id) => { setPicked([]); setDoc((d) => removeSection(d, id), { step: true }) },
-      fill: () => setDoc(fillPage, { step: true }),
-      at: (sectionsAt) => patchLayout({ sectionsAt }),
+    <SectionList doc={doc} template={template} blank={isBlank(template)} open={openSection} onOpen={setOpenSection} actions={{
+      patch: (id, partial) => setDoc((d) => patchSection(template, d, id, partial, size)),
+      place: placePart,
+      move: (id, by) => setDoc((d) => moveSection(template, d, id, by, size), { step: true }),
+      copy: (id) => setDoc((d) => copySection(template, d, id, size).doc, { step: true }),
+      remove: (id) => { setPicked([]); setDoc((d) => removeSection(template, d, id, size), { step: true }) },
+      fill: () => setDoc((d) => fillPage(template, d, size), { step: true }),
     }} />
   )
 
@@ -484,10 +496,11 @@ export default function App() {
           : block.run && lit?.dataset.leadOn !== undefined ? [{ label: 'Take it out of the lead', run: () => setDoc((d) => leadRun(d, blocks, block.run!.g, -1), { step: true }) }] : []
       const rows = [...leading, ...(block.kind === 'data' && block.key ? around(`${block.key}-rows`) : around(block.run?.g))]
       const stacked: QuickItem[] = section ? [{ label: `Component: ${section.name}`, items: [
-        { label: 'Move up', run: () => setDoc((d) => moveSection(d, section.id, -1), { step: true }) },
-        { label: 'Move down', run: () => setDoc((d) => moveSection(d, section.id, 1), { step: true }) },
-        { label: 'Duplicate', run: () => setDoc((d) => copySection(d, section.id).doc, { step: true }) },
-        { label: 'Remove', danger: true, run: () => { setPicked([]); setDoc((d) => removeSection(d, section.id), { step: true }) } },
+        { label: 'Move up', run: () => setDoc((d) => moveSection(template, d, section.id, -1, size), { step: true }) },
+        { label: 'Put it', items: ([['top', 'At the top'], ['left', 'Down the left'], ['right', 'Down the right'], ['foot', 'At the foot']] as const).map(([side, label]) => ({ label, on: sideOf(template, doc.layout, section) === side, run: () => placePart(section.id, { side }) })) },
+        { label: 'Move down', run: () => setDoc((d) => moveSection(template, d, section.id, 1, size), { step: true }) },
+        { label: 'Duplicate', run: () => setDoc((d) => copySection(template, d, section.id, size).doc, { step: true }) },
+        { label: 'Remove', danger: true, run: () => { setPicked([]); setDoc((d) => removeSection(template, d, section.id, size), { step: true }) } },
       ] }] : []
       show(ids.length > 1 ? `${ids.length} parts` : KIND_LABELS[block.kind], [
         ...own,
@@ -498,6 +511,8 @@ export default function App() {
         { label: 'Copy', hint: 'Ctrl C', run: () => copyParts(ids) },
         { label: 'Paste', hint: 'Ctrl V', off: clips.length === 0, run: () => paste() },
         { label: 'Duplicate', hint: 'Ctrl D', run: () => duplicateParts(ids) },
+        ...(ids.length > 1 ? [{ label: 'Group', hint: 'Ctrl G', run: () => groupParts(true, ids) }] : []),
+        ...(block.group ? [{ label: 'Ungroup', hint: 'Ctrl Shift G', run: () => groupParts(false, blocks.flatMap((item) => (item.group === block.group ? [item.id] : []))) }] : []),
         null,
         { label: 'Arrange', items: [
           { label: 'Bring to front', run: () => editBlocks((d) => orderBlocks(template, d, size, ids, 'front')) },
@@ -844,6 +859,7 @@ export default function App() {
       if (picked.length > 0) {
         if (command && name === 'c') return run(() => copyParts())
         if (command && name === 'x') return run(() => { copyParts(); removeParts() })
+        if (command && name === 'g') return run(() => groupParts(!event.shiftKey))
         if (command && name === 'd') return run(() => duplicateParts())
         if (event.key === 'Escape') return run(() => setPicked([]))
         if (event.key === 'Delete' || event.key === 'Backspace') return run(() => removeParts())
@@ -934,6 +950,7 @@ export default function App() {
         <h1>Dreamline Studio</h1>
         <input className="document-title" aria-label="Document name" value={file.name} onChange={(e) => change((current) => ({ ...current, name: e.target.value }))} />
         <span className="save-state desktop-only" title="Your work is kept in this browser">
+          <svg key={studio.saved} className={`save-mark is-${studio.saved}`} viewBox="0 0 14 14" aria-hidden="true"><path d={studio.saved === 'failed' ? 'M3 3l8 8M11 3l-8 8' : 'M2.5 7.5l3 3 6-7'} /></svg>
           {studio.saved === 'failed' ? 'Not saved, download a backup' : studio.saved === 'saving' ? 'Saving' : install.online ? 'Saved' : 'Saved, offline'}
         </span>
         <div className="topbar-actions">
@@ -1067,10 +1084,12 @@ export default function App() {
             {side === 'notes' || pageNotes.length > 0 ? (
               <NotePins notes={pageNotes} draft={side === 'notes' ? noteDraft : null} openId={side === 'notes' ? openNote : ''} onOpen={showNote} onMove={(note, x, y) => change((d) => ({ ...d, notes: (d.notes ?? []).map((item) => (item.id === note.id ? touch(item, { x, y }) : item)) }))} />
             ) : null}
-            {(tab === 'layout' || (tab === 'elements' && doc.layout.sections.length > 0)) && !film && !side && picked.length === 0 ? (
-              <RoomHandles template={template} doc={doc} edges={tab === 'layout'}
+            {(tab === 'layout' || doc.layout.sections.length > 0) && !film && !side && picked.length === 0 && selectedCopy.length === 0 ? (
+              <RoomHandles template={template} doc={doc} edges={tab === 'layout'} chosen={tab === 'elements' || tab === 'layout' ? openSection : ''}
                 onArea={(area) => patchLayout({ area: area.top + area.right + area.bottom + area.left > 0 ? area : undefined })}
-                onHeights={(heights) => patchLayout({ sections: doc.layout.sections.map((section, i) => ({ ...section, h: heights[i] })) })} />
+                onSections={(sections) => setDoc((d) => setSections(template, d, sections, size))}
+                onPlace={placePart}
+                onChoose={(id) => { setOpenSection(id); if (tab !== 'layout') openTab('elements') }} />
             ) : null}
             {guides ? <Guides size={size} /> : null}
             {film && (doc.motion || film.what === 'all') ? (
@@ -1080,7 +1099,7 @@ export default function App() {
         </div>
         {part ? <PartPopover part={part} doc={doc} onLayout={patchLayout} onColour={colourPart} onClose={() => setPart(null)} /> : null}
         <PageStrip document={settled} brand={brand} issues={new Set(toFix.map((issue) => issue.page))} onChange={(update) => change(update, { step: true })} onGo={goTo} onAdd={() => newPage()} onMenu={(index, x, y) => setMenu({ x, y, title: `Page ${index + 1}`, items: pageItems(index) })} />
-        {status ? <p className="workspace-status" role="status">{status}</p> : null}
+        {status ? <p className={`workspace-status${busy ? ' is-busy' : ''}`} role="status">{busy ? <span className="lattice" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</span> : null}{status}</p> : null}
       </main>
 
       <aside className="rail rail-right" aria-label="Settings">
@@ -1095,6 +1114,7 @@ export default function App() {
         <div className="inspector">
           {pickedBlocks.length > 0 && !side && tab !== 'export' && tab !== 'motion' ? (
             <BlockInspector
+                all={blocks}
               key={picked.join()}
               blocks={pickedBlocks}
               doc={doc}
@@ -1145,7 +1165,7 @@ export default function App() {
           ) : tab === 'elements' ? (
             <>
               {pickedBlocks.length === 0 ? sectionList : null}
-              {pickedBlocks.length === 0 ? <AddPanel onAdd={(what) => addPart(what)} components={<ComponentsPanel onAdd={addComponent} />} /> : null}
+              {pickedBlocks.length === 0 ? <AddPanel onAdd={(what) => addPart(what)} components={<ComponentsPanel some={doc.layout.sections.length > 0} at={addAt} onAt={setAddAt} onAdd={addComponent} />} /> : null}
               <ElementsInspector doc={doc} template={template} library={library} onLayout={patchLayout} />
             </>
           ) : tab === 'layout' ? (

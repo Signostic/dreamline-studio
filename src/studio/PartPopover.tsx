@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
+import { ColourPicker } from '../components/BrandPickers'
 import { splitPartId } from '../lib/elements'
-import { colourForPart, defaultPartStyle, mirrorForPart, PART_COLOURS, PART_STYLES, styleForPart } from '../lib/parts'
+import { colourForPart, defaultPartStyle, mirrorForPart, PART_STYLES, styleForPart } from '../lib/parts'
 import type { LayoutState, PartColour, PartStyle, StudioDoc } from '../types'
 
 export type PickedPart = { id: string; x: number; y: number }
@@ -30,7 +31,7 @@ export function PartPopover({ part, doc, onLayout, onColour, onClose }: {
     }
   }, [onClose])
   return (
-    <div ref={ref} className="colour-popover" style={{ left: Math.max(8, Math.min(part.x, window.innerWidth - 260)), top: Math.min(part.y + 12, window.innerHeight - 170) }}>
+    <div ref={ref} className="colour-popover" style={{ left: Math.max(8, Math.min(part.x, window.innerWidth - 310)), top: Math.min(part.y + 12, window.innerHeight - 420) }}>
             <div className="popover-head">
               <p>{splitPartId(part.id).localId.replace('-', ' ')}</p>
               <button type="button" className="popover-close" aria-label="Close colour picker" onClick={onClose}>
@@ -71,22 +72,7 @@ export function PartPopover({ part, doc, onLayout, onColour, onClose }: {
                 </button>
               </div>
             ) : null}
-            <div className="swatch-row">
-              {PART_COLOURS.map((swatch) => (
-                <button
-                  key={swatch.id}
-                  type="button"
-                  title={swatch.label}
-                  className={colourForPart(doc.layout, part.id) === swatch.id ? 'is-on' : ''}
-                  style={{ background: swatch.hex || '#8D949D' }}
-                  onClick={() => {
-                    onColour(part.id, swatch.id)
-                  }}
-                >
-                  {swatch.id === 'default' ? 'A' : ''}
-                </button>
-              ))}
-            </div>
+            <ColourPicker label="Colour" value={colourForPart(doc.layout, part.id) === 'default' ? undefined : colourForPart(doc.layout, part.id)} onChange={(colour) => onColour(part.id, colour ?? 'default')} />
     </div>
   )
 }

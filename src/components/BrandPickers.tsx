@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { contrast, colourHex, MAIN_COLOURS, READABLE, styleSizeLabel, TINT_ROWS, TYPE_GROUPS, TYPE_STYLES } from '../data/brandKit'
 import type { SizeSpec } from '../types'
 
@@ -23,16 +23,22 @@ export function TypePicker({ value, size, onChange, own }: { value?: string; siz
   )
 }
 
+/** Once someone opens the tints, every other picker opens with them too. */
+let showAll = false
+
 /** The guide's colours and tints. For words, only those that read clearly on this ground come first. */
-export function ColourPicker({ label, value, onChange, on, words, auto = 'Automatic' }: {
+export function ColourPicker({ label, value, onChange, on, words, auto = 'Automatic', aside }: {
   label: string
+  /** Sits beside the label, such as a reset. */
+  aside?: ReactNode
   value?: string
   onChange: (id: string | undefined) => void
   on?: string
   words?: boolean
   auto?: string
 }) {
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useState(showAll)
+  const toggle = () => { showAll = !all; setAll(!all) }
   const clear = (hex: string) => !words || !on || contrast(hex, on) >= READABLE
   const main = MAIN_COLOURS.filter((item) => clear(item.hex) && (item.id !== 'cobalt-light' || !on || clear(item.hex)))
   const hex = colourHex(value)
@@ -51,8 +57,8 @@ export function ColourPicker({ label, value, onChange, on, words, auto = 'Automa
   return (
     <div className="field colour-field">
       <div className="field-head">
-        <span className="label">{label}</span>
-        <button type="button" className="text-button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Fewer' : 'All tints'}</button>
+        <span className="label with-reset">{label} {aside}</span>
+        <button type="button" className="text-button" aria-expanded={all} onClick={toggle}>{all ? 'Fewer' : 'All tints'}</button>
       </div>
       <div className="swatch-row">
         <button type="button" className={`swatch-auto${value ? '' : ' is-on'}`} aria-pressed={!value} onClick={() => onChange(undefined)}>{auto}</button>
@@ -71,5 +77,19 @@ export function ColourPicker({ label, value, onChange, on, words, auto = 'Automa
       ) : null}
       {hex && words && on && contrast(hex, on) < READABLE ? <p className="warn">Hard to read here. Contrast is {contrast(hex, on).toFixed(1)} to 1, and the guide asks for 4.5.</p> : null}
     </div>
+  )
+}
+
+/** The same colours as a short list, for rows with little room. */
+export function ColourSelect({ label, value, onChange, auto = 'Automatic' }: { label: string; value?: string; onChange: (id: string | undefined) => void; auto?: string }) {
+  return (
+    <span className="colour-select">
+      <i style={{ background: colourHex(value) || 'transparent' }} />
+      <select value={value ?? ''} aria-label={label} onChange={(e) => onChange(e.target.value || undefined)}>
+        <option value="">{auto}</option>
+        <optgroup label="Main colours">{MAIN_COLOURS.map((item) => <option key={item.id} value={item.id}>{item.label.split(',')[0]}</option>)}</optgroup>
+        {TINT_ROWS.map((row) => <optgroup key={row.id} label={row.label}>{row.swatches.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>)}
+      </select>
+    </span>
   )
 }

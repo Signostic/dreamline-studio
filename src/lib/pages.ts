@@ -4,7 +4,7 @@ import { applyBrandToCopy, loadActiveBrand } from './brandProfile'
 import { carryBlocks } from './blockActions'
 import { copyDefaultsFor, slotsFor } from './copySlots'
 import { mergeLayout } from './layout'
-import { normaliseMotion } from './motion'
+import { motionFor } from './motionFor'
 import type { ControlId, SizeSpec, StudioDoc, TemplateDef } from '../types'
 
 const LEGACY_CONTROLS: Record<string, ControlId[]> = {
@@ -48,7 +48,7 @@ export function makeDoc(templateId: string): StudioDoc {
     photos: template.defaultPhotoIds ? photosFromIds(template.defaultPhotoIds, slots) : defaultPhotos(slots),
     layout,
     copy: applyBrandToCopy(copyDefaultsFor(template, layout), loadActiveBrand()),
-    ...(template.motion ? { motion: normaliseMotion(template.motion) } : {}),
+    motion: motionFor(template),
   }
 }
 
@@ -72,6 +72,11 @@ const SAME_ROLE = [
 /** Moves to another layout and takes the user's own words, photos and surface along. */
 export function switchTemplate(current: StudioDoc, templateId: string, own?: StudioDoc): StudioDoc {
   const next = own ? structuredClone(own) : makeDoc(templateId)
+  // Still pages stay still, unless the layout was made to move.
+  if (!own && current.still && !templateById(templateId).motion) {
+    next.motion = undefined
+    next.still = true
+  }
   const from = templateById(current.templateId)
   const to = templateById(templateId)
   const before = makeDoc(current.templateId)

@@ -1,4 +1,5 @@
 import type { CSSProperties, MouseEvent } from 'react'
+import { colourHex } from '../data/brandKit'
 import {
   COLOUR,
   isLight,
@@ -58,7 +59,7 @@ function lotFill(surface: Surface, colour: LotColour, partColour: ReturnType<typ
   if (chosen === 'lamp') return COLOUR.lamp
   if (chosen === 'basalt') return COLOUR.basalt
   if (chosen === 'paper' || chosen === 'mist') return COLOUR.paper
-  return defaultPartFill(surface)
+  return colourHex(chosen) || defaultPartFill(surface)
 }
 
 export function LotMark({

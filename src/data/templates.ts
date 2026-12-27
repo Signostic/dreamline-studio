@@ -764,7 +764,7 @@ export const STYLE_FILTERS: { id: StyleTag | 'all'; label: string }[] = [
   { id: 'editorial', label: 'Editorial' },
   { id: 'covers', label: 'Covers' },
   { id: 'carousels', label: 'Carousels' },
-  { id: 'moving', label: 'Moving' },
+  { id: 'moving', label: 'Made for motion' },
 ]
 
 export const FORMATS: { id: FormatId | 'all'; label: string }[] = [

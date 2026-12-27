@@ -16,6 +16,67 @@ export type Scene = { width: number; height: number; ground: string; pieces: Pie
 
 type Frame = { part: string; owned: boolean; clips: Path2D[]; alpha: number; turn: boolean }
 
+/** A part someone can choose by name. */
+export type PartInfo = { id: string; kind: string; label: string }
+
+/** Which part of the page an element starts, if it starts one. */
+function partOf(el: Element, owned: boolean, counts: Record<string, number>): { id: string; kind: string } | null {
+  if (el instanceof HTMLElement) {
+    if (el.dataset.block) return { id: el.dataset.block, kind: el.dataset.kind ?? 'panel' }
+    if (owned) return null
+    if (el.classList.contains('element-layer')) return { id: el.dataset.elementId ?? 'element', kind: 'motif' }
+    if (el.dataset.copyItem !== undefined || el.dataset.copyId) return { id: `copy-${el.dataset.copyItem || el.dataset.copyId}`, kind: 'text' }
+    if (el.classList.contains('brand-logo')) return { id: 'logo', kind: 'logo' }
+    if (el.classList.contains('photo-frame')) {
+      const slot = el.closest<HTMLElement>('[data-photo-slot]')?.dataset.photoSlot
+      return { id: `photo-${slot != null ? Number(slot) + 1 : (counts.photo = (counts.photo ?? 0) + 1)}`, kind: 'photo' }
+    }
+  }
+  if (!owned && el instanceof SVGSVGElement) return { id: `art-${(counts.art = (counts.art ?? 0) + 1)}`, kind: 'motif' }
+  return null
+}
+
+const NAMES: Record<string, string> = { text: 'Copy', photo: 'Photo', panel: 'Colour panel', motif: 'Drawing', icon: 'Icon', data: 'Chart or list', logo: 'Logo', line: 'Line', qr: 'QR code' }
+
+/** Everything on a page that can move by itself, in reading order. */
+export function listParts(board: HTMLElement): PartInfo[] {
+  const found = new Map<string, PartInfo>()
+  const counts: Record<string, number> = {}
+  const look = (el: Element, owned: boolean) => {
+    const css = getComputedStyle(el)
+    if (css.display === 'none' || css.visibility === 'hidden') return
+    const part = partOf(el, owned, counts)
+    if (part && !found.has(part.id)) {
+      const words = part.kind === 'text' ? (el.textContent ?? '').trim().replace(/\s+/g, ' ') : ''
+      if (part.kind !== 'text' || words) found.set(part.id, { ...part, label: words ? `${NAMES.text}: ${words.length > 34 ? `${words.slice(0, 32).trimEnd()}…` : words}` : (NAMES[part.kind] ?? 'Part') })
+    }
+    if (el instanceof SVGSVGElement) return
+    for (const child of el.children) look(child, owned || Boolean(part))
+  }
+  look(board, false)
+  const list = [...found.values()]
+  // Two of the same kind are told apart by number.
+  for (const part of list) {
+    const same = list.filter((item) => item.kind === part.kind && item.kind !== 'text')
+    if (same.length > 1) part.label = `${NAMES[part.kind] ?? 'Part'} ${same.indexOf(part) + 1}`
+  }
+  return list
+}
+
+/** What a path was made from, so it can be written to a file and made again. */
+export type PathRecipe = [d: string, matrix?: number[]][]
+const recipes = new WeakMap<Path2D, PathRecipe>()
+export const recipeOf = (path: Path2D): PathRecipe => recipes.get(path) ?? []
+export function pathFrom(recipe: PathRecipe): Path2D {
+  const path = new Path2D()
+  for (const [d, m] of recipe) path.addPath(new Path2D(d), m ? new DOMMatrix(m) : undefined)
+  recipes.set(path, recipe)
+  return path
+}
+const moved = (recipe: PathRecipe, by: DOMMatrix): PathRecipe =>
+  recipe.map(([d, m]) => { const all = m ? by.multiply(new DOMMatrix(m)) : by; return [d, [all.a, all.b, all.c, all.d, all.e, all.f]] })
+const boxPath = (x: number, y: number, w: number, h: number) => pathFrom([[`M${x} ${y}h${w}v${h}h${-w}z`]])
+
 const CLEAR = /^(transparent|none|rgba\(\d+, \d+, \d+, 0\))$/
 const NUMBER = /^[^\d[\]\w]{0,2}\d[\d,]*(\.\d+)?\s?[%+]?$/
 
@@ -34,48 +95,35 @@ function lengthOf(text: string, whole: number): number {
 }
 
 function clipShape(css: string, x: number, y: number, w: number, h: number): Path2D | null {
-  const out = new Path2D()
   const path = css.match(/^path\((?:(?:nonzero|evenodd),\s*)?"(.+)"\)/)
-  if (path) {
-    out.addPath(new Path2D(path[1]), new DOMMatrix([1, 0, 0, 1, x, y]))
-    return out
-  }
+  if (path) return pathFrom([[path[1], [1, 0, 0, 1, x, y]]])
   const polygon = css.match(/^polygon\((?:(?:nonzero|evenodd),\s*)?(.+)\)/)
   if (polygon) {
-    polygon[1].split(/,(?![^(]*\))/).forEach((point, i) => {
+    const points = polygon[1].split(/,(?![^(]*\))/).map((point) => {
       const [px, py] = point.trim().match(/calc\([^)]*\)|\S+/g) ?? ['0', '0']
-      const at: [number, number] = [x + lengthOf(px, w), y + lengthOf(py, h)]
-      if (i === 0) out.moveTo(...at)
-      else out.lineTo(...at)
+      return `${x + lengthOf(px, w)} ${y + lengthOf(py, h)}`
     })
-    out.closePath()
-    return out
+    return pathFrom([[`M${points.join('L')}Z`]])
   }
   const inset = css.match(/^inset\((.+)\)/)
   if (inset) {
     const [t, r = t, b = t, l = r] = inset[1].split(/\s+/)
-    out.rect(x + lengthOf(l, w), y + lengthOf(t, h), w - lengthOf(l, w) - lengthOf(r, w), h - lengthOf(t, h) - lengthOf(b, h))
-    return out
+    return boxPath(x + lengthOf(l, w), y + lengthOf(t, h), w - lengthOf(l, w) - lengthOf(r, w), h - lengthOf(t, h) - lengthOf(b, h))
   }
   return null
 }
 
 function shapePath(el: SVGElement): Path2D | null {
   const n = (name: string) => Number(el.getAttribute(name)) || 0
-  const path = new Path2D()
+  const round = (rx: number, ry: number) => pathFrom([[`M${n('cx') - rx} ${n('cy')}a${rx} ${ry} 0 1 1 ${rx * 2} 0a${rx} ${ry} 0 1 1 ${-rx * 2} 0z`]])
   switch (el.tagName) {
-    case 'path': return new Path2D(el.getAttribute('d') ?? '')
-    case 'rect': path.rect(n('x'), n('y'), n('width'), n('height')); return path
-    case 'line': path.moveTo(n('x1'), n('y1')); path.lineTo(n('x2'), n('y2')); return path
-    case 'circle': path.arc(n('cx'), n('cy'), n('r'), 0, Math.PI * 2); return path
-    case 'ellipse': path.ellipse(n('cx'), n('cy'), n('rx'), n('ry'), 0, 0, Math.PI * 2); return path
+    case 'path': return pathFrom([[el.getAttribute('d') ?? '']])
+    case 'rect': return boxPath(n('x'), n('y'), n('width'), n('height'))
+    case 'line': return pathFrom([[`M${n('x1')} ${n('y1')}L${n('x2')} ${n('y2')}`]])
+    case 'circle': return round(n('r'), n('r'))
+    case 'ellipse': return round(n('rx'), n('ry'))
     case 'polygon':
-    case 'polyline': {
-      const at = (el.getAttribute('points') ?? '').trim().split(/[\s,]+/).map(Number)
-      for (let i = 0; i + 1 < at.length; i += 2) path[i ? 'lineTo' : 'moveTo'](at[i], at[i + 1])
-      if (el.tagName === 'polygon') path.closePath()
-      return path
-    }
+    case 'polyline': return pathFrom([[`M${(el.getAttribute('points') ?? '').trim()}${el.tagName === 'polygon' ? 'Z' : ''}`]])
   }
   return null
 }
@@ -117,7 +165,8 @@ function paintPhoto(ctx: CanvasRenderingContext2D, frame: HTMLElement, w: number
   }
 }
 
-export async function readScene(board: HTMLElement): Promise<Scene> {
+/** `detail` draws photos larger than the page, for pages that will be shown larger. */
+export async function readScene(board: HTMLElement, detail = 1): Promise<Scene> {
   await document.fonts?.load("700 20px 'Red Hat Figures'")
   await document.fonts?.ready
   await Promise.all([...board.querySelectorAll('img')].map((image) => image.decode().catch(() => undefined)))
@@ -141,21 +190,24 @@ export async function readScene(board: HTMLElement): Promise<Scene> {
   const toPage = new DOMMatrix([1 / zoom, 0, 0, 1 / zoom, -origin.left / zoom, -origin.top / zoom])
 
   function open(el: Element, id: string, kind: string): string {
-    if (!parts.has(id)) parts.set(id, { id, kind, make: (el as HTMLElement).dataset?.make, lit: colourOf((el as HTMLElement).dataset?.lit), ...local(el.getBoundingClientRect()) })
+    const known = parts.get(id)
+    if (known && !(el as HTMLElement).dataset?.block) {
+      // One photo can be cut across several windows. They move as one.
+      const box = local(el.getBoundingClientRect())
+      const [right, foot] = [Math.max(known.x + known.w, box.x + box.w), Math.max(known.y + known.h, box.y + box.h)]
+      known.x = Math.min(known.x, box.x)
+      known.y = Math.min(known.y, box.y)
+      known.w = right - known.x
+      known.h = foot - known.y
+    }
+    if (!known) parts.set(id, { id, kind, make: (el as HTMLElement).dataset?.make, lit: colourOf((el as HTMLElement).dataset?.lit), ...local(el.getBoundingClientRect()) })
     return id
   }
 
   /** Finds which part of the page an element belongs to. */
   function partFor(el: Element, frame: Frame): Pick<Frame, 'part' | 'owned'> {
-    if (el instanceof HTMLElement) {
-      if (el.dataset.block) return { part: open(el, el.dataset.block, el.dataset.kind ?? 'panel'), owned: true }
-      if (frame.owned) return frame
-      if (el.classList.contains('element-layer')) return { part: open(el, el.dataset.elementId ?? 'element', 'motif'), owned: true }
-      if (el.dataset.copyItem !== undefined || el.dataset.copyId) return { part: open(el, `copy-${el.dataset.copyItem || el.dataset.copyId}`, 'text'), owned: true }
-      if (el.classList.contains('brand-logo')) return { part: open(el, 'logo', 'logo'), owned: true }
-      if (el.classList.contains('photo-frame')) return { part: open(el, `photo-${(counts.photo = (counts.photo ?? 0) + 1)}`, 'photo'), owned: true }
-    }
-    if (!frame.owned && el instanceof SVGSVGElement) return { part: open(el, `art-${(counts.art = (counts.art ?? 0) + 1)}`, 'motif'), owned: true }
+    const found = partOf(el, frame.owned, counts)
+    if (found) return { part: open(el, found.id, found.kind), owned: true }
     return frame
   }
 
@@ -215,12 +267,8 @@ export async function readScene(board: HTMLElement): Promise<Scene> {
     const clip = el.getAttribute('clip-path')?.match(/#([^)"']+)/)?.[1]
     if (clip) {
       const holder = svg.querySelector(`[id="${CSS.escape(clip)}"]`)
-      const path = new Path2D()
-      for (const child of holder?.children ?? []) {
-        const shape = shapePath(child as SVGElement)
-        if (shape) path.addPath(shape, matrix())
-      }
-      next.clips = [...frame.clips, path]
+      const shapes = [...(holder?.children ?? [])].flatMap((child) => { const shape = shapePath(child as SVGElement); return shape ? moved(recipeOf(shape), matrix()) : [] })
+      next.clips = [...frame.clips, pathFrom(shapes)]
     }
     if (el instanceof SVGTextElement) {
       if (!el.textContent?.trim()) return
@@ -260,11 +308,7 @@ export async function readScene(board: HTMLElement): Promise<Scene> {
     for (const child of el.children) if (child instanceof SVGElement) walkSvg(child, svg, next)
   }
 
-  const whole = (path: Path2D, matrix: DOMMatrix) => {
-    const out = new Path2D()
-    out.addPath(path, matrix)
-    return out
-  }
+  const whole = (path: Path2D, matrix: DOMMatrix) => pathFrom(moved(recipeOf(path), matrix))
   /** Repeats a pattern's shapes across the area it fills. */
   function tileOver(tile: Element, box: DOMRect): { path: Path2D; fill: string; alpha: number }[] {
     const n = (name: string) => Number(tile.getAttribute(name)) || 0
@@ -277,11 +321,11 @@ export async function readScene(board: HTMLElement): Promise<Scene> {
       const shape = shapePath(child as SVGElement)
       const css = getComputedStyle(child)
       if (!shape || CLEAR.test(css.fill)) return []
-      const path = new Path2D()
+      const tiles: PathRecipe = []
       for (let x = Math.floor((middle.x - reach) / w); x * w < middle.x + reach; x += 1) {
-        for (let y = Math.floor((middle.y - reach) / h); y * h < middle.y + reach; y += 1) path.addPath(shape, turn.translate(x * w, y * h))
+        for (let y = Math.floor((middle.y - reach) / h); y * h < middle.y + reach; y += 1) tiles.push(...moved(recipeOf(shape), turn.translate(x * w, y * h)))
       }
-      return [{ path, fill: css.fill, alpha: Number(css.opacity) * (Number.parseFloat(css.fillOpacity) || 0) }]
+      return [{ path: pathFrom(tiles), fill: css.fill, alpha: Number(css.opacity) * (Number.parseFloat(css.fillOpacity) || 0) }]
     })
   }
 
@@ -303,8 +347,7 @@ export async function readScene(board: HTMLElement): Promise<Scene> {
     if (el instanceof SVGSVGElement) {
       if (css.visibility === 'hidden') return
       if (css.overflow !== 'visible') {
-        const clip = new Path2D()
-        clip.rect(at.x, at.y, at.w, at.h)
+        const clip = boxPath(at.x, at.y, at.w, at.h)
         next.clips = [...next.clips, clip]
       }
       for (const child of el.children) if (child instanceof SVGElement) walkSvg(child, el, next)
@@ -324,12 +367,13 @@ export async function readScene(board: HTMLElement): Promise<Scene> {
       if (r && css.borderRightStyle !== 'none') pieces.push({ type: 'rect', ...place(at.x + at.w - r, at.y, r, at.h), fill: css.borderRightColor, rule: true })
     }
     if (el.classList.contains('photo-frame')) {
-      const [canvas, ctx] = canvasOf(at.w, at.h)
+      const [canvas, ctx] = canvasOf(at.w * detail, at.h * detail)
       if (!CLEAR.test(css.backgroundColor)) {
         ctx.fillStyle = css.backgroundColor
         ctx.fillRect(0, 0, canvas.width, canvas.height)
       }
       if (flipped || (el.parentElement && /matrix\(-/.test(getComputedStyle(el.parentElement).transform))) ctx.transform(-1, 0, 0, 1, canvas.width, 0)
+      ctx.scale(detail, detail)
       paintPhoto(ctx, el, el.offsetWidth, el.offsetHeight)
       pieces.push({ type: 'image', ...place(at.x, at.y, at.w, at.h), image: canvas, photo: Boolean(el.querySelector('img')) })
       return
@@ -343,8 +387,7 @@ export async function readScene(board: HTMLElement): Promise<Scene> {
       return
     }
     if (el !== board && css.overflow !== 'visible') {
-      const clip = new Path2D()
-      clip.rect(at.x, at.y, at.w, at.h)
+      const clip = boxPath(at.x, at.y, at.w, at.h)
       next.clips = [...next.clips, clip]
     }
     // Same painting order as the page: lowered parts, then the flow, then placed parts.

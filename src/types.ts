@@ -24,9 +24,11 @@ export type GraphicCorner = 'upper-left' | 'upper-right' | 'lower-left' | 'lower
 export type AccentChoice = 'off' | 'coral' | 'lamp' | 'cobalt'
 export type AccentTarget = 'auto' | 'window' | 'lot' | 'stage' | 'stat' | 'frame' | 'datum' | 'rule'
 export type TypeScale = 'compact' | 'standard' | 'large' | 'hero'
-export type LotColour = 'default' | 'cobalt' | 'coral' | 'lamp' | 'basalt' | 'paper' | 'accent' | 'mist'
-export type PartColour = 'default' | 'cobalt' | 'coral' | 'lamp' | 'basalt' | 'paper'
-export type GiantColour = 'auto' | 'white' | 'basalt' | 'cobalt' | 'lamp' | 'coral'
+/** Any colour or tint in the brand guide, by its id. */
+export type BrandColour = string & {}
+export type LotColour = 'default' | 'cobalt' | 'coral' | 'lamp' | 'basalt' | 'paper' | 'accent' | 'mist' | BrandColour
+export type PartColour = 'default' | 'cobalt' | 'coral' | 'lamp' | 'basalt' | 'paper' | BrandColour
+export type GiantColour = 'auto' | 'white' | 'basalt' | 'cobalt' | 'lamp' | 'coral' | BrandColour
 export type BuildingMode =
   | 'full'
   | 'outline'
@@ -283,6 +285,12 @@ export type Block = BlockBox & {
   lead?: number
   count?: number
   mirror?: boolean
+  /** Which arrangement of a shape is shown. */
+  seed?: number
+  /** Hills, knots or logs added on top of a shape. */
+  extra?: number
+  /** Strength of a shape, as a percentage. */
+  fade?: number
 }
 
 export type BlockEdit = Partial<Block> & { gone?: boolean; at?: Record<string, BlockBox> }
@@ -565,10 +573,33 @@ export type TemplateDef = {
   motion?: Partial<Motion>
 }
 
-/** How a whole page comes to life. */
-export type MotionLook = 'settle' | 'words' | 'typed' | 'slide' | 'lights' | 'window' | 'draw' | 'turns' | 'ticker' | 'drift'
-/** How one part comes in, when it should differ from the page. */
-export type MotionEffect = 'still' | 'rise' | 'words' | 'type' | 'count' | 'slide' | 'wipe' | 'build' | 'lights' | 'draw' | 'turns' | 'ticker'
+/** A preset for a whole page, by its id in lib/motion. */
+export type MotionLook = string
+/** How one part comes in, by its id in lib/motion. */
+export type MotionEffect = string
+export type MotionDir = 'up' | 'down' | 'left' | 'right'
+export type MotionBy = 'letter' | 'word' | 'line' | 'piece' | 'part'
+export type MotionOrder = 'first' | 'last' | 'middle' | 'edges' | 'random'
+
+/** What one part does. Anything left out follows the page. */
+export type PartMotion = {
+  effect?: MotionEffect
+  /** Seconds earlier or later than the page would bring it in. */
+  shift?: number
+  ease?: string
+  /** What moves as one: a letter, a word, a line, a piece of a drawing or the whole part. */
+  by?: MotionBy
+  dir?: MotionDir
+  order?: MotionOrder
+  /** How long it takes, as a percentage of normal. */
+  time?: number
+  /** The wait between one piece and the next, as a percentage of normal. */
+  gap?: number
+  /** What it does after it has arrived. */
+  keep?: string
+  /** How it leaves before the page ends. */
+  leave?: string
+}
 
 export type Motion = {
   look: MotionLook
@@ -576,12 +607,19 @@ export type Motion = {
   seconds: number
   pace: 'calm' | 'steady' | 'quick'
   ending: 'hold' | 'loop'
-  parts: Record<string, { effect?: MotionEffect; /** Seconds earlier or later than the page would bring it in. */ shift?: number }>
+  ease?: string
+  keep?: string
+  leave?: string
+  /** How this page changes to the next. */
+  cut?: string
+  parts: Record<string, PartMotion>
 }
 
 export type StudioDoc = {
   /** Set when the page moves. Leave it out for a still page. */
   motion?: Motion
+  /** Someone chose a still page, so the next layout stays still too. */
+  still?: boolean
   /** The user's own layout this page came from. */
   mine?: string
   templateId: string

@@ -15,7 +15,7 @@ export type ExportActions = {
   pdf: (press: boolean) => void
   word: (mode: 'editable' | 'exact') => void
   /** Offered once a page moves. */
-  video?: (what: 'page' | 'all') => void
+  moving?: (kind: 'mp4' | 'gif' | 'web', what: 'page' | 'all') => void
 }
 
 export function ExportPanel({ document, doc, spreads, issues, saves, actions, onSpreads, onOpen, onPage, onRename, onStatus, onChecks }: {
@@ -69,7 +69,7 @@ export function ExportPanel({ document, doc, spreads, issues, saves, actions, on
         {issues ? `${issues} ${issues === 1 ? 'thing' : 'things'} to fix before this goes out` : 'Ready to go out'}
       </button>
       <div className="field">
-        <span className="label">This page</span>
+        <span className="label">This page, still</span>
         <div className="reset-group three">
           <button type="button" onClick={() => actions.page('png')}>PNG</button>
           <button type="button" onClick={() => actions.page('webp')}>WebP</button>
@@ -79,17 +79,20 @@ export function ExportPanel({ document, doc, spreads, issues, saves, actions, on
           <button type="button" className="ghost wide" onClick={actions.sizes}>PNG in every size</button>
         ) : null}
       </div>
-      {actions.video ? (
+      {actions.moving ? (
         <div className="field">
-          <span className="label">Video</span>
+          <span className="label">Animated</span>
           <div className="reset-group">
-            {doc.motion ? <button type="button" onClick={() => actions.video?.('page')}>This page, MP4</button> : null}
-            {document.pages.length > 1 ? <button type="button" onClick={() => actions.video?.('all')}>All pages as one, MP4</button> : null}
+            {doc.motion ? <button type="button" onClick={() => actions.moving?.('mp4', 'page')}>This page, MP4 video</button> : null}
+            {doc.motion ? <button type="button" onClick={() => actions.moving?.('gif', 'page')}>This page, GIF for email</button> : null}
+            <button type="button" onClick={() => actions.moving?.('web', 'all')}>{document.pages.length > 1 ? 'Whole document, web page' : 'Web page, HTML'}</button>
+            {document.pages.length > 1 ? <button type="button" onClick={() => actions.moving?.('mp4', 'all')}>All pages as one video</button> : null}
           </div>
+          <p className="hint">The web page is one file you can put online. Every page plays as people scroll to it. For email, place the GIF of a page and link it to the web page or PDF.</p>
         </div>
       ) : null}
       <div className="field">
-        <span className="label">Whole document, {document.pages.length} {document.pages.length === 1 ? 'page' : 'pages'}</span>
+        <span className="label">Whole document, still, {document.pages.length} {document.pages.length === 1 ? 'page' : 'pages'}</span>
         <div className="reset-group">
           <button type="button" onClick={() => actions.pdf(false)}>PDF</button>
           <button type="button" onClick={() => actions.pdf(true)}>Print PDF, bleed and marks</button>

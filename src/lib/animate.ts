@@ -1,39 +1,27 @@
-import type { Motion, MotionEffect } from '../types'
+import type { Motion, MotionEffect, MotionOrder } from '../types'
 import { COLOUR } from './brand'
-import { CLEAR, EFFECTS_FOR } from './motion'
+import { easeOf } from './easing'
+import { EXITS, kept, MOVES, onLayer, OPENINGS, show, slope, type Box, type State, type Unit } from './effects'
+import { CLEAR, EFFECTS_FOR, effectSpec, isEndless, lookSpec } from './motion'
 import type { PathPiece, Piece, Scene, ScenePart, TextPiece } from './scene'
 
 /** Draws one page of a film at any moment, in seconds from its start. */
-export type Shot = { scene: Scene; seconds: number; loops: boolean; clears: boolean; draw: (ctx: CanvasRenderingContext2D, t: number) => void }
+export type Shot = { scene: Scene; seconds: number; loops: boolean; clears: boolean; cut: string; draw: (ctx: CanvasRenderingContext2D, t: number) => void }
 
-type Box = { x: number; y: number; w: number; h: number }
 type Timing = { effect: MotionEffect; at: number }
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
 /** Arrives fast and settles, with no bounce. */
-const out = (n: number) => 1 - (1 - clamp(n)) ** 4
-const inOut = (n: number) => { const p = clamp(n); return p < 0.5 ? 8 * p ** 4 : 1 - 8 * (1 - p) ** 4 }
+const settle = (n: number) => 1 - (1 - clamp(n)) ** 4
+const both = (n: number) => { const p = clamp(n); return p < 0.5 ? 8 * p ** 4 : 1 - 8 * (1 - p) ** 4 }
 const PACE = { calm: 1.4, steady: 1, quick: 0.68 }
 
-const UPRIGHT = ['skyline', 'steps', 'street', 'louvres']
-const FLOORS = ['storeys', 'corner', 'towers']
-const BANDS = ['balconies', 'blades', 'horizon']
+const UPRIGHT = ['skyline', 'steps', 'street', 'louvres', 'streetscape', 'terraces', 'battens', 'timber']
+const FLOORS = ['storeys', 'corner', 'towers', 'apartments', 'section', 'elevation', 'scaffold', 'steel', 'crane', 'brick', 'facade', 'exploded']
+const BANDS = ['balconies', 'blades', 'horizon', 'wood']
 const OPENS = ['window', 'shadow', 'pair', 'door']
-const BLEEDS = ['parcels', 'pattern', 'blocks', 'lights', 'contours']
+const BLEEDS = ['parcels', 'pattern', 'blocks', 'lights', 'contours', 'logos', 'logoweave', 'wood', 'slab', 'rings', 'herringbone', 'battens', 'brick', 'concrete', 'rebar', 'terrazzo', 'hexes', 'folds', 'facade', 'grid', 'blades', 'city', 'masterplan']
 const SIDEWAYS = ['columns', 'split', 'line', 'slope']
-
-/** Everything below an edge on the logo slope. At 0 nothing shows, at 1 the whole box does. */
-function slope(box: Box, p: number): Path2D {
-  const rise = Math.min(box.w * 0.28, box.h * 0.5)
-  const y = box.y + box.h - p * (box.h + rise)
-  const path = new Path2D()
-  path.moveTo(box.x - 1, y)
-  path.lineTo(box.x + box.w + 1, y + rise)
-  path.lineTo(box.x + box.w + 1, box.y + box.h + rise + 1)
-  path.lineTo(box.x - 1, box.y + box.h + rise + 1)
-  path.closePath()
-  return path
-}
 
 function paint(ctx: CanvasRenderingContext2D, piece: Piece, fill?: string) {
   if (piece.type === 'text') {
@@ -93,6 +81,19 @@ function effectFor(part: ScenePart, motion: Motion, facts: { numeric: boolean; b
   if (own) return own
   const { look } = motion
   const { kind } = part
+  const plan = lookSpec(look).plan
+  if (plan && part.id !== 'page') {
+    const quiet = plan.text === 'still'
+    const big = facts.biggest && plan.big ? plan.big : plan.text
+    const wish = kind === 'text' ? (facts.numeric && !quiet && big !== 'roll' ? 'count' : big)
+      : kind === 'photo' ? plan.photo
+        : kind === 'panel' ? (plan.panel ?? 'still')
+          : kind === 'data' ? (plan.data ?? 'build')
+            : kind === 'icon' ? (plan.icon ?? plan.motif)
+              : kind === 'motif' ? plan.motif
+                : kind === 'logo' ? (plan.logo ?? 'fade') : quiet ? 'still' : kind === 'line' ? 'sweep' : 'fade'
+    return EFFECTS_FOR[kind]?.includes(wish) ? wish : 'fade'
+  }
   if (look === 'drift' || kind === 'page') return 'still'
   if (look === 'ticker') return facts.biggest ? 'ticker' : 'still'
   if (kind === 'text') {
@@ -111,10 +112,13 @@ function effectFor(part: ScenePart, motion: Motion, facts: { numeric: boolean; b
   return 'wipe'
 }
 
+const pen = document.createElement('canvas').getContext('2d')!
+
 export function makeShot(scene: Scene, motion: Motion): Shot {
   const { width: W, height: H, pieces } = scene
   const seconds = motion.seconds
-  const endless = motion.look === 'drift' || motion.look === 'ticker'
+  const endless = isEndless(motion.look)
+  const plan = lookSpec(motion.look).plan
   const clears = motion.ending === 'loop' && !endless
   const partOf = new Map(scene.parts.map((part) => [part.id, part]))
   const inPart = new Map(scene.parts.map((part) => [part.id, pieces.filter((piece) => piece.part === part.id)]))
@@ -127,11 +131,18 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
   const visual = scene.parts.filter((part) => !['text', 'data', 'logo', 'qr', 'line', 'page', 'panel'].includes(part.kind))
   const said = scene.parts.filter((part) => ['text', 'data', 'line', 'qr'].includes(part.kind)).sort((a, b) => a.y - b.y || a.x - b.x)
   const timing = new Map<string, Timing>()
-  const wordsFirst = motion.look === 'typed' || motion.look === 'words' || visual.length === 0
+  const wordsFirst = plan?.first === 'words' || motion.look === 'typed' || motion.look === 'words' || visual.length === 0
   const listed = scene.parts.some((part) => part.kind === 'data')
   const facts = (part: ScenePart) => ({ listed, biggest: part.id === biggest, numeric: wordsOf(part.id).length === 1 && Boolean(wordsOf(part.id)[0].numeric) && Number(wordsOf(part.id)[0].text.replace(/[^\d.]/g, '')) >= 10 })
   const runTime = (part: ScenePart, effect: MotionEffect) => {
     const words = wordsOf(part.id)
+    const spec = effectSpec(effect)
+    const set = motion.parts[part.id]
+    if (spec?.time) {
+      const by = set?.by ?? (part.kind === 'text' ? spec.by : spec.split)
+      const count = by === 'letter' ? words.reduce((sum, word) => sum + word.text.length, 0) : by === 'word' ? words.length : by === 'line' ? new Set(words.map((word) => word.line)).size : by === 'piece' ? (inPart.get(part.id)?.length ?? 1) : 1
+      return Math.min(1.5, (spec.gap ?? 0) * count) * ((set?.gap ?? 100) / 100) + spec.time * 0.3 * ((set?.time ?? 100) / 100)
+    }
     if (effect === 'type') return Math.min(2.2, 0.045 * words.reduce((sum, word) => sum + word.text.length + 1, 0))
     if (effect === 'words') return Math.min(1.8, 0.13 * words.length)
     if (effect === 'count') return 0.5
@@ -158,7 +169,7 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
   const room = Math.max(1, seconds * 0.68 - (clears ? CLEAR * 0.5 : 0))
   const speed = Math.min(PACE[motion.pace], room / last)
   for (const [id, item] of timing) item.at = Math.max(0, item.at * speed + (motion.parts[id]?.shift ?? 0))
-  const time = (n: number) => n * speed
+  const pace = (n: number) => n * speed
 
   // One line at a time.
   const units: string[] = []
@@ -169,7 +180,7 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
       if (!units.includes(key)) units.push(key)
     }
   }
-  const turnsFrom = listed ? time(1.2) : 0
+  const turnsFrom = listed ? pace(1.2) : 0
   const turnSpan = units.length ? Math.max(0.35, (seconds - (clears ? CLEAR : 0) - 1.5 - turnsFrom) / units.length) : 1
 
   /** Lines of a list share a turn with the marks beside them. */
@@ -197,13 +208,25 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
     const { effect, at: start } = timing.get(piece.part) ?? { effect: 'still' as const, at: 0 }
     const own = inPart.get(piece.part)!
     const index = own.indexOf(piece)
+    const set = motion.parts[piece.part]
+    const time = (n: number) => (pace(n) * (set?.time ?? 100)) / 100
+    // Every movement here can be given another easing.
+    const eased = set?.ease ?? motion.ease
+    const out = eased ? easeOf(eased) : settle
+    const inOut = eased ? easeOf(eased) : both
+    const keeps = set?.keep ?? (part.kind === 'photo' ? (motion.keep ?? plan?.photoKeep) : undefined)
     const clip = (ctx: CanvasRenderingContext2D) => { for (const path of piece.clips) ctx.clip(path) }
 
     // Photos ease back slowly for as long as they are on screen.
     const breathe = (ctx: CanvasRenderingContext2D, t: number, box: Box, much: number) => {
-      const p = endless ? 0.5 - 0.5 * Math.cos((t / seconds) * Math.PI * 2) : 1 - clamp(t / seconds)
+      if (keeps === 'none') return
+      const to = clamp(t / seconds)
+      const round = 0.5 - 0.5 * Math.cos(to * Math.PI * 2)
+      const pan = keeps?.startsWith('pan-') ? (endless ? round * 2 - 1 : to * 2 - 1) : 0
+      const p = keeps === 'zoom-in' ? (endless ? round : to) * 1.8 : pan || keeps?.startsWith('pan-') ? 1.8 : (endless ? round : 1 - to) * (keeps === 'zoom-out' ? 1.8 : 1)
       const zoom = 1 + much * p
-      ctx.translate(box.x + box.w / 2, box.y + box.h / 2)
+      const far = pan * (zoom - 1) * 0.5
+      ctx.translate(box.x + box.w / 2 + (keeps === 'pan-left' ? -far : keeps === 'pan-right' ? far : 0) * box.w, box.y + box.h / 2 - (keeps === 'pan-up' ? far : 0) * box.h)
       ctx.scale(zoom, zoom)
       ctx.translate(-box.x - box.w / 2, -box.y - box.h / 2)
     }
@@ -214,7 +237,7 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
         edge.rect(piece.x, piece.y, piece.w, piece.h)
         ctx.clip(edge)
         breathe(ctx, t, piece, 0.08)
-      } else if (part.kind === 'motif' && BLEEDS.includes(part.make ?? '')) breathe(ctx, t, part, 0.06)
+      } else if (part.kind === 'motif' && (BLEEDS.includes(part.make ?? '') || /^(zoom|pan)/.test(keeps ?? ''))) breathe(ctx, t, part, 0.06)
       paint(ctx, piece, fill)
     }
     const away = (e: number): [number, number] => {
@@ -222,7 +245,8 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
       return [(part.x + part.w / 2 > W / 2 ? W - part.x : -part.x - part.w) * (1 - e), 0]
     }
 
-    if (effect === 'still') return (ctx, t) => plain(ctx, t)
+    // The newer movements are worked out for a whole group at once, further down.
+    if (effect === 'still' || MOVES[effect]) return (ctx, t) => plain(ctx, t)
     if (effect === 'wipe') return (ctx, t) => {
       const p = inOut((t - start) / time(1))
       if (p <= 0) return
@@ -243,9 +267,9 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
         const e = out((t - from) / time(0.75))
         if (e <= 0) return
         clip(ctx)
-        if (e < 1) {
+        if (e !== 1) {
           const mask = new Path2D()
-          mask.rect(piece.x - piece.h, piece.y - piece.h * 0.06, piece.w + piece.h * 2, piece.h * 1.12)
+          mask.rect(piece.x - piece.h, piece.y - piece.h * (e > 1 ? 1 : 0.06), piece.w + piece.h * 2, piece.h * (e > 1 ? 2.06 : 1.12))
           ctx.clip(mask)
           ctx.translate(0, (1 - e) * piece.h * 1.15)
         }
@@ -422,7 +446,7 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
       return (ctx, t) => {
         const e = out((t - from) / time(0.45))
         if (e <= 0) return
-        if (e < 1) grow(ctx, piece.x + piece.w / 2, piece.y + piece.h / 2, e, e)
+        if (e !== 1) grow(ctx, piece.x + piece.w / 2, piece.y + piece.h / 2, e, e)
         plain(ctx, t, fillAt(t, 1.35))
       }
     }
@@ -451,7 +475,7 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
       const e = out((t - from) / time(0.7))
       if (e <= 0) return
       // The crop stays put while the piece grows inside it.
-      if (e < 1) {
+      if (e !== 1) {
         clip(ctx)
         if (UPRIGHT.includes(make)) grow(ctx, piece.x, piece.y + piece.h, 1, e)
         else if (FLOORS.includes(make)) grow(ctx, piece.x, piece.y, e, 1)
@@ -472,16 +496,200 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
   }
 
   const surround = scene.ground === 'rgb(36, 80, 224)' || pieces.some((piece) => piece.type === 'rect' && piece.w * piece.h > W * H * 0.5) ? COLOUR.basalt : COLOUR.cobalt
+
+  /** Neighbouring pieces of one part, drawn and moved together. */
+  const runs: { part: ScenePart; from: number; pieces: Piece[] }[] = []
+  pieces.forEach((piece, i) => {
+    const last = runs[runs.length - 1]
+    if (last?.part.id === piece.part) last.pieces.push(piece)
+    else runs.push({ part: partOf.get(piece.part)!, from: i, pieces: [piece] })
+  })
+  const over = (boxes: Box[]): Box => {
+    const [x, y] = [Math.min(...boxes.map((b) => b.x)), Math.min(...boxes.map((b) => b.y))]
+    return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y }
+  }
+  const chance = (n: number) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v) }
+  /** Where each of `n` things comes in the queue. */
+  const queue = (n: number, order: MotionOrder): number[] => {
+    const places = Array.from({ length: n }, (_, i) => i)
+    if (order === 'last') return places.map((i) => n - 1 - i)
+    if (order === 'middle') return places.map((i) => Math.abs(i - (n - 1) / 2) * 2)
+    if (order === 'edges') return places.map((i) => n - 1 - Math.abs(i - (n - 1) / 2) * 2)
+    if (order !== 'random') return places
+    const mixed = places.map((i) => ({ i, r: chance(i + 1) })).sort((a, b) => a.r - b.r)
+    const at = new Array<number>(n)
+    mixed.forEach(({ i }, place) => { at[i] = place })
+    return at
+  }
+
+  type Item = { index: number; letter?: TextPiece }
+  /** Splits a run into the things that move, and works out when each one does. */
+  function unitsOf(run: (typeof runs)[number], effect: MotionEffect, start: number): ((ctx: CanvasRenderingContext2D, t: number) => void) {
+    const { part } = run
+    const spec = effectSpec(effect)!
+    const set = motion.parts[part.id]
+    const words = run.pieces.filter((piece): piece is TextPiece => piece.type === 'text')
+    const wordy = part.kind === 'text' && words.length > 0
+    let by = set?.by ?? (wordy ? spec.by : spec.split) ?? 'part'
+    const letters = words.reduce((sum, word) => sum + word.text.length, 0)
+    if (by === 'letter' && (!wordy || letters > 260 || words.some((word) => word.turn))) by = wordy ? 'word' : 'part'
+    if (by === 'word' && !wordy) by = 'piece'
+    if (by === 'piece' && wordy) by = 'word'
+    const make: { box: Box; line: Box; items: Item[] }[] = []
+    const lineBox = new Map<number, Box>()
+    for (const line of new Set(words.map((word) => word.line))) lineBox.set(line, over(words.filter((word) => word.line === line)))
+    const tall = Math.max(0, ...words.map((word) => word.h))
+    const others: Item[] = []
+    run.pieces.forEach((piece, i) => {
+      const index = run.from + i
+      if (by === 'part' || (wordy && piece.type !== 'text')) return void others.push({ index })
+      if (piece.type === 'text' && wordy) {
+        const line = lineBox.get(piece.line)!
+        if (by === 'letter') {
+          pen.font = piece.font
+          pen.letterSpacing = piece.spacing
+          ;[...piece.text].forEach((c, n) => {
+            const cell = piece.chars?.[n]
+            const x = cell ? cell.x : piece.x + pen.measureText(piece.text.slice(0, n)).width
+            const w = cell ? cell.w : pen.measureText(c).width
+            const box = { x, y: piece.y, w, h: piece.h }
+            make.push({ box, line, items: [{ index, letter: { ...piece, ...box, text: c, chars: cell ? [{ c, x, w }] : undefined } }] })
+          })
+        } else if (by === 'word') make.push({ box: piece, line, items: [{ index }] })
+        else {
+          const same = make.find((unit) => unit.line === line)
+          if (same) same.items.push({ index })
+          else make.push({ box: line, line, items: [{ index }] })
+        }
+      } else if (by === 'piece') make.push({ box: piece, line: piece, items: [{ index }] })
+      else others.push({ index })
+    })
+    if (others.length) {
+      const box = wordy && by !== 'part' ? over(others.map((item) => pieces[item.index])) : { x: part.x, y: part.y, w: part.w, h: part.h }
+      make.unshift({ box, line: box, items: others })
+    }
+    const whole = by === 'part' || !wordy && by !== 'piece'
+    const order = queue(make.length, set?.order ?? spec.order ?? 'first')
+    const most = Math.max(1, ...order)
+    // However many pieces there are, the last one starts within a second and a half or so.
+    const gap = pace(Math.min((spec.gap ?? 0) || (make.length > 1 && set?.gap ? 0.05 : 0), 1.5 / most) * ((set?.gap ?? 100) / 100))
+    const long = Math.max(0.05, pace(spec.time ?? 0.8) * ((set?.time ?? 100) / 100))
+    const curve = easeOf(set?.ease ?? motion.ease ?? spec.ease ?? plan?.ease)
+    const move = MOVES[effect]
+    const units = make.map((item, i) => {
+      const unit: Unit = {
+        box: item.box, line: item.line, part, i, r: chance(i + 3), r2: chance(i * 3 + 5), dir: set?.dir ?? spec.dir ?? 'up',
+        step: wordy ? Math.max(tall * 0.7, Math.min(W, H) * 0.02) : Math.min(W, H) * 0.06, text: wordy, whole, W, H,
+      }
+      const first = pieces[item.items[0].index]
+      return { ...item, unit, first, from: start + order[i] * gap, colour: first.type === 'text' ? first.fill : surround, ch: item.items[0].letter?.text ?? '' }
+    })
+    const ends = start + most * gap + long
+    return (ctx, t) => {
+      if (t < start) return
+      if (t >= ends) return void run.pieces.forEach((piece, i) => { ctx.save(); ctx.globalAlpha *= piece.alpha; draws[run.from + i](ctx, t); ctx.restore() })
+      for (const { unit, items, from, first, colour, ch } of units) {
+        const p = clamp((t - from) / long)
+        if (p <= 0) continue
+        const state = p >= 1 ? {} : move(unit, curve(p), p, ch)
+        ctx.save()
+        // Drawings keep their crop while pieces move inside it.
+        const crop = by === 'piece' && !wordy
+        if (crop) for (const path of first.clips) ctx.clip(path)
+        show(ctx, state, unit.box, items.length > 1 || effect === 'slices' && !wordy, colour, (inner) => {
+          for (const item of items) {
+            inner.save()
+            inner.globalAlpha *= pieces[item.index].alpha
+            if (item.letter) special(inner, item.letter, state)
+            else if (wordy && pieces[item.index].type === 'text') special(inner, pieces[item.index] as TextPiece, state)
+            else draws[item.index](inner, t)
+            inner.restore()
+          }
+        })
+        ctx.restore()
+      }
+    }
+  }
+
+  /** Letters that change shape as well as place. */
+  function special(ctx: CanvasRenderingContext2D, piece: TextPiece, state: State) {
+    for (const path of piece.clips) ctx.clip(path)
+    if (state.glyph) {
+      ctx.font = piece.font
+      ctx.letterSpacing = '0px'
+      const w = ctx.measureText(state.glyph).width
+      return paint(ctx, { ...piece, text: state.glyph, chars: undefined, spacing: '0px', x: piece.x + (piece.w - w) / 2 })
+    }
+    if (state.outline != null && state.outline < 1) {
+      const e = state.outline
+      ctx.font = piece.font
+      ctx.letterSpacing = piece.spacing
+      ctx.strokeStyle = piece.fill
+      ctx.lineWidth = Math.max(1, piece.h * 0.018)
+      ctx.lineJoin = 'miter'
+      ctx.miterLimit = 2
+      const round = piece.h * 4
+      ctx.setLineDash([round * clamp(e * 1.5), round])
+      if (!piece.turn) ctx.strokeText(piece.text, piece.x, piece.base)
+      ctx.setLineDash([])
+      ctx.globalAlpha *= clamp((e - 0.6) / 0.4)
+      return paint(ctx, piece)
+    }
+    if (state.roll != null) {
+      const digit = Number(piece.text)
+      const at = (digit + 10) * Math.max(0, state.roll)
+      const mask = new Path2D()
+      mask.rect(piece.x - piece.w, piece.y - piece.h * 0.02, piece.w * 3, piece.h * 1.04)
+      ctx.clip(mask)
+      for (const k of [Math.floor(at), Math.floor(at) + 1]) {
+        const c = String(((k % 10) + 10) % 10)
+        const drop = (k - at) * piece.h * 1.05
+        paint(ctx, { ...piece, text: c, base: piece.base + drop, y: piece.y + drop, chars: piece.chars ? [{ ...piece.chars[0], c }] : undefined })
+      }
+      return
+    }
+    paint(ctx, piece)
+  }
+
+  const cleared = clears ? CLEAR : 0
+  const touches = (part: ScenePart) => part.x <= 1 || part.y <= 1 || part.x + part.w >= W - 1 || part.y + part.h >= H - 1
+  const groups = runs.map((run, n) => {
+    const { part } = run
+    const { effect, at: start } = timing.get(part.id) ?? { effect: 'still', at: 0 }
+    const set = motion.parts[part.id]
+    const enter = MOVES[effect] ? unitsOf(run, effect, start) : (ctx: CanvasRenderingContext2D, t: number) => run.pieces.forEach((piece, i) => { ctx.save(); ctx.globalAlpha *= piece.alpha; draws[run.from + i](ctx, t); ctx.restore() })
+    const shape = ['motif', 'icon'].includes(part.kind)
+    let keep = set?.keep ?? (part.id === 'page' ? undefined : shape || (part.kind === 'photo' && ['sheen', 'pulse'].includes(motion.keep ?? plan?.keep ?? '')) ? (motion.keep ?? plan?.keep) : undefined)
+    // A shape cropped by the page edge would show a gap if it moved, so it grows instead.
+    if (!set?.keep && touches(part) && ['float', 'sideways', 'sway', 'hop', 'nudge', 'turn'].includes(keep ?? '')) keep = 'pulse'
+    if (/^(none|zoom|pan)/.test(keep ?? '')) keep = undefined
+    const leave = set?.leave ?? (part.id === 'page' || part.kind === 'panel' ? undefined : motion.leave)
+    const exit = leave ? EXITS[leave] : undefined
+    const box = { x: part.x, y: part.y, w: part.w, h: part.h }
+    const many = run.pieces.length > 1
+    const goes = seconds - cleared - 0.65
+    if (!keep && !exit) return enter
+    return (ctx: CanvasRenderingContext2D, t: number) => {
+      const q = exit ? clamp((t - goes) / 0.6) : 0
+      if (q >= 1) return
+      const inner = keep ? kept(keep, box, t, seconds, n % 5, W, H) : undefined
+      const steady = (c: CanvasRenderingContext2D) => (inner ? show(c, inner, box, many, surround, (d) => enter(d, t)) : enter(c, t))
+      if (q > 0) show(ctx, exit!(box, q * q * q, W, H), box, many || Boolean(inner), surround, steady)
+      else steady(ctx)
+    }
+  })
+
   return {
     scene,
     seconds,
     loops: motion.ending === 'loop',
     clears,
+    cut: motion.cut ?? plan?.cut ?? 'slope',
     draw(ctx, t) {
       ctx.save()
       ctx.fillStyle = scene.ground
       if (motion.look === 'window') {
-        const p = inOut((t + 0.25) / time(1.8))
+        const p = both((t + 0.25) / pace(1.8))
         if (p < 1) {
           ctx.fillStyle = surround
           ctx.fillRect(0, 0, W, H)
@@ -499,12 +707,11 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
         }
       }
       ctx.fillRect(0, 0, W, H)
-      pieces.forEach((piece, i) => {
+      for (const group of groups) {
         ctx.save()
-        ctx.globalAlpha = piece.alpha
-        draws[i](ctx, t)
+        group(ctx, t)
         ctx.restore()
-      })
+      }
       ctx.restore()
     },
   }
@@ -512,23 +719,72 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
 
 export const filmLength = (shots: Shot[]) => shots.reduce((sum, shot) => sum + shot.seconds, 0)
 
-/** Draws a run of pages as one film. Each page clears on the logo slope to show the next. */
+/** Draws a run of pages as one film. Each page changes to the next in its own way. */
 export function drawFilm(ctx: CanvasRenderingContext2D, shots: Shot[], at: number, scale: number) {
   const total = filmLength(shots)
   let t = Math.min(Math.max(0, at), total - 1e-4)
   let i = 0
   while (i < shots.length - 1 && t >= shots[i].seconds) t -= shots[i++].seconds
   const shot = shots[i]
+  const { width: W, height: H } = shots[0].scene
+  const page = { x: 0, y: 0, w: W, h: H }
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
   ctx.globalAlpha = 1
-  shot.draw(ctx, t)
+  // Every page is fitted to the first, so a film can hold pages of different shapes.
+  const put = (c: CanvasRenderingContext2D, item: Shot, when: number) => {
+    const { width: w, height: h, ground } = item.scene
+    const k = Math.min(W / w, H / h)
+    c.save()
+    if (w * k < W - 1 || h * k < H - 1 || k !== 1) {
+      c.fillStyle = ground
+      c.fillRect(0, 0, W, H)
+      c.translate((W - w * k) / 2, (H - h * k) / 2)
+      c.scale(k, k)
+      const edge = new Path2D()
+      edge.rect(0, 0, w, h)
+      c.clip(edge)
+    }
+    item.draw(c, when)
+    c.restore()
+  }
   const last = i === shots.length - 1
   const next = last ? (shots[i].loops ? shots[0] : null) : shots[i + 1]
   const left = shot.seconds - t
-  if (next && left < CLEAR && (!last || shots.length > 1 || shot.clears)) {
+  if (!next || left >= CLEAR || (last && shots.length === 1 && !shot.clears) || shot.cut === 'none') return put(ctx, shot, t)
+  const p = both(1 - left / CLEAR)
+  const { cut } = shot
+  const push = { left: [-1, 0], right: [1, 0], up: [0, -1] }[cut]
+  if (push) {
+    const [x, y] = push
     ctx.save()
-    ctx.clip(slope({ x: 0, y: 0, w: shot.scene.width, h: shot.scene.height }, inOut(1 - left / CLEAR)))
-    next.draw(ctx, 0)
+    ctx.translate(x * W * p, y * H * p)
+    put(ctx, shot, t)
     ctx.restore()
+    ctx.save()
+    ctx.translate(-x * W * (1 - p), -y * H * (1 - p))
+    const edge = new Path2D()
+    edge.rect(0, 0, W, H)
+    ctx.clip(edge)
+    put(ctx, next, 0)
+    ctx.restore()
+    return
   }
+  put(ctx, shot, t)
+  ctx.save()
+  if (cut === 'fade' || cut === 'zoom') {
+    if (cut === 'zoom') {
+      ctx.translate(W / 2, H / 2)
+      ctx.scale(0.7 + 0.3 * p, 0.7 + 0.3 * p)
+      ctx.translate(-W / 2, -H / 2)
+    }
+    const layer = onLayer(ctx, (inner) => put(inner, next, 0))
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = p
+    ctx.drawImage(layer, 0, 0)
+  } else {
+    if (cut === 'over') ctx.translate(W * (1 - p), 0)
+    else ctx.clip((OPENINGS[cut] ?? slope)(page, p))
+    put(ctx, next, 0)
+  }
+  ctx.restore()
 }

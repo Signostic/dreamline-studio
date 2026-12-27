@@ -6,6 +6,7 @@ import { useCanvas } from '../lib/canvas'
 import { accentIsOn, COLOUR, ground, ink, mutedInk, windowClip } from '../lib/brand'
 import { fitTitle, titleLines } from '../lib/fit'
 import { formatM2, totalSqm } from '../lib/lots'
+import { colourHex } from '../data/brandKit'
 import { colourForPart, partFill } from '../lib/parts'
 import { hasInfoView, InfoCanvas } from './InfoCanvas'
 import {
@@ -557,7 +558,7 @@ function LotBars(props: CanvasProps) {
       <div style={{ marginTop: gap, display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
         {lots.map((lot, i) => {
           const part = colourForPart(layout, `lot-${i}`)
-          const fill = lot.colour !== 'default' ? (LOT_FILL[lot.colour] ?? COLOUR.paper) : partFill(surface, part, COLOUR.cobalt)
+          const fill = lot.colour !== 'default' ? (LOT_FILL[lot.colour] || colourHex(lot.colour, COLOUR.paper)) : partFill(surface, part, COLOUR.cobalt)
           return (
             <div
               key={lot.id}

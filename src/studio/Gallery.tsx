@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { CATEGORIES, FORMATS, sizeById, sizeFormat, STYLE_FILTERS, templateById, TEMPLATES, TOPICS } from '../data/templates'
+import { PLACES, shortPlace } from '../data/sizes'
 import { downloadBlob } from '../lib/file'
 import { hydrateDoc } from '../lib/layout'
 import { displaySize, makeDoc } from '../lib/pages'
@@ -8,6 +9,7 @@ import { readTemplates, saveTemplate } from '../lib/store'
 import { TemplateCanvas } from '../templates/TemplateCanvas'
 import { drawFilm, makeShot } from '../lib/animate'
 import { normaliseMotion } from '../lib/motion'
+import { motionFor } from '../lib/motionFor'
 import { readScene } from '../lib/scene'
 import type { BrandProfile, Category, FormatId, Motion, MyTemplate, StyleTag, TemplateDef, Topic } from '../types'
 
@@ -27,7 +29,7 @@ export function Gallery({ activeId, mineId, mine, brand, onChoose, onMine, onSav
   mineId?: string
   mine: MyTemplate[]
   brand: BrandProfile
-  onChoose: (id: string) => void
+  onChoose: (id: string, sizeId?: string) => void
   onMine: (item: MyTemplate) => void
   onSave: () => void
   onRemove: (item: MyTemplate) => void
@@ -43,17 +45,24 @@ export function Gallery({ activeId, mineId, mine, brand, onChoose, onMine, onSav
   const [starred, setStarred] = useState(false)
   const [stars, setStars] = useState(loadStars)
   const [filters, setFilters] = useState(false)
+  const [place, setPlace] = useState('all')
+
+  // Layouts drawn for the chosen spot come first, each shown at the size that suits it.
+  const spot = cat === 'all' || cat === 'social' || cat === 'moving' ? PLACES.find((item) => item.id === place) : undefined
+  const sizeFor = (t: TemplateDef) => (spot ? (spot.sizes.includes(t.defaultSize) ? t.defaultSize : spot.sizes.find((id) => t.sizes.some((size) => size.id === id))) : undefined)
 
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const visible = TEMPLATES.filter((t) => {
     if (cat === 'moving' ? !t.motion : cat !== 'all' && t.category !== cat) return false
+    if (spot && !sizeFor(t)) return false
     if (topic !== 'all' && t.topic !== topic) return false
     if (format !== 'all' && !t.sizes.some((size) => sizeFormat(size) === format)) return false
     if (style !== 'all' && !(t.tags ?? []).includes(style)) return false
     if (starred && !stars.includes(t.id)) return false
-    const about = `${t.code} ${t.name} ${t.job} ${t.useFor ?? ''} ${t.category} ${t.topic ?? ''} ${(t.tags ?? []).join(' ')} ${t.motion ? 'animated video' : ''}`.toLowerCase()
+    const about = `${t.code} ${t.name} ${t.job} ${t.useFor ?? ''} ${t.category} ${t.topic ?? ''} ${(t.tags ?? []).join(' ')} ${t.motion ? 'animated video' : ''} ${t.category === 'social' ? PLACES.filter((item) => item.sizes.some((id) => t.sizes.some((size) => size.id === id))).map((item) => item.label).join(' ') : ''}`.toLowerCase()
     return words.every((word) => about.includes(word))
   })
+  if (spot) visible.sort((a, b) => Number(spot.sizes.includes(b.defaultSize)) - Number(spot.sizes.includes(a.defaultSize)))
   const narrowed = format !== 'all' || style !== 'all' || starred
   const star = (id: string) => {
     const next = stars.includes(id) ? stars.filter((item) => item !== id) : [id, ...stars]
@@ -86,12 +95,22 @@ export function Gallery({ activeId, mineId, mine, brand, onChoose, onMine, onSav
           </button>
         </div>
         <div className="cat-row">
-          {[...CATEGORIES, { id: 'moving' as const, label: `Moving ${MOVING_COUNT}` }, { id: 'mine' as const, label: `Mine ${mine.length}` }].map((c) => (
+          {[...CATEGORIES, { id: 'moving' as const, label: `Made for motion ${MOVING_COUNT}` }, { id: 'mine' as const, label: `Mine ${mine.length}` }].map((c) => (
             <button key={c.id} type="button" className={cat === c.id ? 'is-on' : ''} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>
               {c.label}
             </button>
           ))}
         </div>
+        {cat === 'all' || cat === 'social' || cat === 'moving' ? (
+          <select className="topic-select" aria-label="Where it will be posted" value={place} onChange={(e) => setPlace(e.target.value)}>
+            <option value="all">Any social spot</option>
+            {[...new Set(PLACES.map((item) => item.app))].map((app) => (
+              <optgroup key={app} label={app}>
+                {PLACES.filter((item) => item.app === app).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        ) : null}
         {cat !== 'mine' ? (
           <select className="topic-select" aria-label="What the page is for" value={topic} onChange={(e) => setTopic(e.target.value as Topic | 'all')}>
             {TOPICS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
@@ -134,7 +153,7 @@ export function Gallery({ activeId, mineId, mine, brand, onChoose, onMine, onSav
         {cat === 'mine' && mine.length > 0 && !mine.some((item) => words.every((word) => item.name.toLowerCase().includes(word))) ? <p className="hint gallery-empty">None of your layouts match that search.</p> : null}
         {cat !== 'mine' && visible.length === 0 ? <p className="hint gallery-empty">No layouts match. Clear the search or the filters.</p> : null}
         {cat === 'mine' ? null : visible.map((t) => (
-          <GalleryThumb key={t.id} template={t} own={mine.find((item) => item.replaces === t.id)} active={t.id === activeId && !(mineId && !mine.some((item) => item.id === mineId && item.replaces === t.id))} starred={stars.includes(t.id)} brand={brand} onChoose={() => onChoose(t.id)} onStar={() => star(t.id)} />
+          <GalleryThumb key={t.id} template={t} own={mine.find((item) => item.replaces === t.id)} active={t.id === activeId && !(mineId && !mine.some((item) => item.id === mineId && item.replaces === t.id))} starred={stars.includes(t.id)} brand={brand} sizeId={sizeFor(t)} onChoose={() => onChoose(t.id, sizeFor(t))} onStar={() => star(t.id)} />
         ))}
       </div>
     </>
@@ -181,14 +200,14 @@ function useThumbMotion(motion: Partial<Motion> | undefined) {
 const THUMB = { w: 118, h: 118 }
 
 const GalleryThumb = memo(
-  function GalleryThumb({ template, own, mineList, active, starred, brand, onChoose, onStar }: { template: TemplateDef; own?: MyTemplate; mineList?: boolean; active: boolean; starred: boolean; brand: BrandProfile; onChoose: () => void; onStar: () => void }) {
+  function GalleryThumb({ template, own, mineList, active, starred, brand, sizeId, onChoose, onStar }: { sizeId?: string; template: TemplateDef; own?: MyTemplate; mineList?: boolean; active: boolean; starred: boolean; brand: BrandProfile; onChoose: () => void; onStar: () => void }) {
     const ref = useRef<HTMLDivElement>(null)
     const [show, setShow] = useState(false)
-    const motion = own ? own.doc.motion : template.motion
+    const motion = useMemo(() => (own ? own.doc.motion : motionFor(template)), [own, template])
     const { canvas, over, setOver } = useThumbMotion(motion)
     // Built only once the thumbnail comes into view, so a long list opens quickly.
-    const doc = useMemo(() => (show ? own ? hydrateDoc(own.doc) : makeDoc(template.id) : null), [show, template.id, own, brand])
-    const size = doc ? displaySize(doc) : sizeById(template, own?.doc.sizeId ?? template.defaultSize)
+    const doc = useMemo(() => (show ? own ? hydrateDoc(own.doc) : { ...makeDoc(template.id), ...(sizeId ? { sizeId } : {}) } : null), [show, template.id, own, brand, sizeId])
+    const size = doc ? displaySize(doc) : sizeById(template, own?.doc.sizeId ?? sizeId ?? template.defaultSize)
     const scale = Math.min(THUMB.w / size.width, THUMB.h / size.height)
 
     useEffect(() => {
@@ -214,11 +233,12 @@ const GalleryThumb = memo(
               ) : null}
               {motion && over ? <canvas ref={canvas} className="thumb-film" /> : null}
             </span>
-            {motion ? <i className="thumb-moves" aria-label="Moving"><Icon name="play" size={12} /></i> : null}
+            {template.motion && !own ? <i className="thumb-moves" aria-label="Made for motion"><Icon name="play" size={12} /></i> : null}
           </span>
           <strong>
             {own ? !mineList ? <><small>{template.code}</small> {template.name}, yours</> : own.name : <><small>{template.code}</small> {template.name}</>}
           </strong>
+          {shortPlace(size) ? <span className="thumb-place">{shortPlace(size)}</span> : null}
         </button>
         <button type="button" className={`thumb-star${starred ? ' is-on' : ''}`} aria-label={mineList && own ? `Delete ${own.name}` : `Star ${template.name}`} aria-pressed={mineList ? undefined : starred} onClick={onStar}>
           <Icon name={mineList ? 'trash' : 'star'} size={14} />
@@ -226,5 +246,5 @@ const GalleryThumb = memo(
       </div>
     )
   },
-  (a, b) => a.template === b.template && a.own === b.own && a.active === b.active && a.starred === b.starred && a.brand === b.brand,
+  (a, b) => a.template === b.template && a.own === b.own && a.active === b.active && a.starred === b.starred && a.brand === b.brand && a.sizeId === b.sizeId,
 )

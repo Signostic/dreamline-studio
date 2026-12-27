@@ -5,6 +5,7 @@ import { Icon, type IconName } from './components/Icon'
 import { LayoutInspector } from './components/LayoutInspector'
 import { IconButton, Menu } from './components/ui'
 import { EVENING_PHOTOS, photoFromLibrary } from './data/photos'
+import { placesFor, shortPlace } from './data/sizes'
 import { sizeById, templateById, TEMPLATES } from './data/templates'
 import { applyBrandToCopy, loadActiveBrand, saveActiveBrand } from './lib/brandProfile'
 import { addClip, addClips, alignBlocks, clipOf, moveBlocks, orderBlocks, patchBlocks, photoSpaces, removeBlocks, resetBlocks, type Clip } from './lib/blockActions'
@@ -23,8 +24,9 @@ import { splitPartId } from './lib/elements'
 import { exportPdfPages, exportPng, exportPngZip, exportWebp, type SpreadMode } from './lib/export'
 import { makeShot } from './lib/animate'
 import { mergeLayout } from './lib/layout'
-import { EFFECTS, EFFECTS_FOR, normaliseMotion, PLAIN_MOTION } from './lib/motion'
-import { readScene } from './lib/scene'
+import { EFFECT_GROUPS, EFFECT_LIST, normaliseMotion, PLAIN_MOTION } from './lib/motion'
+import { motionFor } from './lib/motionFor'
+import { listParts, readScene, type PartInfo } from './lib/scene'
 import { cloneLots } from './lib/lots'
 import { contentsFrom, controlsFor, displaySize, makeDoc, switchTemplate } from './lib/pages'
 import { purgeElementParts } from './lib/parts'
@@ -50,7 +52,7 @@ import { addItems, alignItems, colourItems, frameItems, sizeItems } from './stud
 import { PartPopover, type PickedPart } from './studio/PartPopover'
 import { PhotoPanel } from './studio/PhotoPanel'
 import { TemplateCanvas } from './templates/TemplateCanvas'
-import type { Block, BrandProfile, CopyStyle, LibraryPhoto, MotionEffect, MyTemplate, PartColour, PhotoState, ReviewNote, SizeSpec, StudioDoc, StudioDocument } from './types'
+import type { Block, BrandProfile, CopyStyle, LibraryPhoto, Motion, MotionEffect, MyTemplate, PartColour, PhotoState, ReviewNote, SizeSpec, StudioDoc, StudioDocument } from './types'
 
 const ComposeDialog = lazy(() => import('./studio/ComposeDialog'))
 const SaveTemplateDialog = lazy(() => import('./studio/SaveTemplateDialog'))
@@ -100,6 +102,7 @@ export default function App() {
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const [saves, setSaves] = useState(0)
+  const [aimed, setAimed] = useState<string[]>([])
   const [film, setFilm] = useState<{ what: 'page' | 'all'; once: boolean; n: number } | null>(null)
   const stopVideo = useRef(false)
   const [guides, setGuides] = useState(false)
@@ -159,6 +162,7 @@ export default function App() {
   useEffect(() => {
     setSelectedCopy([])
     setPicked([])
+    setAimed([])
     setNoteDraft(null)
     setPart(null)
     setSlot(0)
@@ -216,15 +220,16 @@ export default function App() {
     setSheet('inspector')
   }
 
-  function chooseTemplate(id: string) {
+  function chooseTemplate(id: string, sizeId?: string) {
     const own = mine.find((item) => item.replaces === id)
-    if (id === doc.templateId && (!own || doc.mine === own.id)) return
-    setDoc((current) => switchTemplate(current, id, own?.doc), { step: true })
-    const moves = templateById(id).motion && !own
-    setTab(moves ? 'motion' : templateById(id).photoSlots > 0 ? 'photo' : 'copy')
+    const fit = sizeId && templateById(id).sizes.some((item) => item.id === sizeId) ? { sizeId } : {}
+    if (id === doc.templateId && (!own || doc.mine === own.id)) return void (fit.sizeId && fit.sizeId !== doc.sizeId && patch(fit))
+    setDoc((current) => ({ ...switchTemplate(current, id, own?.doc), ...fit }), { step: true })
+    const moves = !own && !(doc.still && !templateById(id).motion)
+    setTab(!own && templateById(id).motion ? 'motion' : templateById(id).photoSlots > 0 ? 'photo' : 'copy')
     setSide(null)
     setSheet(null)
-    // A moving layout shows itself once, unless the computer is set to less motion.
+    // An animated layout shows itself once, unless the computer is set to less motion.
     if (moves && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) setFilm({ what: 'page', once: true, n: file.activeIndex })
     else setFilm(null)
   }
@@ -253,10 +258,11 @@ export default function App() {
     say(`Deleted ${item.name}.`)
   }
 
-  const newPage = (id?: string) => change((d) => addPage(d, makeDoc(id ?? nextTemplate(d))), { step: true })
+  const newPage = (id?: string) => change((d) => addPage(d, { ...makeDoc(id ?? nextTemplate(d)), ...(doc.still ? { motion: undefined, still: true } : {}) }), { step: true })
 
   function pickBlocks(ids: string[]) {
     setPicked(ids)
+    setAimed(ids)
     if (ids.length === 0) return
     setSelectedCopy([])
     setSide(null)
@@ -279,12 +285,28 @@ export default function App() {
     const point = at ?? { x: 50, y: 50 }
     const onPhoto = Boolean(frame) && [[0, 0], [-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]].some(([dx, dy]) =>
       document.elementsFromPoint(frame!.left + ((point.x + dx * w) / 100) * frame!.width, frame!.top + ((point.y + dy * h) / 100) * frame!.height).some((el) => el.closest('.stage .photo-frame, .stage .treated-photo')))
+    // A page has one background, so a new choice takes the place of the last.
+    const old = what.back ? blocks.find((block) => block.kind === 'motif' && block.id.startsWith('x-') && !block.locked && block.x === 0 && block.y === 0 && block.w === 100 && block.h === 100) : undefined
+    if (old) {
+      setDoc(patchBlocks(doc, [old.id], { ...what.block }), { step: true })
+      setPicked([old.id])
+      return setTab('elements')
+    }
     const next = addClip(doc, {
-      block: { id: '', kind: what.kind, x: at ? at.x - w / 2 : (100 - w) / 2, y: at ? at.y - h / 2 : (100 - h) / 2, w, h, on: ground(doc.surface), style: what.kind === 'text' ? 'read-18' : undefined, fill: what.kind === 'panel' ? 'lead' : what.kind === 'text' && onPhoto ? 'dark' : undefined, icon: what.kind === 'icon' ? 'house' : undefined, ...what.block },
+      block: { id: '', kind: what.kind, x: at ? at.x - w / 2 : (100 - w) / 2, y: at ? at.y - h / 2 : (100 - h) / 2, w, h, on: ground(doc.surface), style: what.kind === 'text' ? 'read-18' : undefined, fill: what.kind === 'panel' ? 'lead' : what.kind === 'text' && onPhoto ? 'dark' : undefined, icon: what.kind === 'icon' ? 'house' : undefined, ...(what.back ? { x: 0, y: 0, w: 100, h: 100, fade: 45 } : {}), ...what.block },
       text: what.kind === 'text' ? (what.text ?? 'Your words here') : what.kind === 'qr' ? `https://${doc.copy.web || brand.website || 'dreamline.com.au'}` : what.text,
       photo: what.kind === 'photo' ? (photo ?? photoFromLibrary(library.find((item) => !used.has(item.src)) ?? library[0])) : undefined,
     })
-    setDoc(next.doc, { step: true })
+    setDoc(what.back ? orderBlocks(template, next.doc, size, [next.id], 'back') : next.doc, { step: true })
+    // Behind a photo that fills the page a background cannot be seen, so say so instead of seeming to do nothing.
+    if (what.back && frame) {
+      let hidden = 0
+      for (let i = 0; i < 25; i++) {
+        const [px, py] = [frame.left + frame.width * (0.1 + 0.2 * (i % 5)), frame.top + frame.height * (0.1 + 0.2 * Math.floor(i / 5))]
+        if (document.elementsFromPoint(px, py).some((el) => el.closest('.stage .photo-frame, .stage .treated-photo'))) hidden++
+      }
+      if (hidden > 15) say('The background is behind the photo. Hide the photo, or choose Bring to front to lay it over the top.')
+    }
     setPicked([next.id])
     setSelectedCopy([])
     setSide(null)
@@ -391,7 +413,8 @@ export default function App() {
       }
       const moves: QuickItem[] = doc.motion ? [{ label: 'How it comes in', items: [
         { label: 'Same as the page', on: !doc.motion.parts[block.id]?.effect, run: () => setEffect() },
-        ...(EFFECTS_FOR[block.kind] ?? []).map((id) => ({ label: EFFECTS[id], on: doc.motion!.parts[block.id]?.effect === id, run: () => setEffect(id) })),
+        ...EFFECT_GROUPS.map((group) => ({ label: group, items: EFFECT_LIST.filter((item) => item.group === group && (item.for as string[]).includes(block.kind)).map((item) => ({ label: item.label, on: doc.motion!.parts[block.id]?.effect === item.id, run: () => setEffect(item.id) })) })).filter((group) => group.items.length > 0),
+        { label: 'More settings', run: () => { setAimed(ids); openTab('motion') } },
       ] }, null] : []
       show(ids.length > 1 ? `${ids.length} parts` : KIND_LABELS[block.kind], [
         ...own,
@@ -610,23 +633,56 @@ export default function App() {
   const shotsOf = async (what: 'page' | 'all') => {
     const nodes = boards()
     const chosen = what === 'all' ? file.pages.map((_, i) => i) : [file.activeIndex]
-    const first = displaySize(file.pages[chosen[0]])
-    if (chosen.some((i) => { const own = displaySize(file.pages[i]); return own.width !== first.width || own.height !== first.height })) throw new Error('Pages in one video need the same size. Set the page size at the top of each page.')
-    return Promise.all(chosen.map(async (i) => makeShot(await readScene(nodes[i]), file.pages[i].motion ?? { ...PLAIN_MOTION, look: 'drift', seconds: 3 })))
+    return Promise.all(chosen.map(async (i) => makeShot(await readScene(nodes[i], displaySize(file.pages[i]).width < 1000 ? 2 : 1), file.pages[i].motion ?? { ...PLAIN_MOTION, look: 'drift', seconds: 3 })))
   }
-  const play = (what: 'page' | 'all') => { setPicked([]); setSheet(null); setFilm({ what, once: false, n: Date.now() }) }
-  const saveVideo = (what: 'page' | 'all') => {
+  // Read from the page itself, so every kind of layout can have its parts animated.
+  const [moving, setMoving] = useState<PartInfo[]>([])
+  useEffect(() => {
+    if (tab !== 'motion') return
+    const timer = window.setTimeout(() => {
+      const board = stageRef.current?.querySelector<HTMLElement>('.artboard')
+      if (board) setMoving(listParts(board))
+    }, 60)
+    return () => window.clearTimeout(timer)
+  }, [tab, doc, pageKey])
+  function setMotion(on: boolean, motion?: Motion) {
+    patch(on ? { motion: normaliseMotion(motion ?? motionFor(template)), still: undefined } : { motion: undefined, still: true })
+    if (!on) setFilm(null)
+  }
+  function moveAll(what: 'same' | 'own' | 'still') {
+    change((d) => ({ ...d, pages: d.pages.map((page) => (what === 'still' ? { ...page, motion: undefined, still: true } : { ...page, still: undefined, motion: what === 'own' ? motionFor(templateById(page.templateId)) : { ...doc.motion!, parts: page.pageId === pageId ? doc.motion!.parts : {} } })) }), { step: true })
+    if (what === 'still') setFilm(null)
+    say(what === 'still' ? 'Every page is still.' : what === 'own' ? 'Every page is animated, each in its own way.' : 'Every page moves like this one.')
+  }
+  const play = (what: 'page' | 'all') => { setSheet(null); setFilm({ what, once: false, n: Date.now() }) }
+  const saveMoving = (kind: 'mp4' | 'gif' | 'web', what: 'page' | 'all') => {
     stopVideo.current = false
     setFilm(null)
+    const name = what === 'all' ? fileName : pageName
+    const progress = (label: string) => (share: number) => setStatus(`${label}, ${Math.round(share * 100)}%`)
+    const stopped = () => stopVideo.current
+    if (kind === 'web') {
+      return void runExport('Making the web page…', 'Web page saved. Open it in any browser, or put it on a website.', async () => {
+        const [{ makeWebPage }, nodes] = await Promise.all([import('./lib/webPage'), boards()])
+        const chosen = what === 'all' ? file.pages.map((_, i) => i) : [file.activeIndex]
+        downloadBlob(await makeWebPage(chosen.map((i) => ({ node: nodes[i], motion: file.pages[i].motion })), what === 'all' ? file.name : template.name, progress('Making the web page')), `${name}.html`)
+      })
+    }
+    if (kind === 'gif') {
+      return void runExport('Making the GIF…', 'GIF saved. Place it in an email like any picture.', async () => {
+        const [{ makeGif }, shots] = await Promise.all([import('./lib/gif'), shotsOf(what)])
+        downloadBlob(await makeGif(shots, progress('Making the GIF'), stopped), `${name}.gif`)
+      })
+    }
     void runExport('Making the video…', 'Video saved.', async () => {
       const [{ makeVideo }, shots] = await Promise.all([import('./lib/video'), shotsOf(what)])
-      const video = await makeVideo(shots, (share) => setStatus(`Making the video, ${Math.round(share * 100)}%`), () => stopVideo.current)
-      downloadBlob(video.blob, `${what === 'all' ? fileName : pageName}.${video.type}`)
+      const video = await makeVideo(shots, progress('Making the video'), stopped)
+      downloadBlob(video.blob, `${name}.${video.type}`)
     })
   }
 
   const actions: ExportActions = {
-    video: file.pages.some((page) => page.motion) ? saveVideo : undefined,
+    moving: file.pages.some((page) => page.motion) ? saveMoving : undefined,
     page: (kind) =>
       void runExport(`Exporting ${kind.toUpperCase()}…`, kind === 'pdf' ? 'PDF saved at the page size.' : 'Image saved at double size.', async () => {
         const node = boards()[file.activeIndex]
@@ -734,7 +790,9 @@ export default function App() {
       { label: 'Export print PDF', hint: 'Bleed and crop marks', run: () => actions.pdf(true) },
       { label: 'Export PNG', hint: 'This page', run: () => actions.page('png') },
       { label: 'Export PNG in every size', hint: 'This page', run: actions.sizes },
-      ...(size.medium === 'social' ? [{ label: 'Play this page', hint: 'Motion', run: () => { if (!doc.motion) patch({ motion: PLAIN_MOTION }); play('page') } }, { label: 'Save this page as a video', hint: 'MP4', run: () => { if (doc.motion) saveVideo('page'); else openTab('motion') } }] : []),
+      { label: 'Play this page', hint: 'Motion', run: () => { if (!doc.motion) setMotion(true); play('page') } },
+      { label: doc.motion ? 'Make this page still' : 'Animate this page', hint: 'Motion', run: () => setMotion(!doc.motion) },
+      ...(doc.motion ? [{ label: 'Save this page as a video', hint: 'MP4', run: () => saveMoving('mp4', 'page') }, { label: 'Save this page for email', hint: 'GIF', run: () => saveMoving('gif', 'page') }, { label: 'Save as an animated web page', hint: 'HTML', run: () => saveMoving('web', 'all') }] : []),
       { label: 'Export Word', hint: 'Editable text', run: () => actions.word('editable') },
       { label: 'Save document', hint: 'Ctrl S', run: () => void save() },
       { label: 'New document', hint: 'Undo brings this one back', run: () => openDocument(emptyDocument(makeDoc('S01'))) },
@@ -762,9 +820,9 @@ export default function App() {
     { label: 'PNG', hint: 'Double size', run: () => actions.page('png') },
     { label: 'WebP', hint: 'Smaller file', run: () => actions.page('webp') },
     { label: 'PNG in every size', hint: `${template.sizes.length}`, run: actions.sizes },
-    ...(doc.motion ? [{ label: 'Video', hint: 'MP4', run: () => saveVideo('page') }] : []),
+    ...(doc.motion ? [{ label: 'Video', hint: 'MP4', run: () => saveMoving('mp4', 'page') }, { label: 'Animated picture for email', hint: 'GIF', run: () => saveMoving('gif', 'page') }] : []),
     { heading: 'Whole document' },
-    ...(doc.motion && file.pages.length > 1 ? [{ label: 'Video of all pages', hint: 'MP4', run: () => saveVideo('all') }] : []),
+    ...(file.pages.some((page) => page.motion) ? [{ label: 'Animated web page', hint: 'HTML', run: () => saveMoving('web', 'all') }, ...(file.pages.length > 1 ? [{ label: 'Video of all pages', hint: 'MP4', run: () => saveMoving('mp4', 'all') }] : [])] : []),
     { label: 'PDF', run: () => actions.pdf(false) },
     { label: 'Print PDF', hint: 'Bleed and marks', run: () => actions.pdf(true) },
     { label: 'Word', hint: 'Editable text', run: () => actions.word('editable') },
@@ -811,6 +869,7 @@ export default function App() {
           <select aria-label="Page size" value={doc.sizeId} onChange={(e) => patch({ sizeId: e.target.value })}>
             {template.sizes.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
+          {placesFor(size) ? <span className="place-note" title={`For ${placesFor(size)}`}>{shortPlace(size)}</span> : null}
           <Menu quiet label="Add" icon="plus" className="add-menu" items={[
             { label: 'Copy', run: () => addPart({ kind: 'text' }) },
             { label: 'Photo', run: () => addPart({ kind: 'photo' }) },
@@ -821,6 +880,10 @@ export default function App() {
             { heading: 'Layouts' },
             { label: 'Save this page as my layout', run: () => setDialog('template') },
           ]} />
+          <div className="segmented still-switch" role="group" aria-label="This page">
+            <button type="button" className={doc.motion ? '' : 'is-on'} aria-pressed={!doc.motion} onClick={() => setMotion(false)}>Still</button>
+            <button type="button" className={doc.motion ? 'is-on' : ''} aria-pressed={Boolean(doc.motion)} onClick={() => { if (!doc.motion) { setMotion(true); play('page') } }}>Animated</button>
+          </div>
           {doc.motion ? (
             <button type="button" className={`ghost play-button${film ? ' is-on' : ''}`} onClick={() => (film ? setFilm(null) : play('page'))}>
               <Icon name={film ? 'pause' : 'play'} />
@@ -875,20 +938,23 @@ export default function App() {
                   if (ids.length === 0) return
                   setPicked([])
                   setSide(null)
-                  setTab('copy')
+                  if (tab === 'motion' && doc.motion) setAimed(ids.map((id) => `copy-${id}`))
+                  else setTab('copy')
                 }}
                 onCopyStyles={(copyStyles) => patchLayout({ copyStyles })}
                 onSelectPart={selectPart}
                 onSelectElement={(selectedElementId) => {
                   patchLayout({ selectedElementId })
                   setSide(null)
-                  setTab('elements')
+                  if (tab === 'motion' && doc.motion) setAimed(selectedElementId ? [selectedElementId] : [])
+                  else setTab('elements')
                 }}
                 onMoveElement={(id, x, y) => patchLayout({ selectedElementId: id, elements: doc.layout.elements.map((layer) => (layer.id === id ? { ...layer, x, y } : layer)) })}
                 onSelectPhoto={(index) => {
                   setSlot(index)
                   setSide(null)
-                  setTab('photo')
+                  if (tab === 'motion' && doc.motion) setAimed([`photo-${index + 1}`])
+                  else setTab('photo')
                 }}
                 blockHandlers={{
                   picked,
@@ -1012,7 +1078,7 @@ export default function App() {
               onStatus={say}
             />
           ) : tab === 'motion' ? (
-            <MotionPanel motion={doc.motion} picked={pickedBlocks} social={size.medium === 'social'} pageCount={file.pages.length} busy={busy} onMotion={(motion) => { patch({ motion }); if (!motion) setFilm(null) }} onPlay={play} onSave={saveVideo} onStop={() => { stopVideo.current = true }} />
+            <MotionPanel motion={doc.motion} parts={moving} aimed={aimed} pageCount={file.pages.length} movingCount={file.pages.filter((page) => page.motion).length} busy={busy} onAim={(ids) => { setAimed(ids); setPicked(ids.filter((id) => blocks.some((block) => block.id === id))) }} onMotion={setMotion} onAll={moveAll} onPlay={play} onSave={saveMoving} onStop={() => { stopVideo.current = true }} />
           ) : (
             <ExportPanel
               document={file}

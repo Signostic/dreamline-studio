@@ -1,3 +1,4 @@
+import { ColourPicker, ColourSelect } from './BrandPickers'
 import { useState } from 'react'
 import { Accordion } from './ui'
 import { Icon } from './Icon'
@@ -42,7 +43,6 @@ import {
   defaultPartStyle,
   mirrorForPart,
   partsForKind,
-  PART_COLOURS,
   PART_STYLES,
   purgeElementParts,
   styleForPart,
@@ -57,7 +57,6 @@ import type {
   FactDirection,
   LayoutState,
   LibraryPhoto,
-  LotColour,
   LotStyle,
   PartColour,
   PhotoFollow,
@@ -338,22 +337,8 @@ export function ElementsInspector({
       </div>
     )
     const swatches = (key: 'quoteColour' | 'datumNumberColour' | 'barNumberColour' | 'axisLabelColour' | 'treatmentColour', label: string) => (
-      <div className="field" data-control={label}>
-        <span className="label with-reset">
-          {label} {back(label, key)}
-        </span>
-        <div className="swatch-row">
-          {PART_COLOURS.map((swatch) => (
-            <button
-              key={swatch.id}
-              type="button"
-              title={swatch.label}
-              className={settings[key] === swatch.id ? 'is-on' : ''}
-              style={{ background: swatch.hex || '#8D949D' }}
-              onClick={() => updateSettings(item, { [key]: swatch.id as PartColour })}
-            />
-          ))}
-        </div>
+      <div data-control={label}>
+        <ColourPicker label={label} aside={back(label, key)} value={settings[key] === 'default' ? undefined : settings[key]} onChange={(colour) => updateSettings(item, { [key]: (colour ?? 'default') as PartColour })} />
       </div>
     )
     /** Length and place of an accent line on its edge. The three buttons are the usual spots. */
@@ -704,22 +689,15 @@ export function ElementsInspector({
                                   onLayout({ lots })
                                 }}
                               />
-                              <select
-                                value={lot.colour === 'accent' ? 'coral' : lot.colour === 'mist' ? 'paper' : lot.colour}
-                                aria-label={`Lot ${i + 1} colour`}
-                                onChange={(e) => {
+                              <ColourSelect
+                                value={lot.colour === 'accent' ? 'coral' : lot.colour === 'default' ? undefined : lot.colour}
+                                label={`Lot ${i + 1} colour`}
+                                onChange={(colour) => {
                                   const lots = cloneLots(doc.layout.lots)
-                                  lots[i] = { ...lots[i], colour: e.target.value as LotColour }
+                                  lots[i] = { ...lots[i], colour: colour ?? 'default' }
                                   onLayout({ lots })
                                 }}
-                              >
-                                <option value="default">Default</option>
-                                <option value="cobalt">Cobalt</option>
-                                <option value="coral">Deep coral</option>
-                                <option value="lamp">Lamp</option>
-                                <option value="basalt">Basalt</option>
-                                <option value="paper">Paper</option>
-                              </select>
+                                />
                             </div>
                           ))}
                         </>
@@ -1210,23 +1188,11 @@ export function ElementsInspector({
                                   </button>
                                 ))}
                               </div>
-                              <div className="swatch-row">
-                                {PART_COLOURS.map((swatch) => (
-                                  <button
-                                    key={swatch.id}
-                                    type="button"
-                                    title={swatch.label}
-                                    className={colourForPart(doc.layout, partId) === swatch.id ? 'is-on' : ''}
-                                    style={{ background: swatch.hex || '#8D949D' }}
-                                    onClick={() =>
-                                      onLayout({
-                                        partColours: { ...doc.layout.partColours, [partId]: swatch.id },
-                                        selectedPart: partId,
-                                      })
-                                    }
-                                  />
-                                ))}
-                              </div>
+                              <ColourPicker
+                                label="Colour"
+                                value={colourForPart(doc.layout, partId) === 'default' ? undefined : colourForPart(doc.layout, partId)}
+                                onChange={(colour) => onLayout({ partColours: { ...doc.layout.partColours, [partId]: colour ?? 'default' }, selectedPart: partId })}
+                              />
                               {styleForPart(doc.layout, partId, defaultPartStyle(localId)) === 'striped' ? (
                                 <div className="toggle-row">
                                   <button

@@ -1,3 +1,4 @@
+import { colourHex, inkFor } from '../data/brandKit'
 import { COLOUR, isLight } from './brand'
 import { withoutElement } from './partMaps'
 import { fyLabel, fyList, settingsOf } from './elementSettings'
@@ -9,15 +10,6 @@ import type {
   StageState,
   Surface,
 } from '../types'
-
-export const PART_COLOURS: { id: PartColour; label: string; hex: string }[] = [
-  { id: 'default', label: 'Auto', hex: '' },
-  { id: 'cobalt', label: 'Cobalt', hex: COLOUR.cobalt },
-  { id: 'coral', label: 'Deep coral', hex: COLOUR.coral },
-  { id: 'lamp', label: 'Lamp', hex: COLOUR.lamp },
-  { id: 'basalt', label: 'Basalt', hex: COLOUR.basalt },
-  { id: 'paper', label: 'Paper', hex: COLOUR.paper },
-]
 
 export const PART_STYLES: { id: PartStyle; label: string }[] = [
   { id: 'solid', label: 'Solid' },
@@ -41,7 +33,7 @@ export function partFill(
   if (colour === 'lamp') return COLOUR.lamp
   if (colour === 'basalt') return COLOUR.basalt
   if (colour === 'paper') return COLOUR.paper
-  return fallback
+  return colourHex(colour) || fallback
 }
 
 export function defaultPartFill(surface: Surface): string {
@@ -52,7 +44,8 @@ export function inkOnFill(fill: string): string {
   if (fill === COLOUR.paper || fill === COLOUR.mist || fill === COLOUR.lamp || fill === COLOUR.white) {
     return COLOUR.basalt
   }
-  return COLOUR.white
+  if (fill === COLOUR.basalt || fill === COLOUR.cobalt || fill === COLOUR.coral) return COLOUR.white
+  return inkFor(fill)
 }
 
 export function buildingWindowId(bay: number, floor: number, bays: number): string {

@@ -518,7 +518,7 @@ function Chart(props: CanvasProps) {
   const family = template.recipe!.family
   const points = parseSeries(m.text('data'))
   const social = size.medium === 'social'
-  const lead = doc.layout.accentIndex > 0 && doc.layout.accentIndex <= points.length ? doc.layout.accentIndex - 1 : undefined
+  const lead = doc.layout.accentIndex > 0 ? Math.min(doc.layout.accentIndex, points.length) - 1 : undefined
   const beside = m.wide
   const headW = beside ? 0.34 : 1
   const chartW = beside ? m.inner * (1 - headW) - m.gap * 1.5 : m.inner

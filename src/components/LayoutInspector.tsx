@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { SURFACE_LABELS } from '../lib/brand'
 import { Accordion, Range, Segmented } from './ui'
 import { cloneLots, formatM2, makeLots, totalSqm } from '../lib/lots'
+import { parseSeries } from '../lib/series'
 import { SLOT_LABELS, SLOT_LAYOUT_KEY, slotsPresent } from '../lib/slots'
 import type {
   AccentChoice,
@@ -42,6 +43,7 @@ export function LayoutInspector({
   })
   const toggle = (key: string) => setOpen((current) => ({ ...current, [key]: !current[key] }))
   const showLots = lotTemplate || doc.layout.elements.some((item) => item.kind === 'lot-grid')
+  const entries = Math.max(1, parseSeries(doc.copy.data ?? '').length)
   const showPhoto =
     template.photoSlots > 0 ||
     controls.includes('mask') ||
@@ -81,10 +83,10 @@ export function LayoutInspector({
         ) : null}
         {controls.includes('leadMark') ? (
           <Range
-            label={doc.layout.accentIndex > 0 ? `Highlight entry ${doc.layout.accentIndex}` : 'Highlight chosen for you'}
+            label={doc.layout.accentIndex > 0 ? `Highlight entry ${Math.min(doc.layout.accentIndex, entries)} of ${entries}` : 'Highlight chosen for you'}
             min={0}
-            max={8}
-            value={doc.layout.accentIndex}
+            max={entries}
+            value={Math.min(doc.layout.accentIndex, entries)}
             onChange={(n) => onLayout({ accentIndex: n })}
           />
         ) : null}

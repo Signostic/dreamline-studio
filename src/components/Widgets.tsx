@@ -314,7 +314,7 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
       const cells = parseTable(text)
       const cols = cells[0]?.length ?? 1
       const size = Math.max(floor, Math.min(label * 1.15, h / (cells.length * 2.5), w / (cols * 9)))
-      const at = id === 'compare' ? pick(cols, 1) : lead - 1
+      const at = id === 'compare' ? Math.min(lead || 1, Math.max(1, cols - 1)) : lead > 0 ? Math.min(lead, cells.length - 1) : -1
       return (
         <div style={{ ...base, display: 'flex', flexDirection: 'column' }}>
           {cells.map((row, r) => (

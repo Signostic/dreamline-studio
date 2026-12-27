@@ -16,10 +16,12 @@ const settle = (n: number) => 1 - (1 - clamp(n)) ** 4
 const both = (n: number) => { const p = clamp(n); return p < 0.5 ? 8 * p ** 4 : 1 - 8 * (1 - p) ** 4 }
 const PACE = { calm: 1.4, steady: 1, quick: 0.68 }
 
-const UPRIGHT = ['skyline', 'steps', 'street', 'louvres', 'streetscape', 'terraces', 'battens', 'timber']
-const FLOORS = ['storeys', 'corner', 'towers', 'apartments', 'section', 'elevation', 'scaffold', 'steel', 'crane', 'brick', 'facade', 'exploded']
-const BANDS = ['balconies', 'blades', 'horizon', 'wood']
-const OPENS = ['window', 'shadow', 'pair', 'door']
+/** Models are put together piece by piece, in the order they were painted, so nothing shows through. */
+const MODELS = ['door', 'terraces', 'streetscape', 'skyline', 'balconies', 'section', 'elevation', 'street', 'plan', 'masterplan', 'blocks', 'wood', 'slab']
+const UPRIGHT = ['steps', 'louvres', 'battens', 'timber']
+const FLOORS = ['storeys', 'corner', 'towers', 'apartments', 'scaffold', 'steel', 'crane', 'brick', 'facade', 'exploded']
+const BANDS = ['blades', 'horizon']
+const OPENS = ['window', 'shadow', 'pair']
 const BLEEDS = ['parcels', 'pattern', 'blocks', 'lights', 'contours', 'logos', 'logoweave', 'wood', 'slab', 'rings', 'herringbone', 'battens', 'brick', 'concrete', 'rebar', 'terrazzo', 'hexes', 'folds', 'facade', 'grid', 'blades', 'city', 'masterplan']
 const SIDEWAYS = ['columns', 'split', 'line', 'slope']
 
@@ -448,6 +450,19 @@ export function makeShot(scene: Scene, motion: Motion): Shot {
         if (e <= 0) return
         if (e !== 1) grow(ctx, piece.x + piece.w / 2, piece.y + piece.h / 2, e, e)
         plain(ctx, t, fillAt(t, 1.35))
+      }
+    }
+    if (MODELS.includes(make)) {
+      const from = start + time((index / paths) * 1.1)
+      const lift = Math.min(part.w, part.h) * (BLEEDS.includes(make) ? 0.012 : 0.05)
+      return (ctx, t) => {
+        const e = out((t - from) / time(0.55))
+        if (e <= 0) return
+        if (e < 1) {
+          ctx.globalAlpha *= Math.min(1, e * 1.6)
+          ctx.translate(0, -lift * (1 - e))
+        }
+        plain(ctx, t, fillAt(t, 1.7))
       }
     }
     if (OPENS.includes(make)) {

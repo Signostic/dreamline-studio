@@ -1,9 +1,11 @@
+import { stagesShown } from '../lib/lists'
+import { both, chosenLead, leadItem } from '../lib/leads'
 import type { ReactNode } from 'react'
 import { BarRows, LineChart, ShareStack } from '../components/Charts'
 import { HeroNumber } from '../components/HeroNumber'
 import { LotMark, ProgressLot } from '../components/Marks'
 import { accentIsOn, COLOUR, ground, ink, mutedInk, windowClip } from '../lib/brand'
-import { fitLines, fitTitle } from '../lib/fit'
+import { countLines, fitLines, fitTitle } from '../lib/fit'
 import { pairs, parseSeries, parseTable } from '../lib/series'
 import {
   Body,
@@ -114,6 +116,15 @@ function Note({ props, children, copyKey }: { props: CanvasProps; children: stri
   )
 }
 
+/** Type gets smaller, a little at a time, until every row fits the room there is. */
+function rowScale(rows: { text: string; width: number; size: number; heading?: boolean }[][], room: number, space: number): number {
+  for (let k = 1; k > 0.5; k -= 0.04) {
+    const height = rows.reduce((sum, cells) => sum + space * 2 * k + Math.max(...cells.map((cell) => countLines(cell.text, cell.width, cell.size * k, Boolean(cell.heading)) * cell.size * k * (cell.heading ? 1.05 : 1.45))), 0)
+    if (height <= room) return k
+  }
+  return 0.5
+}
+
 function FigureGrid(props: CanvasProps) {
   const { doc, size, template } = props
   const m = metrics(props)
@@ -121,11 +132,12 @@ function FigureGrid(props: CanvasProps) {
   const count = layout.figureCount || template.recipe?.figures || 4
   const note = m.text('note')
   const noteBeside = Boolean(note) && m.wide
-  const cols = m.wide ? Math.min(4, count) : count === 1 ? 1 : 2
+  const cols = m.wide ? (count > 8 ? Math.ceil(count / 3) : count === 5 || count === 6 ? 3 : Math.min(4, count)) : count === 1 ? 1 : count > 8 ? 3 : 2
   const area = noteBeside ? m.inner * 0.74 - m.gap : m.inner
   const cell = (area - m.gap * (cols - 1)) / cols
   const values = Array.from({ length: count }, (_, i) => m.text(`f${i + 1}`))
   const rows = Math.ceil(count / cols)
+  const top = chosenLead(layout.accentIndex, count)
   const figure = fitLines(values, cell, Math.min(typeSize(size, 190, 110), (m.innerH * 0.66) / rows / 1.9))
   return (
     <Page size={size} surface={m.surface} report={m.report}>
@@ -133,7 +145,7 @@ function FigureGrid(props: CanvasProps) {
       <div style={{ display: 'flex', gap: m.gap, flex: rows === 1 ? '0 0 auto' : 1, minHeight: rows === 1 ? '46%' : 0, marginTop: rows === 1 ? 'auto' : m.gap * 2 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridAutoRows: 'minmax(0, 1fr)', columnGap: m.gap }}>
           {values.map((value, i) => (
-            <div key={i} style={{ minWidth: 0, borderTop: `1px solid ${hairline(m.surface)}`, paddingTop: m.gap * 0.8 }}>
+            <div key={i} {...leadItem(i, top)} style={{ minWidth: 0, borderTop: `1px solid ${hairline(m.surface)}`, paddingTop: m.gap * 0.8 }}>
               <HeroNumber
                 value={value}
                 unit={m.text(`f${i + 1}line`)}
@@ -141,8 +153,8 @@ function FigureGrid(props: CanvasProps) {
                 surface={m.surface}
                 size={figure}
                 width={cell}
-                colour={i === 0 && layout.giantColour === 'auto' ? undefined : layout.giantColour}
-                lead={i === 0}
+                colour={i === top && layout.giantColour === 'auto' ? undefined : layout.giantColour}
+                lead={i === top}
                 copyKey={`f${i + 1}`}
                 unitKey={`f${i + 1}line`}
               />
@@ -213,7 +225,9 @@ function Stat(props: CanvasProps) {
   )
 }
 
-function Row({ m, name, nameKey, text, textKey, props, lead, children }: {
+function Row({ m, i, k = 1, name, nameKey, text, textKey, props, lead, children }: {
+  i: number
+  k?: number
   m: ReturnType<typeof metrics>
   name: string
   nameKey: string
@@ -225,13 +239,13 @@ function Row({ m, name, nameKey, text, textKey, props, lead, children }: {
 }) {
   const { size } = props
   return (
-    <div style={{ flex: '1 1 auto', borderTop: `1px solid ${hairline(m.surface)}`, padding: `${m.gap * 0.8}px 0`, display: 'flex', gap: m.gap, minHeight: 0 }}>
+    <div {...leadItem(i, -1)} style={{ flex: '1 1 auto', borderTop: `1px solid ${hairline(m.surface)}`, padding: `${m.gap * 0.8 * k}px 0`, display: 'flex', gap: m.gap, minHeight: 0 }}>
       {lead}
-      <div style={{ flex: '0 0 34%', minWidth: 0 }}>
-        <Title size={typeSize(size, 42, 22)} color={m.colour} copyKey={nameKey}>{name}</Title>
+      <div data-tone={both(leadColour(m.surface), m.colour)} style={{ flex: '0 0 34%', minWidth: 0 }}>
+        <Title size={typeSize(size, 42, 22) * k} color={m.colour} copyKey={nameKey}>{name}</Title>
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <Body size={typeSize(size, 30, 14)} color={m.colour} copyKey={textKey}>{text}</Body>
+        <Body size={typeSize(size, 30, 14) * Math.max(0.72, k)} color={m.colour} copyKey={textKey}>{text}</Body>
         {children}
       </div>
     </div>
@@ -241,12 +255,16 @@ function Row({ m, name, nameKey, text, textKey, props, lead, children }: {
 function CompareRows(props: CanvasProps) {
   const { doc, size } = props
   const m = metrics(props)
+  const k = rowScale(Array.from({ length: doc.layout.rowCount }, (_, i) => [
+    { text: m.text(`c${i + 1}name`), width: m.inner * 0.33, size: typeSize(size, 42, 22), heading: true },
+    { text: m.text(`c${i + 1}text`), width: m.inner * 0.62, size: typeSize(size, 30, 14) },
+  ]), m.innerH * 0.66 - m.gap * 2, m.gap * 0.8)
   return (
     <Page size={size} surface={m.surface} report={m.report}>
       <Heading props={props} />
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', marginTop: m.gap * 2, minHeight: 0 }}>
         {Array.from({ length: doc.layout.rowCount }, (_, i) => (
-          <Row key={i} m={m} props={props} name={m.text(`c${i + 1}name`)} nameKey={`c${i + 1}name`} text={m.text(`c${i + 1}text`)} textKey={`c${i + 1}text`} />
+          <Row key={i} i={i} k={k} m={m} props={props} name={m.text(`c${i + 1}name`)} nameKey={`c${i + 1}name`} text={m.text(`c${i + 1}text`)} textKey={`c${i + 1}text`} />
         ))}
       </div>
       <Rule surface={m.surface} />
@@ -262,6 +280,14 @@ function Projects(props: CanvasProps) {
   const pipeline = template.recipe?.family === 'pipeline'
   const photo = layout.photoOn && template.photoSlots > 0
   const list = Array.from({ length: layout.projectCount }, (_, i) => i + 1)
+  const across = m.wide ? (list.length > 4 ? Math.ceil(list.length / 2) : list.length) : 2
+  const [nameSize, textSize] = pipeline ? [typeSize(size, 42, 22), typeSize(size, 30, 14)] : [typeSize(size, 38, 20), typeSize(size, 28, 12.5)]
+  const room = m.innerH * (photo ? 0.42 : 0.74) - m.gap * 2
+  const wide = (m.inner - m.gap * (across - 1)) / across
+  // Cards sit in even rows, so the tallest card sets the size for them all.
+  const k = pipeline
+    ? rowScale(list.map((n) => [{ text: m.text(`p${n}name`), width: m.inner * 0.3, size: nameSize, heading: true }, { text: `${m.text(`p${n}facts`)}\n${m.text(`p${n}credit`)}`, width: m.inner * 0.5, size: textSize }]), room, m.gap * 0.8)
+    : Math.min(...list.map((n) => rowScale([[{ text: m.text(`p${n}name`), width: wide, size: nameSize, heading: true }], [{ text: m.text(`p${n}facts`), width: wide, size: textSize }]], room / Math.ceil(list.length / across) - m.gap * 1.6, 3)))
   return (
     <Page size={size} surface={m.surface} report={m.report} style={photo ? { paddingTop: 0 } : undefined}>
       {photo ? (
@@ -273,9 +299,11 @@ function Projects(props: CanvasProps) {
           {list.map((n) => (
             <Row
               key={n}
+              i={n - 1}
+              k={k}
               m={m}
               props={props}
-              lead={<LotMark surface={m.surface} style={{ width: 72, height: 64, flex: '0 0 auto' }} />}
+              lead={<LotMark surface={m.surface} style={{ width: 72 * k, height: 64 * k, flex: '0 0 auto' }} />}
               name={m.text(`p${n}name`)}
               nameKey={`p${n}name`}
               text={m.text(`p${n}facts`)}
@@ -286,11 +314,11 @@ function Projects(props: CanvasProps) {
           ))}
         </div>
       ) : (
-        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: `repeat(${m.wide ? Math.min(4, list.length) : 2}, minmax(0, 1fr))`, gridAutoRows: 'minmax(0, 1fr)', gap: m.gap, marginTop: m.gap * 1.4, minHeight: 0 }}>
+        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))`, gridAutoRows: 'minmax(0, 1fr)', gap: m.gap, marginTop: m.gap * 1.4, minHeight: 0 }}>
           {list.map((n) => (
-            <div key={n} style={{ borderTop: `1px solid ${hairline(m.surface)}`, paddingTop: m.gap * 0.6, minWidth: 0 }}>
-              <Title size={typeSize(size, 38, 20)} color={m.colour} copyKey={`p${n}name`}>{m.text(`p${n}name`)}</Title>
-              <Body size={typeSize(size, 28, 12.5)} color={m.colour} copyKey={`p${n}facts`} style={{ marginTop: 10 }}>{m.text(`p${n}facts`)}</Body>
+            <div key={n} {...leadItem(n - 1, -1)} data-rule={`${both(leadColour(m.surface), hairline(m.surface))}|4|1`} style={{ borderTop: `1px solid ${hairline(m.surface)}`, paddingTop: m.gap * 0.6, minWidth: 0 }}>
+              <Title size={nameSize * k} color={m.colour} copyKey={`p${n}name`}>{m.text(`p${n}name`)}</Title>
+              <Body size={textSize * Math.max(0.76, k)} color={m.colour} copyKey={`p${n}facts`} style={{ marginTop: 10 }}>{m.text(`p${n}facts`)}</Body>
             </div>
           ))}
         </div>
@@ -305,8 +333,18 @@ function Columns(props: CanvasProps) {
   const { layout } = doc
   const n = layout.columns || template.recipe?.columns || 3
   const stacked = !m.wide && n >= 3
+  const top = chosenLead(layout.accentIndex, n)
   const photo = template.photoSlots > 0 && layout.photoOn
   const extra = m.text('projects')
+  // More than four columns go on two rows.
+  const across = n > 4 ? Math.ceil(n / 2) : n
+  const wide = (m.inner - m.gap * (across - 1)) / across
+  const room = m.innerH * (photo ? 0.4 : 0.62) - (extra ? m.gap * 4 : 0)
+  const [nameSize, textSize] = stacked ? [typeSize(size, 42, 22), typeSize(size, 30, 14)] : [typeSize(size, 42, size.width > 1300 ? 32 : n < 3 ? 28 : 24), typeSize(size, 30, size.width > 1300 || n < 3 ? 17 : 14)]
+  const items = Array.from({ length: n }, (_, i) => [m.text(`c${i + 1}name`), m.text(`c${i + 1}text`)])
+  const k = stacked
+    ? rowScale(items.map(([name, text]) => [{ text: name, width: m.inner * 0.33, size: nameSize, heading: true }, { text, width: m.inner * 0.62, size: textSize }]), room, m.gap * 0.8)
+    : n <= 4 && !size.scale ? 1 : Math.min(...items.map(([name, text]) => rowScale([[{ text: name, width: wide, size: nameSize, heading: true }], [{ text, width: wide, size: textSize }]], room / (n > 4 ? 2 : 1) - m.gap, 6)))
   return (
     <Page size={size} surface={m.surface} report={m.report} style={photo ? { paddingTop: 0 } : undefined}>
       {photo ? (
@@ -316,15 +354,15 @@ function Columns(props: CanvasProps) {
       {stacked ? (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', marginTop: m.gap * 2, minHeight: 0 }}>
           {Array.from({ length: n }, (_, i) => (
-            <Row key={i} m={m} props={props} name={m.text(`c${i + 1}name`)} nameKey={`c${i + 1}name`} text={m.text(`c${i + 1}text`)} textKey={`c${i + 1}text`} />
+            <Row key={i} i={i} k={k} m={m} props={props} name={m.text(`c${i + 1}name`)} nameKey={`c${i + 1}name`} text={m.text(`c${i + 1}text`)} textKey={`c${i + 1}text`} />
           ))}
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, gap: m.gap, marginTop: 'auto', paddingTop: m.gap }}>
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))`, gap: m.gap, marginTop: 'auto', paddingTop: m.gap }}>
           {Array.from({ length: n }, (_, i) => (
-            <div key={i} style={{ minWidth: 0, borderTop: `${i === 0 ? 4 : 1}px solid ${i === 0 ? leadColour(m.surface) : hairline(m.surface)}`, paddingTop: i === 0 ? 17 : 20 }}>
-              <Title size={typeSize(size, 42, size.width > 1300 ? 32 : n < 3 ? 28 : 24)} color={m.colour} copyKey={`c${i + 1}name`}>{m.text(`c${i + 1}name`)}</Title>
-              <Body size={typeSize(size, 30, size.width > 1300 || n < 3 ? 17 : 14)} color={m.colour} copyKey={`c${i + 1}text`} style={{ marginTop: 14 }}>{m.text(`c${i + 1}text`)}</Body>
+            <div key={i} {...leadItem(i, top)} data-rule={`${both(leadColour(m.surface), hairline(m.surface))}|4|1`} style={{ minWidth: 0, borderTop: `${i === top ? 4 : 1}px solid ${i === top ? leadColour(m.surface) : hairline(m.surface)}`, paddingTop: i === top ? 17 : 20 }}>
+              <Title size={nameSize * k} color={m.colour} copyKey={`c${i + 1}name`}>{m.text(`c${i + 1}name`)}</Title>
+              <Body size={textSize * Math.max(0.74, k)} color={m.colour} copyKey={`c${i + 1}text`} style={{ marginTop: 14 * k }}>{m.text(`c${i + 1}text`)}</Body>
             </div>
           ))}
         </div>
@@ -347,7 +385,7 @@ export function Steps(props: CanvasProps) {
   const m = metrics(props)
   const { layout } = doc
   const process = template.recipe?.family === 'process'
-  const n = process ? Math.max(layout.stages, 5) : layout.stages
+  const n = stagesShown(template, doc)
   const vertical = process ? layout.strip !== 'horizontal' : layout.strip === 'vertical'
   const words = {
     done: ['stateDone', m.text('stateDone', 'Done')],
@@ -367,6 +405,8 @@ export function Steps(props: CanvasProps) {
           return (
             <div
               key={i}
+              {...leadItem(i, -1)}
+              data-tone={both(leadColour(m.surface), m.colour)}
               style={{
                 flex: '1 1 0',
                 minWidth: 0,
@@ -442,6 +482,7 @@ function Letter(props: CanvasProps) {
   const body = m.text('body')
   const dense = body.length > 1100
   const signKey = doc.copy.signoff ? 'signoff' : 'contact'
+  const role = m.text('signrole')
   return (
     <Page size={size} surface={m.surface} report={m.report}>
       <Heading props={props} height={0.24} max={typeSize(size, 92, dense ? 30 : 44)} />
@@ -454,6 +495,7 @@ function Letter(props: CanvasProps) {
           <Rule surface={m.surface} style={{ marginBottom: 19 }} />
           <Body size={typeSize(size, 30, dense ? 13 : body.length < 500 ? 18 : 15)} color={m.colour} copyKey="body">{body}</Body>
           <Title size={typeSize(size, 30, 16)} color={m.colour} copyKey={signKey} slot="subhead" style={{ marginTop: 28 }}>{m.text(signKey)}</Title>
+          {role ? <Body size={typeSize(size, 26, 13)} color={m.colour} copyKey="signrole" slot="subhead" style={{ marginTop: 4 }}>{role}</Body> : null}
           {template.photoSlots > 0 ? <WindowPhoto doc={doc} slot={0} interactive={interactive} onPan={onPan} width="60%" /> : null}
         </div>
       </div>
@@ -466,18 +508,24 @@ function Questions(props: CanvasProps) {
   const m = metrics(props)
   const asked = Boolean(m.text('q1'))
   const grounds: Surface[] = ['mist', 'paper', 'cobalt', 'basalt', 'paper', 'mist']
+  const n = doc.layout.qaCount
+  // Every band is the same height, so the longest one sets the size.
+  const k = Math.min(...Array.from({ length: n }, (_, i) => rowScale([[
+    { text: asked ? m.text(`q${i + 1}`) : '', width: m.inner * 0.37, size: typeSize(size, 42, 22), heading: true },
+    { text: m.text(asked ? `a${i + 1}` : `c${i + 1}text`), width: m.inner * (asked ? 0.58 : 0.96), size: typeSize(size, 30, 14.5) },
+  ]], (size.height * 0.78) / n, m.gap)))
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', background: ground(m.surface) }}>
       <div style={{ padding: m.p, paddingTop: m.report ? m.p + 40 : m.p }}><Heading props={props} height={0.18} /></div>
       {Array.from({ length: doc.layout.qaCount }, (_, i) => {
-        const g = grounds[i % grounds.length]
+        const g = grounds[i < 6 ? i : 1 + ((i - 6) % 5)]
         const key = asked ? `a${i + 1}` : `c${i + 1}text`
         return (
-          <div key={i} style={{ flex: 1, background: ground(g), padding: `${m.gap}px ${m.p}px`, display: 'flex', gap: m.gap, alignItems: 'flex-start', minHeight: 0 }}>
+          <div key={i} {...leadItem(i, -1)} style={{ flex: 1, background: ground(g), padding: `${m.gap * k}px ${m.p}px`, display: 'flex', gap: m.gap, alignItems: 'flex-start', minHeight: 0 }}>
             {asked ? (
-              <div style={{ flex: '0 0 38%' }}><Title size={typeSize(size, 42, 22)} color={ink(g)} copyKey={`q${i + 1}`}>{m.text(`q${i + 1}`)}</Title></div>
+              <div style={{ flex: '0 0 38%' }}><Title size={typeSize(size, 42, 22) * k} color={ink(g)} copyKey={`q${i + 1}`}>{m.text(`q${i + 1}`)}</Title></div>
             ) : null}
-            <Body size={typeSize(size, 30, 14.5)} color={ink(g)} copyKey={key} style={{ flex: 1 }}>{m.text(key)}</Body>
+            <Body size={typeSize(size, 30, 14.5) * Math.max(0.74, k)} color={ink(g)} copyKey={key} style={{ flex: 1 }}>{m.text(key)}</Body>
           </div>
         )
       })}
@@ -518,7 +566,7 @@ function Chart(props: CanvasProps) {
   const family = template.recipe!.family
   const points = parseSeries(m.text('data'))
   const social = size.medium === 'social'
-  const lead = doc.layout.accentIndex > 0 && doc.layout.accentIndex <= points.length ? doc.layout.accentIndex - 1 : undefined
+  const lead = doc.layout.accentIndex > 0 ? Math.min(doc.layout.accentIndex, points.length) - 1 : undefined
   const beside = m.wide
   const headW = beside ? 0.34 : 1
   const chartW = beside ? m.inner * (1 - headW) - m.gap * 1.5 : m.inner
@@ -563,10 +611,11 @@ function Table(props: CanvasProps) {
   const m = metrics(props)
   const [head = [], ...rows] = parseTable(m.text('data'))
   const cols = Math.max(head.length, 1)
-  const type = Math.min(typeSize(size, 30, 14), (m.innerH * 0.66) / Math.max(rows.length + 1, 1) / 2.1)
-  const grid = `${cols > 1 ? '1.7fr' : '1fr'} ${Array(Math.max(0, cols - 1)).fill('1fr').join(' ')}`
+  const type = Math.min(typeSize(size, 30, 14), (m.innerH * 0.66) / Math.max(rows.length + 1, 1) / 2.1, (m.inner / (cols + 0.7)) / 6.2)
+  const gap = Math.min(m.gap, m.inner / cols / 7)
+  const grid = `${cols > 1 ? 'minmax(0, 1.7fr)' : '1fr'} ${Array(Math.max(0, cols - 1)).fill('minmax(0, 1fr)').join(' ')}`
   const line = (cells: string[], top: boolean, i: number) => (
-    <div key={i} style={{ display: 'grid', gridTemplateColumns: grid, gap: m.gap, flex: '1 1 0', maxHeight: type * 5, alignItems: 'center', borderTop: `${i === 0 ? 4 : 1}px solid ${i === 0 ? leadColour(m.surface) : hairline(m.surface)}`, minHeight: 0 }}>
+    <div key={i} style={{ display: 'grid', gridTemplateColumns: grid, gap, flex: '1 1 0', maxHeight: type * 5, alignItems: 'center', borderTop: `${i === 0 ? 4 : 1}px solid ${i === 0 ? leadColour(m.surface) : hairline(m.surface)}`, minHeight: 0 }}>
       {cells.map((cell, c) => (
         <span key={c} style={{ fontSize: type, lineHeight: 1.25, fontWeight: top || c === 0 ? 600 : 400, textAlign: c === 0 ? 'left' : 'right', fontVariantNumeric: 'tabular-nums', color: !top && c === 1 ? leadColour(m.surface) : m.colour }}>{cell}</span>
       ))}
@@ -591,18 +640,19 @@ function Timeline(props: CanvasProps) {
   const items = pairs(m.text('items')).map(([label, text]) => (text ? { when: label, text } : { when: '', text: label }))
   const across = m.wide
   const dot = typeSize(size, 26, 11)
-  const year = across ? fitLines(items.map((item) => item.when), (m.inner / Math.max(items.length, 1)) * 0.86, typeSize(size, 60, 30)) : typeSize(size, 60, 28)
+  const year = across ? fitLines(items.map((item) => item.when), (m.inner / Math.max(items.length, 1)) * 0.86, typeSize(size, 60, 30)) : Math.min(typeSize(size, 60, 28), ((m.innerH * 0.7) / Math.max(items.length, 1)) * 0.5)
+  const reading = Math.min(typeSize(size, 30, 14), across ? Math.max(typeSize(size, 22, 10.5), (m.inner / Math.max(items.length, 1)) * 0.085) : ((m.innerH * 0.7) / Math.max(items.length, 1)) * 0.3)
   return (
     <Page size={size} surface={m.surface} report={m.report}>
       <Heading props={props} height={0.22} />
       <div style={{ position: 'relative', flex: 1, display: 'flex', flexDirection: across ? 'row' : 'column', marginTop: m.gap * 2, minHeight: 0, gap: across ? m.gap : 0, alignItems: across ? 'flex-end' : 'stretch' }}>
         {items.map((item, i) => (
-          <div key={i} style={{ position: 'relative', flex: '1 1 0', minWidth: 0, minHeight: across ? '46%' : 0, paddingLeft: across ? 0 : dot * 3, paddingTop: across ? dot * 2.6 : 0 }}>
+          <div key={i} {...leadItem(i, items.length - 1)} style={{ position: 'relative', flex: '1 1 0', minWidth: 0, minHeight: across ? '46%' : 0, paddingLeft: across ? 0 : dot * 3, paddingTop: across ? dot * 2.6 : 0 }}>
             <div style={{ position: 'absolute', background: hairline(m.surface), ...(across ? { left: 0, right: i === items.length - 1 ? 0 : -m.gap, top: dot / 2 - 1, height: 2 } : { left: dot / 2 - 1, top: dot * 0.4, bottom: i === items.length - 1 ? '40%' : 0, width: 2 }) }} />
-            <div style={{ position: 'absolute', left: 0, top: across ? 0 : dot * 0.4, width: dot, height: dot, background: i === items.length - 1 ? leadColour(m.surface) : m.colour }} />
+            <div data-fill={both(leadColour(m.surface), m.colour)} style={{ position: 'absolute', left: 0, top: across ? 0 : dot * 0.4, width: dot, height: dot, background: i === items.length - 1 ? leadColour(m.surface) : m.colour }} />
             <div style={{ display: across ? 'block' : 'flex', gap: m.gap }}>
               <div className="t-title" style={{ fontSize: year, lineHeight: 1, color: m.colour, flex: '0 0 32%' }}>{item.when}</div>
-              <div className="t-body" style={{ fontSize: typeSize(size, 30, 14), lineHeight: 1.4, color: m.colour, marginTop: across ? 12 : 4 }}>{item.text}</div>
+              <div className="t-body" style={{ fontSize: reading, lineHeight: 1.4, color: m.colour, marginTop: across ? 12 : 4 }}>{item.text}</div>
             </div>
           </div>
         ))}
@@ -625,12 +675,17 @@ function CaseStudy(props: CanvasProps) {
   const heading = (
     <Title size={fitTitle(m.heading, width, m.innerH * 0.2, typeSize(size, 88, side ? 48 : 46))} color={m.colour} copyKey="heading">{m.heading}</Title>
   )
+  // More facts than fit at full size take smaller type and closer lines.
+  const [factSize, factPad] = [typeSize(size, 28, 12), typeSize(size, 14, 6)]
+  const textRoom = side ? size.height - m.p * 1.6 : size.height * (1 - share) - m.p * 1.5
+  const used = typeSize(size, 88, side ? 48 : 46) * 1.1 + typeSize(size, 34, 16) * 1.6 + (side || social ? (bodyText ? countLines(bodyText, width, typeSize(size, 30, 13.5), false) * typeSize(size, 30, 13.5) * 1.45 : 0) : 0) + m.gap * 2 + typeSize(size, 80, 40)
+  const f = Math.max(0.6, Math.min(1, (textRoom - used) / Math.max(1, facts.length * (factSize * 1.45 + factPad * 2))))
   const list = (
     <div style={{ width: side || social ? '100%' : '46%', flex: '0 0 auto' }}>
       {facts.map(([label, value], i) => (
-        <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 16, borderTop: `1px solid ${hairline(m.surface)}`, padding: `${typeSize(size, 14, 6)}px 0` }}>
-          <span className="t-body" style={{ fontSize: typeSize(size, 28, 12), color: m.colour, flex: '0 0 auto' }}>{label}</span>
-          <span className="t-body" style={{ fontSize: typeSize(size, 28, 12), color: m.colour, fontWeight: 600, textAlign: 'right' }}>{value}</span>
+        <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 16, borderTop: `1px solid ${hairline(m.surface)}`, padding: `${factPad * (facts.length > 5 ? f : 1)}px 0` }}>
+          <span className="t-body" style={{ fontSize: factSize * (facts.length > 5 ? f : 1), color: m.colour, flex: '0 0 auto' }}>{label}</span>
+          <span className="t-body" style={{ fontSize: factSize * (facts.length > 5 ? f : 1), color: m.colour, fontWeight: 600, textAlign: 'right' }}>{value}</span>
         </div>
       ))}
     </div>

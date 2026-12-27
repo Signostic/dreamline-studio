@@ -26,18 +26,19 @@ export function copyOf(doc: StudioDoc, key: string, fallback = ''): string {
 }
 
 export function unit(size: SizeSpec): number {
-  return size.medium === 'social' ? size.width / 1080 : 1
+  return size.medium === 'social' ? (size.scale ?? size.width / 1080) : 1
 }
 
 export function pad(size: SizeSpec): number {
   // A spread is two pages wide, so its margin follows one page.
+  if (size.edge) return size.edge
   const page = size.width > size.height * 1.3 ? size.height : size.width
   return size.medium === 'print' ? Math.round(page * 0.07) : Math.round(64 * unit(size))
 }
 
 /** Social sizes are set in pixels on a 1080 canvas, print sizes in points. */
 export function typeSize(size: SizeSpec, socialPx: number, printPt: number): number {
-  return size.medium === 'social' ? socialPx * unit(size) : pt(printPt)
+  return size.medium === 'social' ? socialPx * unit(size) : pt(printPt) * (size.scale ?? 1)
 }
 
 type TextProps = {

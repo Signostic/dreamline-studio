@@ -194,7 +194,7 @@ export function digger({ w, h, g, lead, main, rest, accent, on, seed }: Art) {
   fill(track(0.09), rest)
   fill([0.4, 0.83, 1.26, 1.69, 2.12, 2.52].map((a) => disc(...p(a, 0.34), u * 0.13)).join(''), main)
   // Body, cab and arm.
-  const lit = lead === 2
+  const lit = lead > 0
   const [body, arm] = lit ? [rest, accent] : [accent, accent]
   fill(shut(p(0.72, 0.68), p(2.2, 0.68), p(2.2, 0.82), p(0.72, 0.82)), main)
   fill(shut(p(0.05, 0.86), p(2.62, 0.86), p(2.62, 1.2), p(1.62, 1.42), p(1.5, 1.62), p(0.22, 1.62), p(0.05, 1.42)), body)
@@ -271,52 +271,3 @@ export function drawing({ w, h, g, n, lead, main, rest, accent, on, seed }: Art)
   return out
 }
 
-/** A finished corner of a street: homes, trees, people and a lamp. */
-export function streetscape({ w, h, g, n, at, main, rest, accent, on, seed }: Art) {
-  const { out, fill, ink } = sheet()
-  const base = h * 0.86
-  const thin = Math.max(1, g * 0.003)
-  const glass = mix(rest, on, 0.5)
-  // Quiet buildings behind.
-  const back = Math.max(5, Math.round((w / g) * 6))
-  fill(Array.from({ length: back }, (_, i) => { const tall = base * (0.5 + chance(i, 1, seed) * 0.46); return box((i * w) / back, base - tall, (w / back) * 0.94, tall) }).join(''), mix(rest, on, 0.68))
-  let x = -g * 0.03
-  const widths = Array.from({ length: n }, (_, i) => 0.75 + chance(i, 4, seed) * 0.8)
-  const total = widths.reduce((a, b) => a + b, 0)
-  const u = Math.min(g * 0.15, base * 0.2)
-  widths.forEach((share, i) => {
-    const bw = ((w + g * 0.06) * share) / total
-    const floors = Math.max(2, Math.round((base * (0.4 + chance(i, 5, seed) * 0.42)) / u))
-    const top = base - floors * u
-    const tone = [main, mix(main, on, 0.22), mix(main, rest, 0.45)][i % 3]
-    fill(box(x, top, bw * 1.002, floors * u), tone)
-    fill(box(x, top - u * 0.09, bw, u * 0.09), mix(tone, on, 0.3))
-    const cols = Math.max(2, Math.round(bw / (u * 0.95)))
-    const cw = bw / cols
-    for (let f = 0; f < floors; f += 1) for (let c = 0; c < cols; c += 1) {
-      const [px, py] = [x + c * cw, base - (f + 1) * u]
-      const style = i % 3
-      if (f === 0) { fill(box(px + cw * 0.08, py + u * 0.2, cw * 0.84, u * 0.8), c === cols - 1 && i === at ? accent : glass); continue }
-      const lit = i === at && f === Math.min(2, floors - 1) && c === 0
-      if (style === 0) fill(box(px + cw * 0.18, py + u * 0.16, cw * 0.64, u * 0.62), lit ? accent : glass)
-      else if (style === 1) { fill(box(px + cw * 0.3, py + u * 0.14, cw * 0.4, u * 0.74), lit ? accent : glass); fill(box(px + cw * 0.2, py + u * 0.86, cw * 0.6, u * 0.05), rest) }
-      else { fill(box(px + cw * 0.06, py + u * 0.14, cw * 0.88, u * 0.66), lit ? accent : glass); ink(Array.from({ length: 6 }, (_, k) => line([px + cw * (0.1 + k * 0.16), py + u * 0.5], [px + cw * (0.1 + k * 0.16), py + u * 0.8])).join('') + line([px + cw * 0.06, py + u * 0.5], [px + cw * 0.94, py + u * 0.5]), rest, thin) }
-    }
-    if (i % 2 === 0) fill(shut([x + bw * 0.08, base - u * 0.82], [x + bw * 0.92, base - u * 0.82], [x + bw * 0.96, base - u * 0.66], [x + bw * 0.04, base - u * 0.66]), rest)
-    x += bw
-  })
-  fill(box(0, base, w, h - base), rest)
-  fill(box(0, base + (h - base) * 0.42, w, h), main)
-  fill(Array.from({ length: Math.ceil(w / (u * 1.1)) }, (_, i) => box(i * u * 1.1, base + (h - base) * 0.68, u * 0.55, Math.max(1.5, (h - base) * 0.05))).join(''), on)
-  const trees = Math.max(2, Math.round((w / g) * 3))
-  for (let i = 0; i < trees; i += 1) {
-    const [tx, r] = [((i + 0.3 + chance(i, 7, seed) * 0.4) * w) / trees, u * (0.5 + chance(i, 8, seed) * 0.25)]
-    const y = base + (h - base) * 0.18
-    const leaf = mix(rest, main, 0.55)
-    fill(box(tx - r * 0.05, y - r * 2, r * 0.1, r * 2), leaf)
-    fill(disc(tx, y - r * 2.5, r) + disc(tx - r * 0.7, y - r * 1.9, r * 0.66) + disc(tx + r * 0.72, y - r * 2, r * 0.62), leaf)
-    fill(disc(tx - r * 0.24, y - r * 2.75, r * 0.5) + disc(tx + r * 0.6, y - r * 2.2, r * 0.3), mix(leaf, on, 0.25))
-  }
-  fill(Array.from({ length: trees + 1 }, (_, i) => { const px = ((i + chance(i, 9, seed)) * w) / (trees + 1); const s = u * 0.62; const y = base + (h - base) * 0.3; return disc(px, y - s * 0.9, s * 0.1) + shut([px - s * 0.13, y - s * 0.76], [px + s * 0.13, y - s * 0.76], [px + s * 0.09, y], [px + s * 0.015, y], [px, y - s * 0.36], [px - s * 0.015, y], [px - s * 0.09, y]) }).join(''), on)
-  return out
-}

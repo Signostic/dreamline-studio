@@ -5,9 +5,9 @@ const LINE = 'Land into addresses'
 
 const entries: Entry[] = [
   // First contact
-  ['First letter, plain', 'Write to a landowner for the first time', 'words', 'w', '[l.25 t:40.5 b2 h:21.15 w.35]', ['May we talk about your block?', '[Who you are, in one sentence.]\n\n[Why this block, in two sentences. Name something you saw from the street.]\n\n[What happens if they call, and that there is no rush.]', 'Ben Ferris']],
-  ['First letter, side shape', 'A first letter with a brand edge', 'words', 'p', 'H(m.35:storeys [t:32.4 b2 h:21.15 w.35]2)', ['A short letter about [address]', '[Three short paragraphs.]', 'Ben Ferris']],
-  ['Second letter', 'Follow up without pushing', 'words', 'k', '[t:40.5 b1.4 k.02 H{h:21 w}.4]', ['Still happy to talk, still no rush', '[Say what has changed since the first letter. If nothing has, say that.]', 'Ben Ferris']],
+  ['First letter, plain', 'Write to a landowner for the first time', 'words', 'w', '[l.25 t:40.5 b2 <h:21 s:18>.25 w.35]', ['May we talk about your block?', '[Who you are, in one sentence.]\n\n[Why this block, in two sentences. Name something you saw from the street.]\n\n[What happens if they call, and that there is no rush.]', 'Ben Ferris', 'Director']],
+  ['First letter, side shape', 'A first letter with a brand edge', 'words', 'p', 'H(m.35:storeys [t:32.4 b2 <h:21 s:18>.25 w.35]2)', ['A short letter about [address]', '[Three short paragraphs.]', 'Ben Ferris', 'Director']],
+  ['Second letter', 'Follow up without pushing', 'words', 'k', '[t:40.5 b1.4 k.02 H{<h:21 s:18> w}.4]', ['Still happy to talk, still no rush', '[Say what has changed since the first letter. If nothing has, say that.]', 'Ben Ferris', 'Director']],
   ['Card through the door', 'A small card for when nobody is home', 'contact', 'c', 'H([t:mid]1.3 [b w])', ['Sorry we missed you', 'We would like to talk about your land. Call when it suits you.'], 'dl'],
   ['Card, one question', 'A card that asks one thing', 'questions', 'b', 'H([t:40:mid w.5]1.4 m:divide)', ['Have you thought about six addresses?'], 'dl'],
   ['Card, neighbours', 'Tell neighbours what you are asking', 'news', 'm', 'H([t:32:end] [b w.6]1.2@plain)', ['We are talking to your street', '[What we are asking about, and what it does not mean.]'], 'dl'],

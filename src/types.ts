@@ -291,6 +291,8 @@ export type Block = BlockBox & {
   extra?: number
   /** Strength of a shape, as a percentage. */
   fade?: number
+  /** The set of rows or columns this part belongs to, and its place in it. */
+  run?: { g: string; key: string; i: number; n: number }
 }
 
 export type BlockEdit = Partial<Block> & { gone?: boolean; at?: Record<string, BlockBox> }
@@ -318,6 +320,10 @@ export type SizeSpec = {
   widthMm?: number
   heightMm?: number
   medium: 'social' | 'print'
+  /** Set when a layout is given less than the whole page, so its type keeps in proportion. */
+  scale?: number
+  /** The side margin of the whole page, so a layout with less room still lines up with what is under it. */
+  edge?: number
 }
 
 export type PhotoState = {
@@ -335,6 +341,27 @@ export type LandLot = {
   label: string
   sqm: number
   colour: LotColour
+}
+
+export type Room = { top: number; right: number; bottom: number; left: number }
+
+/** One component on a page. Its words and parts are named with its id in front. */
+export type Section = { id: string; name: string; recipe: string; /** Share of the page height. */ h: number; fill?: string }
+
+export type FolioSpot = 'top-left' | 'top-centre' | 'top-right' | 'bottom-left' | 'bottom-centre' | 'bottom-right'
+export type FolioStyle = {
+  name?: boolean
+  section?: boolean
+  number?: boolean
+  nameAt?: FolioSpot
+  numberAt?: FolioSpot
+  colour?: string
+  /** A solid colour behind the words, for pages with a photo there. */
+  fill?: string
+  format?: '01 / 12' | '01' | '1' | 'Page 1'
+  size?: number
+  /** Distance from the edge of the page, as a percentage of its margin. */
+  inset?: number
 }
 
 export type LayoutState = {
@@ -405,6 +432,16 @@ export type LayoutState = {
   projectCount: number
   qaCount: number
   bulletCount: number
+  /** Rows and columns added, removed or moved, by where they sit in the layout. */
+  repeats: Record<string, number[]>
+  /** Space kept clear at each edge of the page, as a percentage. */
+  area?: Room
+  /** Components stacked on the page. */
+  sections: Section[]
+  /** Which end of a page with its own content the components sit at. */
+  sectionsAt: 'top' | 'foot'
+  /** Where the page number and company name sit. Left out until someone changes them. */
+  folio?: FolioStyle
   copyOffsetX: number
   copyOffsetY: number
 }
@@ -612,6 +649,12 @@ export type Motion = {
   leave?: string
   /** How this page changes to the next. */
   cut?: string
+  /** How the lead moves from one figure, bar or row to the next, and answers the pointer. */
+  roll?: string
+  /** How long each one leads, in seconds. */
+  rollEvery?: number
+  /** Off when the lead waits for the pointer and never moves by itself. */
+  rollBy?: 'pointer'
   parts: Record<string, PartMotion>
 }
 

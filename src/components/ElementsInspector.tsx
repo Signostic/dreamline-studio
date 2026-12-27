@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Accordion } from './ui'
 import { Icon } from './Icon'
 import { BUILDING_MODES } from './ArchElements'
+import { parseSeries } from '../lib/series'
 import { ElementThumb } from './ElementThumb'
 import { NumberControl, ResetButton } from './NumberControl'
 import {
@@ -826,7 +827,7 @@ export function ElementsInspector({
                             <label htmlFor={`unit-${item.id}`}>What is measured</label>
                             <input id={`unit-${item.id}`} type="text" value={settings.dataUnit} onChange={(e) => updateSettings(item, { dataUnit: e.target.value })} />
                           </div>
-                          {num('dataLead', 'Leading mark, 0 for automatic', 0, 20)}
+                          {num('dataLead', 'Which row leads, 0 for automatic', 0, Math.max(1, parseSeries(settings.data).length))}
                         </>
                       ) : null}
 

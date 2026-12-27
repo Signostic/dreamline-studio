@@ -1,7 +1,8 @@
 import { colourHex, inkFor, isColour, isHeadingFont, stylePx, TYPE_STYLES, typeStyle, type TypeStyle } from '../data/brandKit'
 import { countLines, widestWord } from './fit'
 import { ground, isLight } from './brand'
-import type { Block, BlockBox, BlockEdit, BlockKind, SizeSpec, StudioDoc, Surface, TemplateDef } from '../types'
+import { contentBox, sectionBoxes } from './room'
+import type { Block, BlockBox, BlockEdit, BlockKind, Section, SizeSpec, StudioDoc, Surface, TemplateDef } from '../types'
 
 /**
  * Page layouts are written as short recipes and worked out for the size, the words and the ground in use.
@@ -15,7 +16,8 @@ import type { Block, BlockBox, BlockEdit, BlockKind, SizeSpec, StudioDoc, Surfac
  * p photo, m brand shape, i icon, d data, l logo, x company name, k line, r QR code, _ empty space.
  */
 
-type Options = { tags: string[]; fill?: string }
+/** `n` numbers the part, `sfx` marks a copy added by the user, and `run` says which row or column it sits in. */
+type Options = { tags: string[]; fill?: string; n?: number; panel?: number; sfx?: string; run?: { g: string; key: string } }
 type Node =
   | ({ type: 'group'; dir: 'V' | 'H' | 'F' | 'O' | 'S'; pad: 'full' | 'gap' | 'none'; weight: number; children: Node[] } & Options)
   | ({ type: 'part'; part: string; weight: number } & Options)
@@ -62,8 +64,10 @@ const COPY_LABELS: Record<string, string> = {
   title: 'Title', heading: 'Heading', line: 'Opening line', body: 'Text', caption: 'Caption', figure: 'Figure', pull: 'Quote', contact: 'Contact', name: 'Company name', data: 'Data', link: 'QR code link',
 }
 
+const keyOf = (node: Node) => (node.type === 'part' && KEYS[node.part] ? `${KEYS[node.part]}${(node.n ?? 1) > 1 ? node.n : ''}${node.sfx ?? ''}` : '')
+
 /** The copy fields a recipe needs, in reading order. */
-export function recipeKeys(recipe: string): { part: string; key: string; label: string }[] {
+export function recipeKeys(recipe: string, repeats?: Repeats): { part: string; key: string; label: string }[] {
   const counts: Record<string, number> = {}
   const out: { part: string; key: string; label: string }[] = []
   const walk = (node: Node) => {
@@ -71,11 +75,112 @@ export function recipeKeys(recipe: string): { part: string; key: string; label: 
     const name = KEYS[node.part]
     if (!name) return
     const n = (counts[name] = (counts[name] ?? 0) + 1)
-    out.push({ part: node.part, key: n === 1 ? name : `${name}${n}`, label: n === 1 ? COPY_LABELS[name] : `${COPY_LABELS[name]} ${n}` })
+    out.push({ part: node.part, key: keyOf(node), label: n === 1 ? COPY_LABELS[name] : `${COPY_LABELS[name]} ${n}` })
   }
-  walk(parseRecipe(recipe))
+  walk(grown(recipe, repeats, false).root)
   return out
 }
+
+/** Which items of a repeated row or column are shown, in order. Numbers past the layout's own are copies. */
+export type Repeats = Record<string, number[]>
+/** `keys` holds the copy fields of each item, in order. */
+export type Run = { path: string; across: boolean; own: number; order: number[]; items: string; nested: boolean; keys: string[][] }
+
+const signature = (node: Node): string => (node.type === 'part' ? node.part : `${node.dir}${node.pad[0]}(${node.children.map(signature).join('')})`)
+const keysIn = (node: Node): string[] => (node.type === 'group' ? node.children.flatMap(keysIn) : keyOf(node) ? [keyOf(node)] : [])
+const divider = (node: Node) => node.type === 'part' && (node.part === 'k' || node.part === '_')
+const letters = (node: Node): string => (node.type === 'part' ? node.part : node.children.map(letters).join(''))
+
+/** Rows or columns made of the same parts, one after another, with or without a line between them. */
+function runsIn(children: Node[]): { from: number; step: number; count: number; size: number }[] {
+  const marks = children.map(signature)
+  const found: { from: number; step: number; count: number; size: number }[] = []
+  let at = 0
+  while (at < children.length) {
+    let best: (typeof found)[number] | undefined
+    for (let step = 1; step <= 3; step += 1) {
+      const split = step > 1 && divider(children[at + step - 1] ?? children[at])
+      const size = split ? step - 1 : step
+      let count = 0
+      while (Array.from({ length: size }, (_, j) => j).every((j) => marks[at + count * step + j] !== undefined && marks[at + count * step + j] === marks[at + j])
+        && (count === 0 || !split || marks[at + count * step - 1] === marks[at + step - 1])) count += 1
+      if (count >= 2 && !divider(children[at]) && /[thnqpidmsb]/.test(children.slice(at, at + size).map(letters).join('')) && (!best || count * step > best.count * best.step)) best = { from: at, step, count, size }
+    }
+    if (best) found.push(best)
+    at += best ? best.step * (best.count - 1) + best.size : 1
+  }
+  return found
+}
+
+/** Numbers every part the way it is placed, then adds, drops or reorders the repeated ones. */
+function grown(recipe: string, repeats: Repeats = {}, wide: boolean): { root: Node; runs: Run[] } {
+  const counts: Record<string, number> = {}
+  const count = (name: string) => (counts[name] = (counts[name] ?? 0) + 1)
+  const number = (node: Node): Node => {
+    if (node.type === 'part') {
+      const word = node.part in ROLE
+      const panel = node.fill && !word && node.part !== 'i' && node.part !== 'k' ? count('panel') : undefined
+      return { ...node, panel, n: node.part === '_' ? 1 : count(word ? KEYS[node.part] : PART_KIND[node.part] ?? node.part) }
+    }
+    const panel = node.fill ? count('panel') : undefined
+    const turned = node.dir === 'F' && node.tags.includes('turn') && wide
+    const children = (turned ? [...node.children].reverse() : node.children).map(number)
+    return { ...node, panel, children: turned ? children.reverse() : children }
+  }
+  const runs = new Map<string, Run>()
+  const grow = (node: Node, path: string, sfx: string, run?: { g: string; key: string }): Node => {
+    if (node.type === 'part') return { ...node, sfx, run }
+    const found = runsIn(node.children)
+    const children: Node[] = []
+    for (let at = 0; at < node.children.length; ) {
+      const item = found.find((one) => one.from === at)
+      if (!item) {
+        children.push(grow(node.children[at], `${path}.${at}`, sfx, run))
+        at += 1
+        continue
+      }
+      const id = `${path}.${at}`
+      const known = repeats[id]?.filter((n) => Number.isInteger(n) && n >= 0)
+      const order = known?.length ? known : Array.from({ length: item.count }, (_, i) => i)
+      const parts = node.children.slice(at, at + item.size)
+      const fresh = !runs.has(id)
+      if (fresh) runs.set(id, { path: id, across: node.dir === 'H' || (node.dir === 'F' && wide), own: item.count, order, items: parts.map(letters).join(''), nested: Boolean(run), keys: [] })
+      order.forEach((n, place) => {
+        const from = at + Math.min(n, item.count - 1) * item.step
+        const mark = n < item.count ? sfx : `${sfx}r${n + 1}`
+        const here = { g: run?.g ?? id, key: `${run?.key ?? ''}/${n}` }
+        const words: string[] = []
+        for (let j = 0; j < item.size; j += 1) {
+          const made = grow(node.children[from + j], `${id}*${j}`, mark, here)
+          words.push(...keysIn(made))
+          children.push({ ...made, weight: (made.weight * item.count) / order.length })
+        }
+        if (fresh) runs.get(id)!.keys.push(words)
+        // The line between two rows comes along.
+        if (item.step > item.size && place < order.length - 1) children.push(grow(node.children[n < item.count - 1 ? from + item.size : at + item.size], `${id}-`, n < item.count - 1 ? sfx : `${sfx}r${n + 1}`, run))
+      })
+      at += item.step * (item.count - 1) + item.size
+    }
+    return { ...node, sfx, run, children }
+  }
+  const root = grow(number(parseRecipe(recipe)), 'r', '')
+  return { root, runs: [...runs.values()] }
+}
+
+/** Every part of a recipe with its id and its copy field. */
+export function partsOf(recipe: string, repeats?: Repeats): { part: string; id: string; key: string }[] {
+  const out: { part: string; id: string; key: string }[] = []
+  const walk = (node: Node): void => {
+    if (node.type === 'group') return node.children.forEach(walk)
+    const kind = node.part in ROLE ? KEYS[node.part] : PART_KIND[node.part]
+    if (kind) out.push({ part: node.part, id: `${kind}-${node.n}${node.sfx ?? ''}`, key: keyOf(node) })
+  }
+  walk(grown(recipe, repeats, false).root)
+  return out
+}
+
+/** The rows and columns of a layout that can be added to. */
+export const runsOf = (recipe: string, repeats: Repeats | undefined, size: SizeSpec): Run[] => grown(recipe, repeats, size.width > size.height * 1.15).runs
 
 export function countPhotos(recipe: string): number {
   let count = 0
@@ -148,17 +253,18 @@ type Context = {
   margin: number
   gap: number
   top: number
-  counts: Record<string, number>
-  keys: Map<Node, string>
   blocks: Block[]
-  hidden: Set<string>
+  /** One strip in a stack of components, which keeps the page's side margins however short it is. */
+  strip?: boolean
+  /** Columns share their type sizes and line up, however long the words in each are. */
+  even?: boolean
+  run?: { g: string; key: string }
 }
-
-const next = (ctx: Context, name: string) => (ctx.counts[name] = (ctx.counts[name] ?? 0) + 1)
 
 function put(ctx: Context, rect: Rect, block: Omit<Block, 'id' | 'x' | 'y' | 'w' | 'h'>, id: string) {
   ctx.blocks.push({
     ...block,
+    run: ctx.run ? { g: ctx.run.g, key: ctx.run.key, i: 0, n: 0 } : undefined,
     id,
     x: (rect.x / ctx.size.width) * 100,
     y: (rect.y / ctx.size.height) * 100,
@@ -170,9 +276,7 @@ function put(ctx: Context, rect: Rect, block: Omit<Block, 'id' | 'x' | 'y' | 'w'
 /** Where a part sits in its space: words choose their own line, everything else fills it. */
 function placeText(ctx: Context, node: Extract<Node, { type: 'part' }>, rect: Rect, on: string, fixed?: TypeStyle) {
   const role = ROLE[node.part]
-  const name = KEYS[node.part]
-  const n = next(ctx, name)
-  const key = n === 1 ? name : `${name}${n}`
+  const key = keyOf(node)
   const text = ctx.copy[key] ?? ''
   if (!text.trim()) return
   const style = fixed ?? fitStyle(text, startStyle(node), ctx.size, rect.w, rect.h, role.least)
@@ -189,7 +293,7 @@ function placeText(ctx: Context, node: Extract<Node, { type: 'part' }>, rect: Re
       valign: node.tags.includes('end') ? 'bottom' : node.tags.includes('mid') ? 'centre' : 'top',
       colour: node.fill && isColour(node.fill) ? node.fill : node.fill === 'lead' ? 'auto-lead' : undefined,
     },
-    `${name}-${n}`,
+    `${KEYS[node.part]}-${node.n}${node.sfx ?? ''}`,
   )
 }
 
@@ -204,20 +308,25 @@ function startStyle(node: Extract<Node, { type: 'part' }>): string {
 type StackItem = { child: Extract<Node, { type: 'part' }>; text: string; style?: TypeStyle; height: number }
 
 /** Packs words at their natural height, stepping the largest down until the group fits. */
-function placeStack(ctx: Context, node: Extract<Node, { type: 'group' }>, rect: Rect, on: string) {
-  const counts = { ...ctx.counts }
-  const small = ctx.gap * 0.7
-  const items = node.children.flatMap((child): StackItem[] => {
+function placeStack(ctx: Context, node: Extract<Node, { type: 'group' }>, rect: Rect, on: string, beside: Extract<Node, { type: 'group' }>[] = []) {
+  const small = ctx.gap * (ctx.strip ? 0.5 : 0.7)
+  const itemsOf = (group: Extract<Node, { type: 'group' }>) => group.children.flatMap((child): StackItem[] => {
     if (child.type === 'group') return []
     if (child.part in ROLE) {
-      const name = KEYS[child.part]
-      const n = (counts[name] = (counts[name] ?? 0) + 1)
-      const text = ctx.copy[n === 1 ? name : `${name}${n}`] ?? ''
+      const text = ctx.copy[keyOf(child)] ?? ''
       return [{ child, text, style: typeStyle(startStyle(child))!, height: 0 }]
     }
     return [{ child, text: '', style: undefined, height: child.part === 'k' ? 4 : child.part === '_' ? small * child.weight : child.part === 'l' ? ctx.margin * (ctx.size.medium === 'print' ? 0.8 : 1.3) : ctx.margin * 1.1 * child.weight }]
   })
-  const heightOf = (item: StackItem) => {
+  // Columns side by side are worked out together: the longest words set the size for each line.
+  const columns = (beside.length ? beside : [node]).map(itemsOf)
+  const own = Math.max(0, beside.indexOf(node))
+  const items = columns[own]
+  const heightOf = (item: StackItem): number => {
+    if (columns.length > 1) return Math.max(...columns.map((column) => tall(column[items.indexOf(item)])))
+    return tall(item)
+  }
+  const tall = (item: StackItem) => {
     if (!item.style) return item.height
     return item.text.trim() ? textHeight(item.text, item.style, stylePx(item.style, ctx.size), rect.w) : 0
   }
@@ -225,24 +334,30 @@ function placeStack(ctx: Context, node: Extract<Node, { type: 'group' }>, rect: 
     const heights = items.map(heightOf).filter((h) => h > 0)
     return heights.reduce((sum, h) => sum + h, 0) + small * Math.max(0, heights.length - 1)
   }
-  for (const item of items) if (item.style) item.style = fitStyle(item.text, item.style.id, ctx.size, rect.w, Infinity, ROLE[item.child.part].least)
+  const smallest = (i: number) => columns.map((column) => column[i].style!).sort((a, b) => stylePx(a, ctx.size) - stylePx(b, ctx.size))[0]
+  for (const item of columns.flat()) if (item.style) item.style = fitStyle(item.text, item.style.id, ctx.size, rect.w, Infinity, ROLE[item.child.part].least)
+  items.forEach((item, i) => { if (item.style) { const style = smallest(i); columns.forEach((column) => { column[i].style = style }) } })
   for (let guard = 0; total() > rect.h && guard < 40; guard += 1) {
     const able = items
       .filter((item) => item.style && item.text.trim() && stepDown(item.style, ROLE[item.child.part].least))
       .sort((a, b) => stylePx(b.style!, ctx.size) - stylePx(a.style!, ctx.size))
     if (able.length === 0) break
-    able[0].style = stepDown(able[0].style!, ROLE[able[0].child.part].least)
+    const style = stepDown(able[0].style!, ROLE[able[0].child.part].least)
+    columns.forEach((column) => { column[items.indexOf(able[0])].style = style })
   }
   const spare = Math.max(0, rect.h - total())
   let y = rect.y + (node.tags.includes('end') ? spare : node.tags.includes('mid') ? spare / 2 : 0)
+  const outer = ctx.run
   for (const item of items) {
     const h = heightOf(item)
+    ctx.run = item.child.run ?? outer
     if (item.style) {
       const tags = [...item.child.tags, ...node.tags.filter((tag) => tag === 'centre' || tag === 'right')]
       placeText(ctx, { ...item.child, tags: tags.filter((tag) => tag !== 'end' && tag !== 'mid') }, { ...rect, y, h }, on, item.style)
     } else if (item.child.part !== '_') placePart(ctx, item.child, { ...rect, y, h, w: item.child.part === 'i' ? h : rect.w }, on)
     if (h > 0) y += h + small
   }
+  ctx.run = outer
 }
 
 const PART_KIND: Record<string, BlockKind> = { p: 'photo', m: 'motif', i: 'icon', d: 'data', l: 'logo', k: 'line', r: 'qr' }
@@ -252,7 +367,7 @@ function placePart(ctx: Context, node: Extract<Node, { type: 'part' }>, rect: Re
   if (node.part in ROLE) return placeText(ctx, node, rect, on)
   const kind = PART_KIND[node.part]
   if (!kind) return
-  const n = next(ctx, kind)
+  const n = `${node.n}${node.sfx ?? ''}`
   const [first, ...rest] = node.tags
   const count = Number(rest.find((tag) => /^\d+$/.test(tag))) || undefined
   const mirror = node.tags.includes('flip')
@@ -260,9 +375,9 @@ function placePart(ctx: Context, node: Extract<Node, { type: 'part' }>, rect: Re
   if (kind === 'photo') {
     const treatment = node.tags.includes('blue') ? 'duotone' : node.tags.includes('grey') ? 'monochrome' : undefined
     const shape = first && !['blue', 'grey', 'flip'].includes(first) ? first : undefined
-    put(ctx, rect, { ...base, slot: n - 1, shape, treatment }, `photo-${n}`)
+    put(ctx, rect, { ...base, slot: (node.n ?? 1) - 1, shape, treatment }, `photo-${n}`)
   } else if (kind === 'data') {
-    const key = n === 1 ? 'data' : `data${n}`
+    const key = keyOf(node)
     if (ctx.copy[key]?.trim()) put(ctx, rect, { ...base, key, data: first ?? 'bars', lead: count ?? 0 }, `data-${n}`)
   } else if (kind === 'qr') {
     const side = Math.min(rect.w, rect.h)
@@ -279,15 +394,22 @@ function placePart(ctx: Context, node: Extract<Node, { type: 'part' }>, rect: Re
 
 /** Splits the space by weight, but small words always get the height they need. */
 function shareOut(ctx: Context, children: Node[], room: number, width: number): number[] {
+  // In a strip, words take just the height they need and the chart, photo or columns get the rest.
+  const natural = ctx.strip && children.some((child) => child.type === 'group' || !(child.part in ROLE) && child.part !== 'k')
   const need = children.map((child) => {
     if (!width || child.type !== 'part' || !(child.part in ROLE)) return 0
     const { family, least } = ROLE[child.part]
-    const text = ctx.copy[ctx.keys.get(child) ?? ''] ?? ''
+    const text = ctx.copy[keyOf(child)] ?? ''
+    if (natural) {
+      if (!text.trim()) return 0.01
+      const style = fitStyle(text, startStyle(child), ctx.size, width, room * 0.45, least)
+      return textHeight(text, style, stylePx(style, ctx.size), width) * 1.03
+    }
     if ((family !== 'reading' && family !== 'label') || !text.trim()) return 0
     const style = fitStyle(text, startStyle(child), ctx.size, width, 0, least)
     return textHeight(text, style, stylePx(style, ctx.size), width) * 1.03
   })
-  const held = new Set<number>()
+  const held = new Set<number>(natural ? need.flatMap((n, i) => (n > 0 ? [i] : [])) : [])
   for (;;) {
     const taken = [...held].reduce((sum, i) => sum + need[i], 0)
     const total = children.reduce((sum, child, i) => sum + (held.has(i) ? 0 : child.weight), 0) || 1
@@ -298,41 +420,40 @@ function shareOut(ctx: Context, children: Node[], room: number, width: number): 
   }
 }
 
-/** Which words belong to which part, in reading order. */
-function nameParts(node: Node, keys: Map<Node, string>, counts: Record<string, number> = {}) {
-  if (node.type === 'group') node.children.forEach((child) => nameParts(child, keys, counts))
-  else if (node.part in ROLE) {
-    const name = KEYS[node.part]
-    counts[name] = (counts[name] ?? 0) + 1
-    keys.set(node, counts[name] === 1 ? name : `${name}${counts[name]}`)
-  }
+function place(ctx: Context, node: Node, rect: Rect, on: string, inside: boolean) {
+  const outer = ctx.run
+  ctx.run = node.run ?? outer
+  placeNode(ctx, node, rect, on, inside)
+  ctx.run = outer
 }
 
-function place(ctx: Context, node: Node, rect: Rect, on: string, inside: boolean) {
+function placeNode(ctx: Context, node: Node, rect: Rect, on: string, inside: boolean) {
+  const panelId = `panel-${node.panel}${node.sfx ?? ''}`
   if (node.type === 'part') {
     if (node.fill && !(node.part in ROLE) && node.part !== 'i' && node.part !== 'k') {
       const hex = panelHex(node.fill, ctx.surface)
-      put(ctx, rect, { kind: 'panel', fill: node.fill }, `panel-${next(ctx, 'panel')}`)
+      put(ctx, rect, { kind: 'panel', fill: node.fill }, panelId)
       placePart(ctx, node, rect, hex)
     } else placePart(ctx, node, rect, on)
     return
   }
   let ground = on
   if (node.fill) {
-    put(ctx, rect, { kind: 'panel', fill: node.fill }, `panel-${next(ctx, 'panel')}`)
+    put(ctx, rect, { kind: 'panel', fill: node.fill }, panelId)
     ground = panelHex(node.fill, ctx.surface) || on
   }
   let box = rect
   if (node.pad === 'full') {
     // A group that starts at the head of the page leaves room for the running title.
     const head = rect.y < 1 && !inside ? ctx.top : 0
-    const slim = Math.min(1, rect.w / (ctx.margin * 6), rect.h / (ctx.margin * 4))
+    const slim = Math.min(1, rect.w / (ctx.margin * 6), ctx.strip ? 1 : rect.h / (ctx.margin * 4))
     const m = ctx.margin * Math.max(0.5, slim)
+    const v = ctx.strip ? Math.min(ctx.margin * 0.72, rect.h * 0.15) : m
     // Stories keep clear of the account name above and the reply bar below.
     const story = ctx.size.id === 'story' && !inside
     const top = head + (story && rect.y < 1 ? 170 : 0)
     const foot = story && rect.y + rect.h > ctx.size.height - 1 ? 230 : 0
-    box = { x: rect.x + m, y: rect.y + m + top, w: rect.w - m * 2, h: rect.h - m * 2 - top - foot }
+    box = { x: rect.x + m, y: rect.y + v + top, w: rect.w - m * 2, h: rect.h - v * 2 - top - foot }
   } else if (node.dir === 'S' && node.fill) {
     const m = ctx.margin * 0.5
     box = { x: rect.x + m, y: rect.y + m, w: rect.w - m * 2, h: rect.h - m * 2 }
@@ -341,33 +462,64 @@ function place(ctx: Context, node: Node, rect: Rect, on: string, inside: boolean
   if (node.dir === 'O') return node.children.forEach((child) => place(ctx, child, box, ground, inside || node.pad === 'full'))
   const wide = ctx.size.width > ctx.size.height * 1.15
   const across = node.dir === 'H' || (node.dir === 'F' && wide)
-  const gap = node.pad === 'none' ? 0 : ctx.gap
+  const gap = node.pad === 'none' ? 0 : ctx.gap * (ctx.strip && !across ? 0.7 : 1)
+  const twins = ctx.even && across && node.children.length > 1 && node.children.every((child) => child.type === 'group' && child.dir === 'S' && !child.fill && signature(child) === signature(node.children[0])) ? (node.children as Extract<Node, { type: 'group' }>[]) : undefined
   const children = node.dir === 'F' && node.tags.includes('turn') && wide ? [...node.children].reverse() : node.children
   const room = (across ? box.w : box.h) - gap * (children.length - 1)
   const shares = shareOut(ctx, children, room, across ? 0 : box.w)
   let at = across ? box.x : box.y
   for (const [i, child] of children.entries()) {
     const share = shares[i]
-    place(ctx, child, across ? { ...box, x: at, w: share } : { ...box, y: at, h: share }, ground, inside || node.pad === 'full')
+    if (twins) {
+      const outer = ctx.run
+      ctx.run = child.run ?? outer
+      placeStack(ctx, child as Extract<Node, { type: 'group' }>, { ...box, x: at, w: share }, ground, twins)
+      ctx.run = outer
+    } else place(ctx, child, across ? { ...box, x: at, w: share } : { ...box, y: at, h: share }, ground, inside || node.pad === 'full')
     at += share + gap
   }
 }
 
-/** Works out every part of a recipe for one page. */
-export function composeBlocks(recipe: string, size: SizeSpec, surface: Surface, copy: Record<string, string>, report: boolean): Block[] {
+/** Works out every part of a recipe, for a whole page or for the part of it given by `rect`. */
+export function composeBlocks(recipe: string, size: SizeSpec, surface: Surface, copy: Record<string, string>, report: boolean, { repeats, rect, prefix = '' }: { repeats?: Repeats; rect?: Rect; prefix?: string } = {}): Block[] {
   const page = size.width > size.height * 1.3 ? size.height : size.width
   const margin = size.medium === 'print' ? page * 0.07 : 64 * Math.max(0.6, Math.min(size.width, size.height * 1.4) / 1080)
-  const ctx: Context = { size, surface, copy, margin, gap: margin * 0.5, top: report ? 30 : 0, counts: {}, keys: new Map(), blocks: [], hidden: new Set() }
-  const root = parseRecipe(recipe)
-  nameParts(root, ctx.keys)
-  if (root.type === 'group') place(ctx, root, { x: 0, y: 0, w: size.width, h: size.height }, ground(surface), false)
+  const ctx: Context = { size, surface, copy, margin, gap: margin * 0.5, top: report ? 30 : 0, blocks: [], strip: Boolean(prefix), even: Boolean(prefix) || Object.keys(repeats ?? {}).length > 0 }
+  const root = grown(recipe, repeats, size.width > size.height * 1.15).root
+  if (root.type === 'group') place(ctx, root, rect ?? { x: 0, y: 0, w: size.width, h: size.height }, ground(surface), false)
+  // Rows and columns are counted off, so one of them can lead and the lead can move along.
+  const rows = new Map<string, string[]>()
+  for (const { run } of ctx.blocks) if (run && !rows.get(run.g)?.includes(run.key)) rows.set(run.g, [...(rows.get(run.g) ?? []), run.key])
+  for (const block of ctx.blocks) if (block.run) block.run = { ...block.run, i: rows.get(block.run.g)!.indexOf(block.run.key), n: rows.get(block.run.g)!.length }
+  if (prefix) for (const block of ctx.blocks) {
+    block.id = prefix + block.id
+    if (block.key) block.key = prefix + block.key
+    if (block.run) block.run.g = prefix + block.run.g
+  }
   return ctx.blocks
 }
+
+/** The rows and columns set for one component, or for the layout itself. */
+export const repeatsFor = (repeats: Repeats | undefined, prefix = ''): Repeats =>
+  Object.fromEntries(Object.entries(repeats ?? {}).flatMap(([path, order]) => (path.startsWith(`${prefix}r.`) ? [[path.slice(prefix.length), order]] : [])))
+
+/** The words of one component, under the names its recipe uses. */
+export const copyFor = (copy: Record<string, string>, prefix: string): Record<string, string> =>
+  prefix ? Object.fromEntries(Object.entries(copy).flatMap(([key, text]) => (key.startsWith(prefix) ? [[key.slice(prefix.length), text]] : []))) : copy
+
+export const recipeWithGround = (section: Section) => (section.fill ? `(${section.recipe})@${section.fill}` : section.recipe)
 
 /** The page as it stands: the layout's own parts with any changes, then anything added. */
 export function blocksOf(template: TemplateDef, doc: StudioDoc, size: SizeSpec): Block[] {
   const edits = doc.layout.blocks ?? {}
-  const own = template.blocks ? composeBlocks(template.blocks, size, doc.surface, doc.copy, template.category === 'report') : []
+  const report = template.category === 'report'
+  const px = (box: BlockBox): Rect => ({ x: (box.x / 100) * size.width, y: (box.y / 100) * size.height, w: (box.w / 100) * size.width, h: (box.h / 100) * size.height })
+  const own = template.blocks ? composeBlocks(template.blocks, size, doc.surface, doc.copy, report, { repeats: repeatsFor(doc.layout.repeats), rect: px(contentBox(template, doc.layout)) }) : []
+  const boxes = sectionBoxes(template, doc.layout)
+  doc.layout.sections?.forEach((section, i) => {
+    const prefix = `${section.id}.`
+    own.push(...composeBlocks(recipeWithGround(section), size, doc.surface, copyFor(doc.copy, prefix), report, { repeats: repeatsFor(doc.layout.repeats, prefix), rect: px(boxes[i]), prefix }))
+  })
   const merged: Block[] = []
   own.forEach((block, i) => {
     const edit = edits[block.id]

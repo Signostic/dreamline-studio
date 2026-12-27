@@ -163,6 +163,14 @@ export const PLAIN_MOTION: Motion = { look: 'settle', seconds: 6, pace: 'steady'
 /** Reports and brochures hold still once they have arrived, so they can be read. */
 export const READING_MOTION: Motion = { look: 'soft', seconds: 8, pace: 'steady', ending: 'hold', parts: {} }
 
+/** What the item in the lead does as it rolls on, and the rest as they roll off. */
+export const ROLLS = [
+  { id: 'colour', label: 'Colour', about: 'The lead colour moves from one to the next' },
+  { id: 'grow', label: 'Colour and grow', about: 'The one in the lead also grows a little' },
+  { id: 'lift', label: 'Colour and lift', about: 'The one in the lead also rises a little' },
+  { id: 'dim', label: 'Dim the rest', about: 'The others step back while one leads' },
+] as const
+
 const known = <T extends string>(value: unknown, list: readonly (T | { id: T } | readonly [T, string])[]): T | undefined =>
   list.some((item) => (typeof item === 'string' ? item : 'id' in item ? item.id : item[0]) === value) ? (value as T) : undefined
 const within = (value: unknown, low: number, high: number) => (Number.isFinite(value) ? Math.min(high, Math.max(low, value as number)) : undefined)
@@ -182,6 +190,9 @@ export function normaliseMotion(value: Partial<Motion> | undefined): Motion | un
     keep: known(value.keep, KEEPS),
     leave: known(value.leave, LEAVES),
     cut: known(value.cut, CUTS),
+    roll: known(value.roll, ROLLS),
+    rollEvery: within(value.rollEvery, 0.4, 6),
+    rollBy: value.rollBy === 'pointer' ? 'pointer' : undefined,
     parts: Object.fromEntries(
       Object.entries(parts)
         .filter(([, part]) => part && typeof part === 'object')

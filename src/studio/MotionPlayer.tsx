@@ -17,6 +17,8 @@ export function MotionPlayer({ load, watch, scale, width, height, once, onClose,
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const barRef = useRef<HTMLInputElement>(null)
   const timeRef = useRef<HTMLSpanElement>(null)
+  const over = useRef<{ x: number; y: number } | null>(null)
+  const wake = useRef<() => void>(() => undefined)
   const at = useRef(0)
   const [shots, setShots] = useState<Shot[] | null>(null)
   const [playing, setPlaying] = useState(true)
@@ -44,19 +46,36 @@ export function MotionPlayer({ load, watch, scale, width, height, once, onClose,
       if (barRef.current) barRef.current.value = String(at.current)
       if (timeRef.current) timeRef.current.textContent = `${at.current.toFixed(1)} of ${total} seconds`
     }
+    /** Hands the lead to whatever the pointer is over, on the page that is showing. */
+    const roll = (past: number) => {
+      let before = 0
+      let i = 0
+      while (i < shots.length - 1 && at.current >= before + shots[i].seconds) before += shots[i++].seconds
+      const [first, page] = [shots[0].scene, shots[i].scene]
+      const k = Math.min(first.width / page.width, first.height / page.height)
+      const spot = over.current
+      shots[i].roll?.point(...(spot ? [(spot.x * first.width - (first.width - page.width * k) / 2) / k, (spot.y * first.height - (first.height - page.height * k) / 2) / k] : []))
+      return shots[i].roll?.step(past) ?? false
+    }
     const tick = (now: number) => {
-      at.current += Math.min(0.1, (now - before) / 1000)
+      const past = Math.min(0.1, (now - before) / 1000)
       before = now
-      if (at.current >= total) {
-        if (once) return latest.current.onClose()
-        at.current %= total
+      frame = 0
+      const busy = roll(past)
+      if (playing) {
+        at.current += past
+        if (at.current >= total) {
+          if (once) return latest.current.onClose()
+          at.current %= total
+        }
       }
       show()
-      frame = window.requestAnimationFrame(tick)
+      if (playing || busy) frame = window.requestAnimationFrame(tick)
     }
+    wake.current = () => { if (!frame) { before = performance.now(); frame = window.requestAnimationFrame(tick) } }
     show()
     if (playing) frame = window.requestAnimationFrame(tick)
-    return () => window.cancelAnimationFrame(frame)
+    return () => { window.cancelAnimationFrame(frame); wake.current = () => undefined }
   }, [shots, playing, ratio, total, once])
 
   useEffect(() => {
@@ -82,7 +101,9 @@ export function MotionPlayer({ load, watch, scale, width, height, once, onClose,
 
   return (
     <div className="motion-player" onContextMenu={(event) => event.stopPropagation()}>
-      <canvas ref={canvasRef} width={Math.round(width * ratio)} height={Math.round(height * ratio)} role="img" aria-label="Animation preview" />
+      <canvas ref={canvasRef} width={Math.round(width * ratio)} height={Math.round(height * ratio)} role="img" aria-label="Animation preview"
+        onPointerMove={(event) => { const box = event.currentTarget.getBoundingClientRect(); over.current = { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height }; wake.current() }}
+        onPointerLeave={() => { over.current = null; wake.current() }} />
       <div className="motion-bar">
         <button type="button" className="icon-button" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause' : 'Play'} disabled={!shots} onClick={() => setPlaying(!playing)}>
           <Icon name={playing ? 'pause' : 'play'} />

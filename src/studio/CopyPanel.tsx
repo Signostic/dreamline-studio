@@ -4,7 +4,7 @@ import { Accordion } from '../components/ui'
 import { DATE_LINE, FINAL_LINES, PROJECTS } from '../data/copy'
 import { BELIEF_LINES, BELIEFS, ground, stripTitleStop } from '../lib/brand'
 import { copyFlags } from '../lib/checks'
-import { addedSlots, slotsFor } from '../lib/copySlots'
+import { extraSlotsFor, slotsFor } from '../lib/copySlots'
 import { deleteCopyPreset, loadCopyPresets, upsertCopyPreset } from '../lib/presets'
 import { replaceWords } from '../lib/replace'
 import type { CopyStyle, SizeSpec, StudioDoc, StudioDocument, TemplateDef, TextSlot } from '../types'
@@ -34,9 +34,8 @@ export function CopyPanel({ doc, file, template, size, selected, board, onSelect
   const options = { capitals, page: onlyThis && many > 1 ? file.activeIndex : undefined }
   const found = open.find && find.trim() ? replaceWords(file, find, '', options) : null
   const slots = slotsFor(template, doc.layout)
-  const added = addedSlots(doc.layout)
-  const main = [...template.slots, ...added]
-  const more = slots.slice(template.slots.length, slots.length - added.length)
+  const more = extraSlotsFor(template, doc.layout)
+  const main = slots.filter((slot) => !more.some((item) => item.key === slot.key))
   const flags = copyFlags(template, doc.copy, slots)
   const picked = selected.length === 1 ? selected[0].split('~')[0] : ''
   const pickedInMore = more.some((s) => s.key === picked)

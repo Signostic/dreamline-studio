@@ -57,6 +57,15 @@
   right: 0;
   height: calc(var(--one) * 1.5);
 }
+.block-line.is-over {
+  z-index: 40;
+  pointer-events: none;
+}
+.block-meets {
+  position: absolute;
+  outline: calc(var(--one) * 1.5) dashed #ff795e;
+  pointer-events: none;
+}
 .crop-note {
   position: absolute;
   left: 0;
@@ -623,4 +632,240 @@
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Lists that grow: rows, columns, milestones, figures and components. */
+.row-list {
+  margin-bottom: 16px;
+}
+.row-list > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.row-list > header b {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.row-list ol,
+.section-list ol {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.row-list li,
+.section-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 34px;
+  padding: 0 4px 0 10px;
+}
+:is(.row-list, .section-list) li + li {
+  border-top: 1px solid var(--line);
+}
+.row-list li > span,
+.section-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+:is(.row-list li, .section-row) button {
+  min-height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+}
+:is(.row-list li, .section-row) button.mini {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  padding: 0;
+}
+:is(.row-list li, .section-row) button:not(:disabled):hover {
+  background: var(--sunken);
+  color: var(--text);
+}
+:is(.row-list li, .section-row) button:disabled {
+  opacity: 0.3;
+}
+.row-list li button.is-on {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.section-row button.section-name {
+  padding: 0;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+.section-more {
+  padding: 8px 10px 0;
+  border-top: 1px solid var(--line);
+  background: var(--sunken);
+}
+.spot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.spot-grid button {
+  min-height: 32px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: 12px;
+}
+.spot-grid button:hover {
+  border-color: var(--text-3);
+}
+.spot-grid button.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* The component library. */
+.part-group.part-group {
+  width: 100%;
+  min-height: 34px;
+  margin: 8px 0 12px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+}
+.part-tiles {
+  display: grid;
+  gap: 14px;
+}
+.part-tiles > button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.part-tiles b {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.part-tiles small {
+  display: block;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.part-thumb {
+  display: block;
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  background: #fff;
+  outline: 1px solid var(--line-strong);
+}
+.part-tiles > button:is(:hover, :focus-visible) .part-thumb {
+  outline: 2px solid var(--accent);
+}
+.part-thumb > i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-style: normal;
+  transform: scale(calc(100cqw / 1000px));
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+/* Handles for the layout's own space and the heights of components. */
+.room-handles {
+  --one: calc(1px / var(--zoom, 1));
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+.room-box {
+  position: absolute;
+  outline: calc(var(--one) * 1) dashed color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.room-box.is-set {
+  outline-width: calc(var(--one) * 2);
+  outline-color: var(--accent);
+}
+.room-edge,
+.part-line {
+  position: absolute;
+  padding: 0;
+  border: calc(var(--one) * 2) solid var(--accent);
+  background: #fff;
+  pointer-events: auto;
+  touch-action: none;
+}
+.room-edge.is-top,
+.room-edge.is-bottom {
+  left: 50%;
+  width: calc(var(--one) * 44);
+  height: calc(var(--one) * 10);
+  transform: translate(-50%, -50%);
+  cursor: ns-resize;
+}
+.room-edge.is-top {
+  top: 0;
+}
+.room-edge.is-bottom {
+  top: 100%;
+}
+.room-edge.is-left,
+.room-edge.is-right {
+  top: 50%;
+  width: calc(var(--one) * 10);
+  height: calc(var(--one) * 44);
+  transform: translate(-50%, -50%);
+  cursor: ew-resize;
+}
+.room-edge.is-left {
+  left: 0;
+}
+.room-edge.is-right {
+  left: 100%;
+}
+.part-line {
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: calc(var(--one) * 14);
+  border: 0;
+  background: linear-gradient(var(--accent), var(--accent)) center / 100% calc(var(--one) * 1.5) no-repeat;
+  transform: translateY(-50%);
+  cursor: ns-resize;
+}
+.part-line::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--one) * 44);
+  height: calc(var(--one) * 10);
+  border: calc(var(--one) * 2) solid var(--accent);
+  background: #fff;
+  transform: translate(-50%, -50%);
 }

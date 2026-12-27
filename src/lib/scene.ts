@@ -3,7 +3,11 @@
  * The pieces can then be redrawn on a canvas at any moment of an animation, as sharp as the page itself.
  */
 
-type Base = { part: string; clips: Path2D[]; alpha: number; x: number; y: number; w: number; h: number }
+/** One of several figures, bars or rows that can take the lead, with its colours in and out of it. */
+export type RollItem = { g: string; i: number; lead: boolean; on?: string; off?: string; thick?: [number, number] }
+/** How a piece looks at this moment as the lead rolls on or off. */
+export type Live = { fill?: string; h?: number; scale: number; x: number; y: number; dy: number; alpha: number }
+type Base = { item?: RollItem; live?: Live; part: string; clips: Path2D[]; alpha: number; x: number; y: number; w: number; h: number }
 export type TextPiece = Base & { type: 'text'; text: string; base: number; font: string; fill: string; spacing: string; /** Figures of equal width, each with the space it stands in. */ chars?: { c: string; x: number; w: number }[]; turn?: boolean; line: number; run: number; numeric?: string }
 export type RectPiece = Base & { type: 'rect'; fill: string; rule?: boolean; stripe?: number }
 export type PathPiece = Base & { type: 'path'; path: Path2D; matrix: DOMMatrix; fill: string; stroke: string; width: number; cap: CanvasLineCap; join: CanvasLineJoin; dash: number[]; length: number }
@@ -14,7 +18,7 @@ export type Piece = TextPiece | RectPiece | PathPiece | ImagePiece
 export type ScenePart = { id: string; kind: string; make?: string; lit?: string; x: number; y: number; w: number; h: number }
 export type Scene = { width: number; height: number; ground: string; pieces: Piece[]; parts: ScenePart[] }
 
-type Frame = { part: string; owned: boolean; clips: Path2D[]; alpha: number; turn: boolean }
+type Frame = { part: string; owned: boolean; clips: Path2D[]; alpha: number; turn: boolean; item?: RollItem; tone?: string }
 
 /** A part someone can choose by name. */
 export type PartInfo = { id: string; kind: string; label: string }
@@ -180,6 +184,21 @@ export async function readScene(board: HTMLElement, detail = 1): Promise<Scene> 
   const counts: Record<string, number> = {}
   const lines: Record<string, number[]> = {}
   let runs = 0
+  const sets = new Map<Element | null, string>()
+  /** Which item of a set an element is. */
+  const itemOf = (el: Element, part: string): RollItem | undefined => {
+    const { leadItem, leadGroup, leadOn } = (el as HTMLElement).dataset ?? {}
+    if (leadItem === undefined) return undefined
+    const holder = el.parentElement
+    if (!leadGroup && !sets.has(holder)) sets.set(holder, `set-${sets.size + 1}`)
+    return { g: leadGroup ? (leadGroup.startsWith('run:') ? leadGroup : `${part}:${leadGroup}`) : sets.get(holder)!, i: Number(leadItem), lead: leadOn !== undefined }
+  }
+  /** Adds the colour a piece takes when it leads and when it does not. The colour it has now is kept as it is. */
+  const toned = (item: RollItem | undefined, tone: string | undefined, now: string, thick?: number): RollItem | undefined => {
+    if (!item || !tone) return item
+    const [on, off, a, b] = tone.split('|')
+    return { ...item, on: item.lead ? now : on, off: item.lead ? off : now, thick: a && thick ? [Number(a), Number(b)] : undefined }
+  }
 
   /** The same colour written the way the page reports it. */
   const colourOf = (hex: string | undefined) => {
@@ -236,7 +255,7 @@ export async function readScene(board: HTMLElement, detail = 1): Promise<Scene> 
       if (line < 0) line = seen.push(at.y) - 1
       const word = text.slice(from, to)
       const chars = tabular && /\d/.test(word) ? [...word].map((c, i) => { const cell = local(boxOf(from + i, from + i + 1)[0] ?? box); return { c, x: cell.x, w: cell.w } }) : undefined
-      pieces.push({ type: 'text', ...at, part: frame.part, clips: frame.clips, alpha: frame.alpha, text: word, base: at.y + ascent, font, fill: css.color, spacing: css.letterSpacing === 'normal' ? '0px' : css.letterSpacing, chars, turn: frame.turn, line, run, numeric })
+      pieces.push({ type: 'text', ...at, item: toned(frame.item, frame.tone, css.color), part: frame.part, clips: frame.clips, alpha: frame.alpha, text: word, base: at.y + ascent, font, fill: css.color, spacing: css.letterSpacing === 'normal' ? '0px' : css.letterSpacing, chars, turn: frame.turn, line, run, numeric })
     }
     for (const match of text.matchAll(/\S+/g)) {
       const [from, to] = [match.index, match.index + match[0].length]
@@ -263,6 +282,7 @@ export async function readScene(board: HTMLElement, detail = 1): Promise<Scene> 
     const css = getComputedStyle(el)
     if (css.display === 'none' || css.visibility === 'hidden') return
     const next: Frame = { ...frame, alpha: frame.alpha * Number(css.opacity) }
+    next.item = itemOf(el, frame.part) ?? frame.item
     const matrix = () => toPage.multiply(DOMMatrix.fromMatrix((el as SVGGraphicsElement).getScreenCTM() ?? undefined))
     const clip = el.getAttribute('clip-path')?.match(/#([^)"']+)/)?.[1]
     if (clip) {
@@ -276,7 +296,7 @@ export async function readScene(board: HTMLElement, detail = 1): Promise<Scene> 
       const start = el.getStartPositionOfChar(0)
       const spot = at.transformPoint(new DOMPoint(start.x, start.y))
       const scale = Math.hypot(at.a, at.b)
-      pieces.push({ type: 'text', ...local(el.getBoundingClientRect()), part: next.part, clips: next.clips, alpha: next.alpha, text: el.textContent, x: spot.x, base: spot.y, font: `${css.fontStyle} ${css.fontWeight} ${Number.parseFloat(css.fontSize) * scale}px ${css.fontFamily}`, fill: css.fill, spacing: '0px', line: 0, run: (runs += 1), numeric: NUMBER.test(el.textContent.trim()) ? el.textContent.trim() : undefined })
+      pieces.push({ type: 'text', ...local(el.getBoundingClientRect()), item: next.item, part: next.part, clips: next.clips, alpha: next.alpha, text: el.textContent, x: spot.x, base: spot.y, font: `${css.fontStyle} ${css.fontWeight} ${Number.parseFloat(css.fontSize) * scale}px ${css.fontFamily}`, fill: css.fill, spacing: '0px', line: 0, run: (runs += 1), numeric: NUMBER.test(el.textContent.trim()) ? el.textContent.trim() : undefined })
       return
     }
     const path = shapePath(el)
@@ -297,7 +317,7 @@ export async function readScene(board: HTMLElement, detail = 1): Promise<Scene> 
       const stroke = paint(css.stroke)
       if (fill || stroke) {
         pieces.push({
-          type: 'path', part: next.part, clips: next.clips, alpha: next.alpha * (fill ? alpha(css.fillOpacity) : alpha(css.strokeOpacity)),
+          type: 'path', item: toned(next.item, el.dataset.fill, fill || stroke), part: next.part, clips: next.clips, alpha: next.alpha * (fill ? alpha(css.fillOpacity) : alpha(css.strokeOpacity)),
           x, y, w: Math.max(...corners.map((c) => c.x)) - x, h: Math.max(...corners.map((c) => c.y)) - y,
           path, matrix: at, fill, stroke, width: Number.parseFloat(css.strokeWidth) || 1, cap: css.strokeLinecap as CanvasLineCap, join: css.strokeLinejoin as CanvasLineJoin,
           dash: css.strokeDasharray === 'none' ? [] : css.strokeDasharray.split(/[\s,]+/).map(Number.parseFloat), length: (el as SVGGeometryElement).getTotalLength?.() ?? 0,
@@ -334,6 +354,10 @@ export async function readScene(board: HTMLElement, detail = 1): Promise<Scene> 
     if (css.display === 'none') return
     const at = local(el.getBoundingClientRect())
     const next: Frame = { ...frame, ...partFor(el, frame), alpha: frame.alpha * Number(css.opacity) }
+    const data = (el as HTMLElement).dataset ?? {}
+    next.item = itemOf(el, next.part) ?? frame.item
+    if (data.tone) next.tone = data.tone
+    else if (next.item !== frame.item) next.tone = undefined
     if (el !== board && css.transform !== 'none') {
       const matrix = new DOMMatrix(css.transform)
       if (Math.abs(matrix.b) > 0.9 && Math.abs(matrix.a) < 0.1) next.turn = true
@@ -355,13 +379,13 @@ export async function readScene(board: HTMLElement, detail = 1): Promise<Scene> 
     }
     if (!(el instanceof HTMLElement)) return
     const shown = css.visibility !== 'hidden'
-    const place = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, part: next.part, clips: next.clips, alpha: next.alpha })
+    const place = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, item: next.item, part: next.part, clips: next.clips, alpha: next.alpha })
     if (shown && el !== board) {
-      if (!CLEAR.test(css.backgroundColor) && at.w > 0 && at.h > 0 && !el.classList.contains('photo-frame')) pieces.push({ type: 'rect', ...place(at.x, at.y, at.w, at.h), fill: css.backgroundColor })
+      if ((!CLEAR.test(css.backgroundColor) || (data.fill && next.item)) && at.w > 0 && at.h > 0 && !el.classList.contains('photo-frame')) pieces.push({ type: 'rect', ...place(at.x, at.y, at.w, at.h), item: toned(next.item, data.fill, css.backgroundColor), fill: css.backgroundColor })
       const stripe = css.backgroundImage.match(/^repeating-linear-gradient\((?:180deg, )?(rgba?\([^)]+\)) 0px, .*?([\d.]+)px\)$/)
       if (stripe) pieces.push({ type: 'rect', ...place(at.x, at.y, at.w, at.h), fill: stripe[1], stripe: Number(stripe[2]) })
       const [t, r, b, l] = [css.borderTopWidth, css.borderRightWidth, css.borderBottomWidth, css.borderLeftWidth].map(Number.parseFloat)
-      if (t && css.borderTopStyle !== 'none') pieces.push({ type: 'rect', ...place(at.x, at.y, at.w, t), fill: css.borderTopColor, rule: true })
+      if (t && css.borderTopStyle !== 'none') pieces.push({ type: 'rect', ...place(at.x, at.y, at.w, t), item: toned(next.item, data.rule, css.borderTopColor, t), fill: css.borderTopColor, rule: true })
       if (b && css.borderBottomStyle !== 'none') pieces.push({ type: 'rect', ...place(at.x, at.y + at.h - b, at.w, b), fill: css.borderBottomColor, rule: true })
       if (l && css.borderLeftStyle !== 'none') pieces.push({ type: 'rect', ...place(at.x, at.y, l, at.h), fill: css.borderLeftColor, rule: true })
       if (r && css.borderRightStyle !== 'none') pieces.push({ type: 'rect', ...place(at.x + at.w - r, at.y, r, at.h), fill: css.borderRightColor, rule: true })

@@ -3,6 +3,7 @@ import { LOGO_H, LOGO_PIECES, LOGO_W } from '../data/logoMark'
 import * as building from './art/building'
 import { box, line, mix, type Art, type P } from './art/draw'
 import * as land from './art/land'
+import * as scenes from './art/scenes'
 import * as tiles from './art/pattern'
 import * as works from './art/works'
 
@@ -91,10 +92,10 @@ export const MOTIFS: MotifSpec[] = [
 ]
 
 const ART: Record<string, (art: Art) => ReactNode> = {
-  logo: building.logoMark, pair: building.cornerWindow, door: building.door, apartments: building.apartments, terraces: building.terraces, towers: building.towers, skyline: building.skyline,
-  city: building.city, section: building.section, elevation: building.elevation, exploded: building.exploded,
-  crane: works.crane, scaffold: works.scaffold, timber: works.timber, steel: works.steel, digger: works.digger, drawing: works.drawing, streetscape: works.streetscape,
-  contours: land.contours, masterplan: land.masterplan, plan: land.plan, street: land.street,
+  logo: building.logoMark, pair: building.cornerWindow, door: scenes.door, blocks: scenes.blocks, apartments: building.apartments, terraces: scenes.terraces, towers: building.towers, skyline: scenes.skyline, balconies: scenes.balconies,
+  city: building.city, section: scenes.section, elevation: scenes.elevation, exploded: building.exploded,
+  crane: works.crane, scaffold: works.scaffold, timber: works.timber, steel: works.steel, digger: works.digger, drawing: works.drawing, streetscape: scenes.streetscape,
+  contours: land.contours, masterplan: scenes.masterplan, plan: scenes.plan, street: scenes.street,
   logos: tiles.logoRepeat, logoweave: tiles.logoWeave, wood: tiles.woodGrain, slab: tiles.slab, rings: tiles.rings, herringbone: tiles.herringbone, battens: tiles.battens, brick: tiles.brick,
   concrete: tiles.concrete, rebar: tiles.rebar, terrazzo: tiles.terrazzo, hexes: tiles.hexes, folds: tiles.folds, facade: tiles.facade, grid: tiles.grid,
 }
@@ -182,49 +183,6 @@ export function Motif({ id, w, h, main, rest, accent, lead = 0, count, mirror, o
               <path d={line([x + step * 0.04, y - floor * 0.2], [x + step * 0.9, y - floor * 0.2]) + Array.from({ length: 8 }, (_, k) => line([x + step * (0.04 + k * 0.123), y - floor * 0.2], [x + step * (0.04 + k * 0.123), y])).join('')} fill="none" stroke={colour} strokeWidth={Math.max(1, floor * 0.03)} />
             </g>
           )
-        })
-      }
-      case 'balconies': {
-        const step = h / n
-        const bays = Math.max(2, Math.round(w / (step * 1.5)))
-        const bw = w / bays
-        const thin = Math.max(1, step * 0.022)
-        return Array.from({ length: n }, (_, i) => {
-          const y = i * step
-          const from = Math.round([0, 1, 0, 2][i % 4] * bw * 0.4)
-          const lit = i === at
-          const colour = lit ? accent : i % 2 ? rest : main
-          const long = w - from - [0.5, 0, 0.9, 0.2][i % 4] * bw * 0.6
-          const rails = Math.floor(long / (step * 0.12))
-          return (
-            <g key={i}>
-              <path d={Array.from({ length: bays }, (_, b) => box(b * bw + bw * 0.08, y + step * 0.06, bw * 0.84, step * 0.66)).join('')} fill={mix(rest, on, lit ? 0.35 : 0.62)} />
-              <path d={Array.from({ length: bays }, (_, b) => line([b * bw + bw * 0.5, y + step * 0.06], [b * bw + bw * 0.5, y + step * 0.72])).join('')} fill="none" stroke={on} strokeWidth={thin * 2} />
-              <path d={Array.from({ length: rails + 1 }, (_, k) => line([from + (k * long) / rails, y + step * 0.4], [from + (k * long) / rails, y + step * 0.74])).join('')} fill="none" stroke={colour} strokeWidth={thin} />
-              <rect x={from} y={y + step * 0.37} width={long} height={step * 0.04} fill={colour} />
-              <rect x={from} y={y + step * 0.73} width={long} height={step * 0.17} fill={colour} />
-            </g>
-          )
-        })
-      }
-      case 'blocks': {
-        // One street grid at one scale. A wider page shows more of the city.
-        const cell = g / n
-        const cols = Math.ceil(w / cell) + 1
-        const rows = Math.ceil(h / cell) + 3
-        const pick: [number, number] = lead > 0 ? [(lead - 1) % cols, 1 + Math.floor((lead - 1) / cols)] : [Math.floor(cols * 0.55), Math.floor(rows / 2)]
-        const at2 = (x: number, y: number): P => [x * cell, y * cell + x * cell * 0.1 - cell]
-        const flat = (x: number, y: number, dx: number, dy: number) => { const q = [at2(x, y), at2(x + dx, y), at2(x + dx, y + dy), at2(x, y + dy)]; return `${line(...q)}Z` }
-        return Array.from({ length: cols * rows }, (_, i) => {
-          const [c, r] = [i % cols, Math.floor(i / cols)]
-          const lit = c === pick[0] && r === pick[1]
-          const kind = amount(i + 4 + seed * 17)
-          const colour = lit ? accent : kind > 0.62 ? rest : main
-          const inner = mix(colour, on, 0.45)
-          const split = amount(i + 40 + seed) > 0.55
-          const parts = split ? flat(c + 0.02, r + 0.02, 0.4, 0.84) + flat(c + 0.48, r + 0.02, 0.4, 0.84) : flat(c + 0.02, r + 0.02, 0.86, 0.84)
-          const homes = kind > 0.9 && !lit ? '' : [0, 1, 2].flatMap((k) => [0.1, 0.52].map((y, j) => flat(c + 0.08 + k * 0.27 + (split && k ? 0.03 : 0), r + y + amount(i * 3 + k + j) * 0.05, 0.16, 0.2 + amount(i + k * 5 + j) * 0.05))).join('')
-          return <g key={i}><path d={parts} fill={colour} /><path d={homes} fill={inner} /></g>
         })
       }
       case 'louvres': {

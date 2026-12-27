@@ -1,5 +1,5 @@
 import { LOGO_H, LOGO_PIECES, LOGO_W } from '../../data/logoMark'
-import { box, chance, disc, keep, levelLines, line, mix, sheet, shut, type Art, type P } from './draw'
+import { box, chance, disc, keep, levelAreas, levelLines, line, mix, sheet, shut, type Art, type P } from './draw'
 
 /** Every pattern is laid at one scale from the top left, so a wider page gets more of it, never a stretched one. */
 
@@ -32,18 +32,25 @@ export function logoWeave({ w, h, g, n, lead, main, rest, accent }: Art) {
   })
 }
 
-/** Grain for one board: long lines that part around knots and never cross. */
-function grain(w: number, h: number, step: number, seed: number, lines: number, knots: [number, number, number][]) {
+/** Darker towards night, for the lines and shadows of a material. */
+const deepen = (colour: string, t: number) => mix(colour, '#10131A', t)
+
+/** How dark each band of a growth ring is. Pale spring wood builds to a dark autumn edge, then starts again. */
+const RING = [0, 0.05, 0.1, 0.17, 0.28]
+
+/** Grain for one board: bands of growth that part around knots and never cross. */
+function grain(w: number, h: number, step: number, seed: number, bands: number, knots: [number, number, number][]) {
   const cols = Math.max(2, Math.ceil(w / step))
   const rows = Math.max(2, Math.ceil(h / step))
+  const [sx, sy] = [w / cols, h / rows]
   const value = new Float64Array((cols + 1) * (rows + 1))
   const [a, b, c] = [chance(seed, 1) * 9, chance(seed, 2) * 9, chance(seed, 3)]
   let low = Infinity
   let high = -Infinity
-  // A tall arch in the middle of a board, straight grain at its edges.
-  const ground = (x: number, y: number) => y + 0.05 * Math.sin(x * 0.9 + a) + 0.022 * Math.sin(x * 2.3 + b + y * 2) + (0.12 + c * 0.14) * Math.exp(-(((y - 0.5) / 0.26) ** 2)) * Math.sin(x * 0.55 + a * 2)
+  // A tall arch in the middle of a board, straight grain at its edges, and a fine waver all along it.
+  const ground = (x: number, y: number) => y + 0.05 * Math.sin(x * 0.9 + a) + 0.022 * Math.sin(x * 2.3 + b + y * 2) + 0.006 * Math.sin(x * 7.1 + a * 3 + y * 5) + (0.12 + c * 0.16) * Math.exp(-(((y - 0.5) / 0.26) ** 2)) * Math.sin(x * 0.55 + a * 2)
   for (let r = 0; r <= rows; r += 1) for (let q = 0; q <= cols; q += 1) {
-    const [x, y] = [(q * step) / h, (r * step) / h]
+    const [x, y] = [(q * sx) / h, (r * sy) / h]
     // Grain runs around a knot the way water runs around a stone.
     let inside: [number, number, number] | undefined
     let pushed = y
@@ -58,18 +65,39 @@ function grain(w: number, h: number, step: number, seed: number, lines: number, 
     if (v < low) low = v
     if (v > high) high = v
   }
-  const eye = knots.map(([kx, ky, size]) => [0.82, 0.5, 0.2].map((r) => { const [a1, b1] = [(size * r * h) / 0.42, size * r * h]; return `M${(kx * h - a1).toFixed(1)} ${(ky * h).toFixed(1)}a${a1.toFixed(1)} ${b1.toFixed(1)} 0 1 0 ${(a1 * 2).toFixed(1)} 0a${a1.toFixed(1)} ${b1.toFixed(1)} 0 1 0 ${(-a1 * 2).toFixed(1)} 0` }).join('')).join('')
-  return Array.from({ length: lines }, (_, i) => levelLines(value, cols, rows, step, low + ((high - low) * (i + 0.5)) / lines) + (i === 0 ? eye : ''))
+  const levels = Array.from({ length: bands }, (_, i) => {
+    // Rings are wide in good years and narrow in dry ones.
+    const ring = Math.floor(i / RING.length)
+    const within = [0, 0.42, 0.66, 0.82, 0.93][i % RING.length] + (chance(ring, seed, 6) - 0.5) * 0.08
+    return low + ((high - low) * (ring + within) * RING.length) / bands
+  })
+  const areas = levelAreas(value, cols, rows, 1, levels)
+  const eye = [1.02, 0.8, 0.56, 0.3].map((r) => knots.map(([kx, ky, size]) => oval(kx * h, ky * h, (size * r * h) / 0.42, size * r * h)).join(''))
+  return { areas, eye, sx, sy }
 }
 
-/** Timber boards with real grain, knots and staggered ends. */
+const oval = (x: number, y: number, rx: number, ry: number) => `M${(x - rx).toFixed(1)} ${y.toFixed(1)}a${rx.toFixed(1)} ${ry.toFixed(1)} 0 1 0 ${(rx * 2).toFixed(1)} 0a${rx.toFixed(1)} ${ry.toFixed(1)} 0 1 0 ${(-rx * 2).toFixed(1)} 0Z`
+
+/** One tone of timber, with its bands, its knots and the light along it. */
+function timber({ areas, eye, sx, sy }: ReturnType<typeof grain>, tone: string, depth: number, hot = -1, accent = '') {
+  const shade = (t: number) => deepen(tone, t * depth)
+  // Neighbours of one shade are painted in order, because each band covers the ones below it.
+  return (
+    <>
+      <g transform={`scale(${sx.toFixed(5)} ${sy.toFixed(5)})`}>{areas.map((d, i) => <path key={i} d={d} fill={Math.floor(i / RING.length) === hot ? mix(accent, '#FFFFFF', 0.28 - RING[i % RING.length]) : shade(RING[i % RING.length])} />)}</g>
+      {eye.map((d, i) => (d ? <path key={`k${i}`} d={d} fill={shade([0.3, 0.16, 0.42, 0.7][i])} /> : null))}
+    </>
+  )
+}
+
+/** Timber boards in several tones, with real grain, knots and staggered ends. */
 export function woodGrain({ w, h, g, n, lead, main, rest, accent, on, seed }: Art) {
   const wide = w >= h
   const [long, deep] = wide ? [w, h] : [h, w]
   const board = g / n
   const rows = Math.ceil(deep / board)
   const boards = keep(`wood${[long, deep, board, seed].map((v) => v.toFixed(1)).join()}`, () => {
-    const all: { x: number; y: number; len: number; lines: string[]; tone: number; at: number }[] = []
+    const all: { x: number; row: number; len: number; grain: ReturnType<typeof grain>; tone: number }[] = []
     for (let r = 0; r < rows; r += 1) {
       let x = -chance(r, seed, 5) * board * 5
       for (let i = 0; x < long; i += 1) {
@@ -78,28 +106,29 @@ export function woodGrain({ w, h, g, n, lead, main, rest, accent, on, seed }: Ar
         const to = Math.min(long, x + len)
         if (to - from > 1) {
           const s = r * 31 + i * 7 + seed * 101
-          const knots: [number, number, number][] = chance(s, 8) > 0.45 ? [[(to - from) / board * (0.2 + chance(s, 9) * 0.6), 0.3 + chance(s, 10) * 0.4, 0.06 + chance(s, 11) * 0.07]] : []
-          all.push({ x: from, y: r * board, len: to - from, lines: grain(to - from, board, board / 26, s, 13, knots), tone: chance(s, 12), at: all.length })
+          const knots: [number, number, number][] = chance(s, 8) > 0.55 ? [[(to - from) / board * (0.2 + chance(s, 9) * 0.6), 0.3 + chance(s, 10) * 0.4, 0.045 + chance(s, 11) * 0.05]] : []
+          all.push({ x: from, row: r, len: to - from, grain: grain(to - from, board, board / 30, s, 25 + Math.floor(chance(s, 13) * 3) * 5, knots), tone: Math.floor(chance(s, 12) * 5) })
         }
         x += len
       }
     }
     return all
   })
-  const gap = Math.max(1, board * 0.018)
-  const pick = lead > 0 ? (lead - 1) % boards.length : -1
-  const turn = wide ? undefined : 'matrix(0 1 1 0 0 0)'
+  const gap = Math.max(1, board * 0.02)
+  const tones = [mix(main, on, 0.12), mix(main, on, 0.3), mix(mix(main, rest, 0.45), on, 0.2), mix(main, on, 0.46), mix(mix(main, rest, 0.7), on, 0.36)]
   return (
-    <g transform={turn}>
-      {boards.map((b) => {
-        const ground = b.at === pick ? accent : mix(main, on, 0.62 + b.tone * 0.2)
+    <g transform={wide ? undefined : 'matrix(0 1 1 0 0 0)'}>
+      {boards.map((b, i) => {
+        // Boards are counted by row, so the lead is always one that can be seen.
+        const lit = lead > 0 && b.row === (lead - 1) % rows && boards.filter((other) => other.row === b.row).sort((p, q) => q.len - p.len)[0] === b
+        const tone = lit ? accent : tones[b.tone]
         return (
-          <g key={b.at} transform={`translate(${b.x.toFixed(1)} ${b.y.toFixed(1)})`}>
-            <rect width={(b.len - gap).toFixed(1)} height={(board - gap).toFixed(1)} fill={ground} />
-            <path d={b.lines.filter((_, i) => i % 3).join('')} fill="none" stroke={mix(main, ground, 0.35)} strokeWidth={board * 0.012} />
-            <path d={b.lines.filter((_, i) => i % 3 === 0).join('')} fill="none" stroke={b.at % 2 ? rest : main} strokeWidth={board * 0.026} />
-            <rect y={(board - gap).toFixed(1)} width={b.len.toFixed(1)} height={gap.toFixed(1)} fill={mix(main, on, 0.05)} />
-            <rect x={(b.len - gap).toFixed(1)} width={gap.toFixed(1)} height={board.toFixed(1)} fill={mix(main, on, 0.05)} />
+          <g key={i} transform={`translate(${b.x.toFixed(1)} ${(b.row * board).toFixed(1)})`}>
+            <rect width={b.len.toFixed(1)} height={board.toFixed(1)} fill={tone} />
+            {timber(b.grain, tone, lit ? 0.7 : 0.62)}
+            <rect width={b.len.toFixed(1)} height={gap.toFixed(1)} fill={mix(tone, '#FFFFFF', 0.4)} />
+            <rect y={(board - gap * 1.2).toFixed(1)} width={b.len.toFixed(1)} height={(gap * 1.2).toFixed(1)} fill={deepen(tone, 0.5)} />
+            <rect x={(b.len - gap).toFixed(1)} width={gap.toFixed(1)} height={board.toFixed(1)} fill={deepen(tone, 0.5)} />
           </g>
         )
       })}
@@ -108,21 +137,25 @@ export function woodGrain({ w, h, g, n, lead, main, rest, accent, on, seed }: Ar
 }
 
 /** One long sweep of grain, as if the page were cut from a single slab. */
-export function slab({ w, h, g, n, lead, main, rest, accent, seed, extra }: Art) {
+export function slab({ w, h, g, n, lead, main, on, accent, seed, extra }: Art) {
   const wide = w >= h
   const [long, deep] = wide ? [w, h] : [h, w]
-  const lines = keep(`slab${[long, deep, n, seed, extra].map((v) => v.toFixed(1)).join()}`, () => {
+  const made = keep(`slab${[long, deep, n, seed, extra].map((v) => v.toFixed(1)).join()}`, () => {
     // Knots keep their distance, so the grain can pass between them.
     const knots: [number, number, number][] = []
     for (let i = 0; i < 60 && knots.length < 2 + extra + Math.round(long / g); i += 1) {
-      const next: [number, number, number] = [(chance(i, seed, 1) * long) / deep, 0.12 + chance(i, seed, 2) * 0.76, 0.025 + chance(i, seed, 3) * 0.035]
+      const next: [number, number, number] = [(chance(i, seed, 1) * long) / deep, 0.12 + chance(i, seed, 2) * 0.76, 0.02 + chance(i, seed, 3) * 0.03]
       if (knots.every(([x, y, size]) => Math.hypot((x - next[0]) * 0.42, y - next[1]) > (size + next[2]) * 2.1)) knots.push(next)
     }
-    return grain(long, deep, g / 110, seed + 40, n, knots)
+    return grain(long, deep, g / 130, seed + 40, n * RING.length, knots)
   })
-  const thin = Math.max(1, Math.min(g * 0.006, (g / n) * 0.2))
-  const on = lead > 0 ? Math.min(lead, n) - 1 : -1
-  return <g transform={wide ? undefined : 'matrix(0 1 1 0 0 0)'}>{lines.map((d, i) => <path key={i} d={d} fill="none" stroke={i === on ? accent : i % 4 ? rest : main} strokeWidth={i % 4 && i !== on ? thin : thin * 1.9} />)}</g>
+  const tone = mix(main, on, 0.32)
+  return (
+    <g transform={wide ? undefined : 'matrix(0 1 1 0 0 0)'}>
+      <rect width={long.toFixed(1)} height={deep.toFixed(1)} fill={tone} />
+      {timber(made, tone, 0.8, lead > 0 ? Math.min(lead, n) - 1 : -1, accent)}
+    </g>
+  )
 }
 
 /** The end of a log: rings, bark and a drying crack. */
@@ -159,16 +192,24 @@ export function brick({ w, h, g, n, lead, main, rest, accent, on, seed }: Art) {
   const bw = bh * 2.7
   const joint = bh * 0.12
   const [cols, rows] = [Math.ceil(w / bw) + 1, Math.ceil(h / bh)]
-  const tones = ['', '', '']
-  const colours = [main, mix(main, on, 0.18), rest]
-  let hot = ''
+  const tones = ['', '', '', '', '', '']
+  const colours = [main, mix(main, on, 0.14), mix(main, on, 0.3), deepen(main, 0.1), rest, mix(rest, main, 0.5)]
+  let [hot, light, dark, pits] = ['', '', '', '']
   for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) {
-    const one = box((c - (r % 2) / 2) * bw, r * bh, bw - joint, bh - joint)
+    const [x, y] = [(c - (r % 2) / 2) * bw, r * bh]
+    const one = box(x, y, bw - joint, bh - joint)
+    // Light along the top edge, shade along the foot, and a few marks from the kiln.
+    light += box(x, y, bw - joint, bh * 0.07)
+    dark += box(x, y + bh * 0.78, bw - joint, bh * 0.1) + box(x + bw - joint - bh * 0.07, y + bh * 0.07, bh * 0.07, bh * 0.71)
+    for (let i = 0; i < 3; i += 1) if (chance(c, r, seed, i + 4) > 0.5) pits += box(x + bw * (0.1 + chance(c, r, i) * 0.7), y + bh * (0.2 + chance(r, c, i) * 0.45), bh * (0.08 + chance(i, c, r) * 0.22), bh * 0.05)
     if (lead > 0 && r === Math.floor(rows / 2) && c === Math.floor(cols / 2)) hot += one
-    else tones[chance(c, r, seed) > 0.82 ? 2 : chance(c, r, seed, 2) > 0.5 ? 1 : 0] += one
+    else tones[chance(c, r, seed) > 0.8 ? 4 + Math.floor(chance(r, c, seed) * 2) : Math.floor(chance(c, r, seed, 2) * 4)] += one
   }
   tones.forEach((d, i) => fill(d, colours[i]))
   fill(hot, accent)
+  fill(pits, '#10131A', 0.12)
+  fill(light, '#FFFFFF', 0.32)
+  fill(dark, '#10131A', 0.13)
   return out
 }
 
@@ -182,8 +223,8 @@ export function herringbone({ w, h, g, n, lead, main, rest, accent, on, seed }: 
   const reach = Math.ceil((w + h) / s / 1.35) + L
   const tones = ['', '', '', '']
   const colours = [main, mix(main, on, 0.16), mix(main, on, 0.32), mix(main, rest, 0.5)]
-  const j = 0.045
-  let lines = ''
+  const j = 0.03
+  let [lines, light, dark, soft] = ['', '', '', '']
   let hot = ''
   let best = Infinity
   for (let row = -reach; row < reach; row += 1) for (let k = -Math.ceil(reach / L); k < reach / L; k += 1) {
@@ -197,12 +238,25 @@ export function herringbone({ w, h, g, n, lead, main, rest, accent, on, seed }: 
       const far = Math.hypot(cx - w * 0.5, cy - h * 0.5)
       if (far < best) { best = far; hot = one }
       tones[Math.floor(chance(x0, y0, seed) * 4)] += one
-      for (const t of [0.3, 0.68]) { const e = chance(x0, y0, t) * 0.12; lines += upright ? line(at(x0 + t + e, y0 + 0.25), at(x0 + t, y0 + dy - 0.25)) : line(at(x0 + 0.25, y0 + t + e), at(x0 + dx - 0.25, y0 + t)) }
+      const along = (from: number, to: number, a: number, b: number): P[] => (upright ? [at(x0 + a, y0 + from), at(x0 + b, y0 + to)] : [at(x0 + from, y0 + a), at(x0 + to, y0 + b)])
+      const strip = (from: number, to: number, a: number, b: number) => shut(along(from, to, a, a)[0], along(from, to, a, a)[1], along(from, to, b, b)[1], along(from, to, b, b)[0])
+      light += strip(j, L - j, j, 0.09)
+      dark += strip(j, L - j, 0.9, 1 - j)
+      soft += strip(j, L * (0.4 + chance(x0, y0, 7) * 0.4), 0.3 + chance(x0, y0, 8) * 0.2, 0.55 + chance(x0, y0, 9) * 0.2)
+      for (const t of [0.2, 0.36, 0.52, 0.7, 0.82]) {
+        const e = (chance(x0, y0, t) - 0.5) * 0.1
+        const [from, to] = [j + chance(x0, y0, t, 1) * 0.9, L - j - chance(x0, y0, t, 2) * 1.4]
+        const p = along(from, (from + to) / 2, t, t + e)
+        lines += line(p[0], p[1], along(from, to, t, t + e * 0.4)[1])
+      }
     }
   }
   tones.forEach((d, i) => fill(d, colours[i]))
   if (lead > 0) fill(hot, accent)
-  ink(lines, mix(main, on, 0.5), Math.max(0.8, s * 0.035))
+  fill(soft, '#10131A', 0.06)
+  ink(lines, '#10131A', Math.max(0.5, s * 0.028), 0.24)
+  fill(light, '#FFFFFF', 0.35)
+  fill(dark, '#10131A', 0.16)
   return out
 }
 
@@ -322,7 +376,7 @@ export function folds({ w, h, g, n, at, lead, main, rest, accent, on }: Art) {
   const rows = Math.ceil(h / tall) + 1
   const cols = Math.ceil(w / s) + 1
   const groups = ['', '', '', '']
-  let hot = ''
+  let [hot, light, dark, pins] = ['', '', '', '']
   for (let r = -1; r < rows; r += 1) for (let c = 0; c < cols; c += 1) {
     const [x, y] = [c * s, r * tall]
     const down = s * 0.52
@@ -331,9 +385,16 @@ export function folds({ w, h, g, n, at, lead, main, rest, accent, on }: Art) {
     if (lead > 0 && c === at && r === Math.floor(rows / 2) - 1) hot += a
     else groups[r % 2 ? 0 : 1] += a
     groups[r % 2 ? 2 : 3] += b
+    // A bright crease, a shadow under each lap, and the fixings.
+    light += shut([x + s * 0.47, y + down * 0.94], [x + s / 2, y + down], [x + s / 2, y + down + tall], [x + s * 0.47, y + down * 0.94 + tall])
+    dark += shut([x, y], [x + s / 2, y + down], [x + s / 2, y + down + s * 0.13], [x, y + s * 0.13]) + shut([x + s / 2, y + down], [x + s, y], [x + s, y + s * 0.13], [x + s / 2, y + down + s * 0.13])
+    pins += disc(x + s * 0.25, y + down * 0.5 + tall - s * 0.12, s * 0.022) + disc(x + s * 0.75, y + down * 0.5 + tall - s * 0.12, s * 0.022)
   }
-  ;[main, mix(main, on, 0.12), mix(main, rest, 0.55), rest].forEach((colour, i) => fill(groups[i], colour))
+  ;[main, mix(main, on, 0.16), deepen(mix(main, rest, 0.35), 0.12), deepen(rest, 0.05)].forEach((colour, i) => fill(groups[i], colour))
   fill(hot, accent)
+  fill(light, '#FFFFFF', 0.4)
+  fill(dark, '#10131A', 0.17)
+  fill(pins, '#10131A', 0.35)
   return out
 }
 

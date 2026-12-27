@@ -8,7 +8,11 @@ import { EVENING_PHOTOS, photoFromLibrary } from './data/photos'
 import { placesFor, shortPlace } from './data/sizes'
 import { sizeById, templateById, TEMPLATES } from './data/templates'
 import { applyBrandToCopy, loadActiveBrand, saveActiveBrand } from './lib/brandProfile'
-import { addClip, addClips, alignBlocks, clipOf, moveBlocks, orderBlocks, patchBlocks, photoSpaces, removeBlocks, resetBlocks, type Clip } from './lib/blockActions'
+import { addSection, copySection, fillPage, moveSection, patchSection, removeSection } from './lib/sections'
+import { listsFor } from './lib/lists'
+import { isBlank } from './lib/room'
+import type { Component } from './data/components'
+import { addClip, addClips, alignBlocks, clipOf, leadRun, moveBlocks, orderBlocks, patchBlocks, photoSpaces, removeBlocks, resetBlocks, type Clip } from './lib/blockActions'
 import { blocksOf, KIND_LABELS, panelHex } from './lib/blocks'
 import { ground, SURFACE_LABELS } from './lib/brand'
 import { checkPages, type Issue } from './lib/checks'
@@ -34,6 +38,10 @@ import { deleteTemplate, listTemplates, saveDocument, saveTemplate } from './lib
 import { useStudio } from './lib/useStudio'
 import type { WordMode } from './lib/wordExport'
 import { isStandaloneDisplay, registerStudioWorker, type BeforeInstallPromptEvent } from './pwa'
+import { ComponentsPanel, SectionList } from './studio/ComponentsPanel'
+import { FolioPanel, type FolioChange, type FolioScope } from './studio/FolioPanel'
+import { RoomHandles, RoomPanel } from './studio/RoomPanel'
+import { RowsPanel } from './studio/RowsPanel'
 import { AddPanel, type AddWhat } from './studio/AddPanel'
 import { BlockInspector } from './studio/BlockInspector'
 import { ChecksPanel } from './studio/ChecksPanel'
@@ -43,7 +51,6 @@ import { CopyPanel } from './studio/CopyPanel'
 import { ExportPanel, type ExportActions } from './studio/ExportPanel'
 import { Gallery } from './studio/Gallery'
 import { guideNote, Guides } from './studio/Guides'
-import { ListControls } from './studio/ListControls'
 import { MotionPanel } from './studio/MotionPanel'
 import { MotionPlayer } from './studio/MotionPlayer'
 import { NotePins, NotesPanel, type NoteDraft } from './studio/NotesPanel'
@@ -52,7 +59,7 @@ import { addItems, alignItems, colourItems, frameItems, sizeItems } from './stud
 import { PartPopover, type PickedPart } from './studio/PartPopover'
 import { PhotoPanel } from './studio/PhotoPanel'
 import { TemplateCanvas } from './templates/TemplateCanvas'
-import type { Block, BrandProfile, CopyStyle, LibraryPhoto, Motion, MotionEffect, MyTemplate, PartColour, PhotoState, ReviewNote, SizeSpec, StudioDoc, StudioDocument } from './types'
+import type { Block, BlockBox, BrandProfile, CopyStyle, LibraryPhoto, Motion, MotionEffect, MyTemplate, PartColour, PhotoState, ReviewNote, SizeSpec, StudioDoc, StudioDocument } from './types'
 
 const ComposeDialog = lazy(() => import('./studio/ComposeDialog'))
 const SaveTemplateDialog = lazy(() => import('./studio/SaveTemplateDialog'))
@@ -96,6 +103,7 @@ export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem(THEME) ?? 'light')
   const [dialog, setDialog] = useState<'compose' | 'palette' | 'shortcuts' | 'template' | null>(null)
   const [slot, setSlot] = useState(0)
+  const [folioScope, setFolioScope] = useState<FolioScope>('page')
   const [library, setLibrary] = useState<LibraryPhoto[]>(EVENING_PHOTOS)
   const [selectedCopy, setSelectedCopy] = useState<string[]>([])
   const [spreads, setSpreads] = useState<SpreadMode>('double')
@@ -126,6 +134,7 @@ export default function App() {
   const notes = brandNotes(settled)
   const toFix = issues.filter((issue) => issue.level === 'fix')
   const blocks = useMemo(() => blocksOf(template, doc, size), [template, doc, size.width, size.height])
+  const lists = useMemo(() => listsFor(template, doc, size, blocks), [template, doc, size.width, size.height, blocks])
   const pickedBlocks = picked.flatMap((id) => blocks.find((block) => block.id === id) ?? [])
   const pageId = file.pages[file.activeIndex].pageId
   const pageNotes = (file.notes ?? []).filter((note) => note.pageId === pageId && !note.done)
@@ -218,6 +227,8 @@ export default function App() {
     setSide(null)
     setTab(next)
     setSheet('inspector')
+    // The preview that plays when a layout is picked gives way to the handles on the page.
+    if (next === 'layout' || next === 'elements') setFilm((current) => (current?.once ? null : current))
   }
 
   function chooseTemplate(id: string, sizeId?: string) {
@@ -271,6 +282,11 @@ export default function App() {
     if (tab !== 'motion' || !doc.motion) setTab(first?.kind === 'text' ? 'copy' : first?.kind === 'photo' ? 'photo' : 'elements')
   }
 
+  const [stageHasFolio, setStageHasFolio] = useState(false)
+  useEffect(() => {
+    if (tab === 'layout') setStageHasFolio(Boolean(stageRef.current?.querySelector('.folio')))
+  }, [tab, doc, pageKey])
+
   const editBlocks = (update: (current: StudioDoc) => StudioDoc, step = true) => setDoc(update, { step })
 
   /** Adds a part at the pointer, or in the middle of the page. */
@@ -314,6 +330,33 @@ export default function App() {
     setTab(what.kind === 'text' ? 'copy' : what.kind === 'photo' ? 'photo' : 'elements')
     setSheet(null)
   }
+
+  /** Puts a photo or a colour in a strip of the page that has been kept clear. */
+  function fillStrip(kind: 'photo' | 'panel', box: BlockBox) {
+    const used = new Set(doc.photos.map((item) => item.src))
+    const next = addClip(doc, { block: { id: '', kind, ...box, fill: kind === 'panel' ? 'lead' : undefined }, photo: kind === 'photo' ? photoFromLibrary(library.find((item) => !used.has(item.src)) ?? library[0]) : undefined })
+    setDoc(next.doc, { step: true })
+    pickBlocks([next.id])
+    if (kind === 'photo') { setSlot(next.doc.photos.length - 1); setTab('photo') } else setTab('elements')
+  }
+
+  /** Stacks a component under the others on the page. */
+  function addComponent(item: Component) {
+    const used = new Set(doc.photos.map((photo) => photo.src))
+    const fresh = [...library.filter((photo) => !used.has(photo.src)), ...library].map(photoFromLibrary)
+    const next = addSection(doc, item, size, fresh)
+    setDoc(next.doc, { step: true })
+    setPicked([])
+    setFilm(null)
+    say(`Added ${item.name.toLowerCase()}. Click any part of it to edit, or drag its lower edge to change the height.`)
+  }
+
+  /** Changes the running page number and company name on this page, or on a run of pages. */
+  const onScope = (i: number) => i === file.activeIndex || folioScope === 'all' || (folioScope === 'after' && i > file.activeIndex) || (folioScope === 'before' && i < file.activeIndex)
+  function changeFolio({ folio, show, copy }: FolioChange) {
+    change((d) => ({ ...d, pages: d.pages.map((page, i) => (onScope(i) ? { ...page, copy: { ...page.copy, ...copy }, layout: { ...page.layout, folio: folio ? { ...page.layout.folio, ...folio } : page.layout.folio, showFolio: show ?? page.layout.showFolio } } : page)) }), { step: !copy })
+  }
+  const folioShown = doc.layout.showFolio && (Boolean(doc.layout.folio) || Boolean(stageHasFolio))
 
   function paste(shift = 3) {
     if (clips.length === 0) return
@@ -366,6 +409,17 @@ export default function App() {
     else patchPhoto(index, photo)
   }
 
+  const sectionList = (
+    <SectionList doc={doc} blank={isBlank(template)} actions={{
+      patch: (id, partial) => setDoc((d) => patchSection(d, id, partial)),
+      move: (id, by) => setDoc((d) => moveSection(d, id, by), { step: true }),
+      copy: (id) => setDoc((d) => copySection(d, id).doc, { step: true }),
+      remove: (id) => { setPicked([]); setDoc((d) => removeSection(d, id), { step: true }) },
+      fill: () => setDoc(fillPage, { step: true }),
+      at: (sectionsAt) => patchLayout({ sectionsAt }),
+    }} />
+  )
+
   /** What a right-click offers, by what is under the pointer. */
   function openMenu(event: React.MouseEvent) {
     const target = event.target as HTMLElement
@@ -387,7 +441,15 @@ export default function App() {
       { label: 'Reset the crop', run: () => patchPhoto(index, { zoom: 100, focalX: 50, focalY: 50 }) },
     ]
 
+    /** What the row, column or figure under the pointer offers. */
+    const around = (path?: string): QuickItem[] => {
+      const list = path ? lists.find((item) => item.id === path) : undefined
+      return list ? [{ label: `Add a ${list.one}`, off: list.names.length >= list.max, run: () => setDoc(list.add, { step: true }) }] : []
+    }
+    const lit = target.closest<HTMLElement>('[data-lead-item]')
+    const litAt = Number(lit?.dataset.leadItem ?? -1)
     const block = blocks.find((item) => item.id === target.closest<HTMLElement>('.block-item')?.dataset.block)
+    const section = doc.layout.sections.find((item) => block?.id.startsWith(`${item.id}.`))
     if (block) {
       const ids = picked.includes(block.id) ? picked : [block.id]
       if (ids !== picked) pickBlocks(ids)
@@ -416,8 +478,22 @@ export default function App() {
         ...EFFECT_GROUPS.map((group) => ({ label: group, items: EFFECT_LIST.filter((item) => item.group === group && (item.for as string[]).includes(block.kind)).map((item) => ({ label: item.label, on: doc.motion!.parts[block.id]?.effect === item.id, run: () => setEffect(item.id) })) })).filter((group) => group.items.length > 0),
         { label: 'More settings', run: () => { setAimed(ids); openTab('motion') } },
       ] }, null] : []
+      const inData = block.kind === 'data' && lit && !lit.dataset.block
+      const leading: QuickItem[] = inData ? [{ label: 'Make this one the lead', on: lit.dataset.leadOn !== undefined, run: () => set({ lead: litAt + 1 }) }]
+        : block.run && lit && lit.dataset.leadGroup === `run:${block.run.g}` && lit.dataset.leadOn === undefined ? [{ label: 'Make this one the lead', run: () => setDoc((d) => leadRun(d, blocks, block.run!.g, block.run!.i), { step: true }) }]
+          : block.run && lit?.dataset.leadOn !== undefined ? [{ label: 'Take it out of the lead', run: () => setDoc((d) => leadRun(d, blocks, block.run!.g, -1), { step: true }) }] : []
+      const rows = [...leading, ...(block.kind === 'data' && block.key ? around(`${block.key}-rows`) : around(block.run?.g))]
+      const stacked: QuickItem[] = section ? [{ label: `Component: ${section.name}`, items: [
+        { label: 'Move up', run: () => setDoc((d) => moveSection(d, section.id, -1), { step: true }) },
+        { label: 'Move down', run: () => setDoc((d) => moveSection(d, section.id, 1), { step: true }) },
+        { label: 'Duplicate', run: () => setDoc((d) => copySection(d, section.id).doc, { step: true }) },
+        { label: 'Remove', danger: true, run: () => { setPicked([]); setDoc((d) => removeSection(d, section.id), { step: true }) } },
+      ] }] : []
       show(ids.length > 1 ? `${ids.length} parts` : KIND_LABELS[block.kind], [
         ...own,
+        ...rows,
+        ...stacked,
+        ...(rows.length + stacked.length > 0 ? [null] : []),
         ...moves,
         { label: 'Copy', hint: 'Ctrl C', run: () => copyParts(ids) },
         { label: 'Paste', hint: 'Ctrl V', off: clips.length === 0, run: () => paste() },
@@ -462,6 +538,21 @@ export default function App() {
       return
     }
 
+    if (target.closest('.folio')) {
+      setSide(null)
+      setTab('layout')
+      const look = doc.layout.folio ?? {}
+      const inName = Boolean(target.closest('[data-copy-id="folio"]'))
+      return show('Page number and company name', [
+        { label: 'Place, colour and pages', run: () => { openTab('layout'); window.setTimeout(() => document.querySelector('.folio-panel')?.scrollIntoView({ block: 'start' }), 60) } },
+        { label: inName ? 'Hide the company name' : 'Hide the page number', run: () => changeFolio({ folio: inName ? { ...look, name: false } : { ...look, number: false, section: false }, show: true }) },
+        { label: 'Hide both on this page', run: () => patchLayout({ showFolio: false }) },
+      ])
+    }
+    const main = lists.find((item) => item.lead !== undefined || template.recipe || !template.blocks)
+    const leadHere: QuickItem[] = lit && main?.setLead ? [{ label: `Make this the lead ${main.one}`, on: lit.dataset.leadOn !== undefined, run: () => setDoc((d) => main.setLead!(d, litAt), { step: true }) }] : []
+    const oneMore: QuickItem[] = lit && main ? [{ label: `Add a ${main.one}`, off: main.names.length >= main.max, run: () => setDoc(main.add, { step: true }) }, { label: `Remove this ${main.one}`, off: main.names.length <= main.min || litAt < 0, run: () => setDoc((d) => main.remove(d, litAt), { step: true }) }, null] : []
+
     const copyId = target.closest<HTMLElement>('[data-copy-id]')?.dataset.copyId
     if (copyId) {
       const ids = selectedCopy.includes(copyId) ? selectedCopy : [copyId]
@@ -474,6 +565,8 @@ export default function App() {
       const set = (partial: Partial<CopyStyle>) => patchLayout({ copyStyles: normaliseCopyStyles({ ...styles, ...Object.fromEntries(ids.map((id) => [id, { ...(styles[id] ?? PLAIN_COPY), ...partial }])) }) })
       const label = slotsFor(template, doc.layout).find((item) => item.key === copyId.split('~')[0])?.label ?? 'Copy'
       show(ids.length > 1 ? `${ids.length} pieces of copy` : label, [
+        ...leadHere,
+        ...oneMore,
         { label: 'Edit the words', hint: 'Double-click', run: () => { const el = board.querySelector<HTMLElement>(`[data-copy-id="${CSS.escape(copyId)}"]`); if (el?.isContentEditable) el.focus(); else openTab('copy') } },
         { label: 'Approved size', items: sizeItems(size, style?.type, (type) => set({ type, size: 100 })) },
         { label: 'Colour', items: colourItems(ground(doc.surface), style?.colour, (colour) => set({ colour })) },
@@ -493,6 +586,8 @@ export default function App() {
     const gone = Object.entries(doc.layout.blocks).filter(([, edit]) => edit.hidden || edit.gone).map(([id]) => id)
     show(photoSlot != null ? 'Photo' : 'Page', [
       ...(photoSlot != null ? [...zoomPhoto(Number(photoSlot)), { label: 'Remove the photo', danger: true, run: () => patchPhoto(Number(photoSlot), { src: '', name: 'No photo' }) }, note('Photo'), null] : []),
+      ...leadHere,
+      ...oneMore,
       add,
       { label: 'Paste', hint: 'Ctrl V', off: clips.length === 0, run: () => paste() },
       ...(photoSlot != null ? [] : [{ label: 'Page colour', items: template.surfaces.map((surface) => ({ label: SURFACE_LABELS[surface], swatch: ground(surface), on: doc.surface === surface, run: () => patch({ surface }) })) }]),
@@ -637,11 +732,14 @@ export default function App() {
   }
   // Read from the page itself, so every kind of layout can have its parts animated.
   const [moving, setMoving] = useState<PartInfo[]>([])
+  const [rolls, setRolls] = useState(false)
   useEffect(() => {
     if (tab !== 'motion') return
     const timer = window.setTimeout(() => {
       const board = stageRef.current?.querySelector<HTMLElement>('.artboard')
-      if (board) setMoving(listParts(board))
+      if (!board) return
+      setMoving(listParts(board))
+      setRolls(Boolean(board.querySelector('[data-lead-item]')))
     }, 60)
     return () => window.clearTimeout(timer)
   }, [tab, doc, pageKey])
@@ -969,6 +1067,11 @@ export default function App() {
             {side === 'notes' || pageNotes.length > 0 ? (
               <NotePins notes={pageNotes} draft={side === 'notes' ? noteDraft : null} openId={side === 'notes' ? openNote : ''} onOpen={showNote} onMove={(note, x, y) => change((d) => ({ ...d, notes: (d.notes ?? []).map((item) => (item.id === note.id ? touch(item, { x, y }) : item)) }))} />
             ) : null}
+            {(tab === 'layout' || (tab === 'elements' && doc.layout.sections.length > 0)) && !film && !side && picked.length === 0 ? (
+              <RoomHandles template={template} doc={doc} edges={tab === 'layout'}
+                onArea={(area) => patchLayout({ area: area.top + area.right + area.bottom + area.left > 0 ? area : undefined })}
+                onHeights={(heights) => patchLayout({ sections: doc.layout.sections.map((section, i) => ({ ...section, h: heights[i] })) })} />
+            ) : null}
             {guides ? <Guides size={size} /> : null}
             {film && (doc.motion || film.what === 'all') ? (
               <MotionPlayer key={`${film.what}${film.n}`} load={() => shotsOf(film.what)} watch={settled} scale={scale} width={size.width} height={size.height} once={film.once} onClose={() => setFilm(null)} onError={say} />
@@ -1041,11 +1144,15 @@ export default function App() {
             <PhotoPanel spaces={photoSpaces(template, doc)} onAdd={() => addPart({ kind: 'photo' })} photo={doc.photos[slot] ?? doc.photos[0]} slot={slot} library={library} onSlot={setSlot} onLibrary={setLibrary} onPick={pickPhoto} onRemove={removePhoto} onPhoto={(partial) => patchPhoto(slot, partial)} />
           ) : tab === 'elements' ? (
             <>
-              {pickedBlocks.length === 0 ? <AddPanel onAdd={(what) => addPart(what)} /> : null}
+              {pickedBlocks.length === 0 ? sectionList : null}
+              {pickedBlocks.length === 0 ? <AddPanel onAdd={(what) => addPart(what)} components={<ComponentsPanel onAdd={addComponent} />} /> : null}
               <ElementsInspector doc={doc} template={template} library={library} onLayout={patchLayout} />
             </>
           ) : tab === 'layout' ? (
             <>
+              <RowsPanel lists={lists} onDoc={(update) => setDoc(update, { step: true })} />
+              {sectionList}
+              {isBlank(template) ? null : <RoomPanel area={doc.layout.area} onArea={(area) => patchLayout({ area })} onPhoto={(box) => fillStrip('photo', box)} onPanel={(box) => fillStrip('panel', box)} />}
               <LayoutInspector
                 doc={doc}
                 template={template}
@@ -1056,9 +1163,10 @@ export default function App() {
                 onLayout={patchLayout}
                 onCopy={(key, value) => patchCopy({ [key]: value })}
               />
-              <div className="panel-block">
-                <ListControls layout={doc.layout} template={template} onLayout={patchLayout} onCopy={(copy) => patch({ copy })} copy={doc.copy} />
-              </div>
+              <FolioPanel doc={doc} page={file.activeIndex + 1} pages={file.pages.length} shown={folioShown} scope={folioScope} onScope={setFolioScope} onChange={changeFolio} onMatch={() => {
+                changeFolio({ folio: { ...doc.layout.folio }, show: folioShown, copy: { folio: doc.copy.folio ?? '', section: doc.copy.section ?? '' } })
+                say('Those pages now match this one.')
+              }} />
               <BrandInspector brand={brand} onBrand={applyBrand} />
             </>
           ) : tab === 'copy' ? (
@@ -1078,7 +1186,7 @@ export default function App() {
               onStatus={say}
             />
           ) : tab === 'motion' ? (
-            <MotionPanel motion={doc.motion} parts={moving} aimed={aimed} pageCount={file.pages.length} movingCount={file.pages.filter((page) => page.motion).length} busy={busy} onAim={(ids) => { setAimed(ids); setPicked(ids.filter((id) => blocks.some((block) => block.id === id))) }} onMotion={setMotion} onAll={moveAll} onPlay={play} onSave={saveMoving} onStop={() => { stopVideo.current = true }} />
+            <MotionPanel motion={doc.motion} rolls={rolls} parts={moving} aimed={aimed} pageCount={file.pages.length} movingCount={file.pages.filter((page) => page.motion).length} busy={busy} onAim={(ids) => { setAimed(ids); setPicked(ids.filter((id) => blocks.some((block) => block.id === id))) }} onMotion={setMotion} onAll={moveAll} onPlay={play} onSave={saveMoving} onStop={() => { stopVideo.current = true }} />
           ) : (
             <ExportPanel
               document={file}

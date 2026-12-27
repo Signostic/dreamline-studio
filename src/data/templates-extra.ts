@@ -1033,12 +1033,14 @@ const PAGE_TEMPLATES: TemplateDef[] = [
     slots: [
       slot('heading', 'Heading', 'title', 36),
       slot('body', 'Letter', 'body', 900, true),
-      slot('signoff', 'Sign-off', 'caption', 40),
+      slot('signoff', 'Sign-off', 'caption', 80, true),
+      slot('signrole', 'Job title under the name', 'caption', 60, true),
     ],
     defaultCopy: {
       heading: 'A plain account of the year',
       body: 'Dreamline Developments is a Brisbane property developer. We find land, secure approval and turn it into addresses.\n\nWe start with the site and the people who will live there, and we work plainly with the landowners, partners and buyers involved.\n\n[The year’s account, for Ben to supply. Do not invent results.]',
-      signoff: 'Ben Ferris, Director',
+      signoff: 'Ben Ferris',
+      signrole: 'Director',
     },
     defaultLayout: {},
     controls: [],

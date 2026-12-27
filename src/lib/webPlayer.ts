@@ -24,6 +24,7 @@ async function start() {
     let done = false
     let seen = false
     let frame = 0
+    let hovering = 0
     const at = () => (still ? 0 : began === undefined ? (calm ? shot.seconds * 0.6 : 0) : (performance.now() - began) / 1000)
     const draw = (t: number) => drawFilm(ctx, [shot], shot.loops ? t % shot.seconds : Math.min(t, shot.seconds), canvas.width / page.width)
     const fit = () => {
@@ -36,6 +37,21 @@ async function start() {
       done = !shot.loops && t >= shot.seconds
       draw(t)
       if (seen && !done) frame = requestAnimationFrame(tick)
+    }
+    // The lead goes to whatever the pointer or finger is on, and comes back when it leaves.
+    if (shot.roll) {
+      let before = 0
+      const answer = (now: number) => {
+        const busy = shot.roll!.step(Math.min(0.1, (now - before) / 1000))
+        before = now
+        hovering = busy ? requestAnimationFrame(answer) : 0
+        if (done || still || !seen) draw(done ? shot.seconds : at())
+      }
+      const start = () => { if (!hovering) { before = performance.now(); hovering = requestAnimationFrame(answer) } }
+      const move = (event: PointerEvent) => { const box = canvas.getBoundingClientRect(); shot.roll!.point(((event.clientX - box.left) / box.width) * page.width, ((event.clientY - box.top) / box.height) * page.height); start() }
+      canvas.addEventListener('pointermove', move)
+      canvas.addEventListener('pointerdown', move)
+      canvas.addEventListener('pointerleave', () => { shot.roll!.point(); start() })
     }
     const play = () => { cancelAnimationFrame(frame); began = performance.now(); done = false; tick() }
     button?.addEventListener('click', () => { seen = true; play() })

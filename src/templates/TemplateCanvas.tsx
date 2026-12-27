@@ -1,3 +1,5 @@
+import { contentBox, sizeWithin } from '../lib/room'
+import { both, chosenLead, leadItem } from '../lib/leads'
 import { memo, useRef, type CSSProperties } from 'react'
 import { useCopyPlacement } from '../lib/useCopyPlacement'
 import { ExtendedCanvas, Lockup } from './ExtendedCanvas'
@@ -13,7 +15,7 @@ import {
   LotMark,
 } from '../components/Marks'
 import { CanvasProvider, canvasValue } from '../lib/canvas'
-import { fitLines, fitTitle } from '../lib/fit'
+import { countLines, fitLines, fitTitle, titleLines } from '../lib/fit'
 import { Body, hairline, leadColour, maskStyle, pad, Page, photoAt, Rule, Title, unit as socialScale } from './kit'
 import { accentIsOn, ground, ink, mutedInk, pt, windowClip } from '../lib/brand'
 import { artboardSlotClass } from '../lib/slots'
@@ -93,8 +95,13 @@ export const TemplateCanvas = memo(function TemplateCanvas({
   const front = template.blocks ? blocks : blocks.filter((block) => (block.z ?? 0) >= 0)
   // The running title gives way where artwork fills the head of the page.
   const headTaken = Boolean(template.blocks) && blocks.some((block) => block.kind !== 'text' && !block.hidden && block.y < 2 && block.h > 3)
+  // Once someone has set it up by hand, it shows on any page and over any artwork.
+  const folio = doc.layout.folio ? true : template.category === 'report' && !headTaken
   const surface = doc.surface
-  const s = socialScale(size)
+  const room = template.blocks ? { x: 0, y: 0, w: 100, h: 100 } : contentBox(template, doc.layout)
+  const within = sizeWithin(size, room)
+  const inner = within === size ? size : { ...within, edge: Math.round(pad(size) * (room.w >= 100 ? 1 : within.scale ?? 1)) }
+  const s = socialScale(inner)
   const colour = ink(surface)
   const bg = ground(surface)
   const photo = photoAt(doc, 0)
@@ -135,12 +142,10 @@ export const TemplateCanvas = memo(function TemplateCanvas({
       }}
     >
       {behind.length > 0 ? <BlockLayer blocks={behind} doc={doc} size={size} interactive={interactive} handlers={blockHandlers} /> : null}
-      {template.category === 'report' && !headTaken ? (
-        <Folio surface={surface} page={pageNumber} pages={pageCount} pad={pad(size)} />
-      ) : null}
+      <div className="page-room" data-room style={room.w < 100 || room.h < 100 ? { position: 'absolute', left: `${room.x}%`, top: `${room.y}%`, width: inner.width, height: inner.height, overflow: 'hidden' } : { display: 'contents' }}>
       {template.id === 'S01' && (
         <S01
-          size={size}
+          size={inner}
           doc={doc}
           s={s}
           photo={photo}
@@ -149,23 +154,23 @@ export const TemplateCanvas = memo(function TemplateCanvas({
         />
       )}
       {template.id === 'S02' && (
-        <S02 size={size} doc={doc} s={s} photo={photo} interactive={interactive} pan={pan(0)} />
+        <S02 size={inner} doc={doc} s={s} photo={photo} interactive={interactive} pan={pan(0)} />
       )}
-      {template.id === 'S03' && <S03 size={size} doc={doc} s={s} />}
-      {template.id === 'S04' && <S04 size={size} doc={doc} s={s} />}
+      {template.id === 'S03' && <S03 size={inner} doc={doc} s={s} />}
+      {template.id === 'S04' && <S04 size={inner} doc={doc} s={s} />}
       {template.id === 'S05' && (
-        <S05 size={size} doc={doc} s={s} photo={photo} interactive={interactive} pan={pan(0)} />
+        <S05 size={inner} doc={doc} s={s} photo={photo} interactive={interactive} pan={pan(0)} />
       )}
-      {template.id === 'S06' && <S06 size={size} doc={doc} s={s} />}
+      {template.id === 'S06' && <S06 size={inner} doc={doc} s={s} />}
       {template.id === 'B01' && (
-        <B01 size={size} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
+        <B01 size={inner} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
       )}
       {template.id === 'B02' && (
-        <B02 size={size} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
+        <B02 size={inner} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
       )}
       {template.id === 'B03' && (
         <B03
-          size={size}
+          size={inner}
           doc={doc}
           photoA={photo}
           photoB={photoB}
@@ -175,38 +180,40 @@ export const TemplateCanvas = memo(function TemplateCanvas({
         />
       )}
       {template.id === 'B04' && (
-        <B04 size={size} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
+        <B04 size={inner} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
       )}
       {template.id === 'B05' && (
-        <B05 size={size} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
+        <B05 size={inner} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
       )}
-      {template.id === 'B06' && <Lockup template={template} size={size} doc={doc} />}
+      {template.id === 'B06' && <Lockup template={template} size={inner} doc={doc} />}
       {template.id === 'R01' && (
-        <R01 size={size} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
+        <R01 size={inner} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
       )}
-      {template.id === 'R02' && <R02 size={size} doc={doc} />}
+      {template.id === 'R02' && <R02 size={inner} doc={doc} />}
       {template.id === 'R03' && (
-        <R03 size={size} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
+        <R03 size={inner} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
       )}
-      {template.id === 'R04' && <R04 size={size} doc={doc} />}
-      {template.id === 'R05' && <Steps template={template} size={size} doc={doc} />}
-      {template.id === 'L01' && <L01 size={size} doc={doc} />}
+      {template.id === 'R04' && <R04 size={inner} doc={doc} />}
+      {template.id === 'R05' && <Steps template={template} size={inner} doc={doc} />}
+      {template.id === 'L01' && <L01 size={inner} doc={doc} />}
       {template.id === 'L02' && (
-        <L02 size={size} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
+        <L02 size={inner} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
       )}
       {template.id === 'L03' && (
-        <L03 size={size} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
+        <L03 size={inner} doc={doc} photo={photo} interactive={interactive} pan={pan(0)} />
       )}
       {template.recipe ? (
         <ExtendedCanvas
           template={template}
-          size={size}
+          size={inner}
           doc={doc}
           interactive={interactive}
           onPan={onPan}
         />
       ) : null}
+      </div>
       {front.length > 0 ? <BlockLayer blocks={front} doc={doc} size={size} interactive={interactive} handlers={blockHandlers} /> : null}
+      {folio ? <Folio surface={surface} page={pageNumber} pages={pageCount} pad={pad(size)} scale={size.medium === 'social' ? socialScale(size) * 2 : 1} /> : null}
       <ElementLayers doc={doc} size={size} surface={surface} photo={photo} />
       {doc.layout.showGiantNumber && !nativeHero ? (
         <div
@@ -911,26 +918,33 @@ function B04({ size, doc, photo, interactive, pan }: Inner) {
 function B05({ size, doc, photo, interactive, pan }: Inner) {
   const surface = doc.surface
   const cols = Array.from({ length: doc.layout.projectCount }, (_, i) => i + 1)
-  const visual = size.height * 0.36
+  const across = cols.length > 4 ? Math.ceil(cols.length / 2) : cols.length
+  const rows = Math.ceil(cols.length / across)
+  const gap = 28 / rows
+  // Two rows share the height, and narrower columns take smaller type.
+  const k = rows > 1 || size.scale ? Math.min(1, Math.max(0.62, (((size.width - pad(size) * 2) / across) / pt(210)) * (rows > 1 ? 0.8 : 1))) : 1
+  const words = (pt(26) * 1.1 + pt(13.5) * 1.45 * 5 + pt(12) * 1.45 * 2) * k + 34
+  const visual = rows > 1 || size.scale ? Math.max(40, Math.min(size.height * 0.36, (size.height - pad(size) * 2 - pt(54) * 2.2) / rows - words - 24)) : size.height * 0.36
+  const weedon = cols.find((n) => /weedon/i.test(doc.copy[`p${n}name`] ?? '')) ?? 3
   return (
     <Page size={size} surface={surface}>
-      <Title size={pt(54)} color={ink(surface)} copyKey="heading" style={{ maxWidth: '64%' }}>{doc.copy.heading}</Title>
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(cols.length, 4)}, minmax(0, 1fr))`, gap: 28, marginTop: 'auto' }}>
+      <Title size={pt(54) * (size.scale ?? 1)} color={ink(surface)} copyKey="heading" style={{ maxWidth: '64%' }}>{doc.copy.heading}</Title>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))`, columnGap: 28, rowGap: gap, marginTop: 'auto' }}>
         {cols.map((n) => (
           <div key={n} style={{ minWidth: 0 }}>
-            <div style={{ height: visual, marginBottom: 24, display: 'flex', alignItems: 'flex-end', background: n === 1 ? undefined : '#DFE3E8', padding: n === 1 ? 0 : 20 }}>
+            <div style={{ height: visual, marginBottom: 24 / rows, overflow: 'hidden', display: 'flex', alignItems: 'flex-end', background: n === 1 ? undefined : '#DFE3E8', padding: n === 1 ? 0 : 20 / rows }}>
               {n === 1 && doc.layout.photoOn ? (
                 <PhotoFrame photo={photo!} slot={0} interactive={interactive} onPan={pan} style={{ width: '100%', height: '100%' }} />
-              ) : n === 3 ? (
-                <LotDrawing surface="mist" lots={doc.layout.lots} accent={accentIsOn(doc.accentChoice, doc.accent)} choice={doc.accentChoice} style={{ width: '100%', height: 'auto' }} />
+              ) : n === weedon ? (
+                <LotDrawing surface="mist" lots={doc.layout.lots} accent={accentIsOn(doc.accentChoice, doc.accent)} choice={doc.accentChoice} style={{ width: '100%', height: rows > 1 || size.scale ? '100%' : 'auto' }} />
               ) : (
-                <LotMark surface="mist" style={{ width: '62%', height: 'auto' }} />
+                <LotMark surface="mist" style={{ width: '62%', height: 'auto', maxHeight: '100%' }} />
               )}
             </div>
             <Rule surface={surface} />
-            <Title size={pt(26)} color={ink(surface)} copyKey={`p${n}name`} style={{ marginTop: 16 }}>{doc.copy[`p${n}name`]}</Title>
-            <Body size={pt(13.5)} color={ink(surface)} copyKey={`p${n}facts`} style={{ marginTop: 12, minHeight: pt(13.5) * 1.45 * 6 }}>{doc.copy[`p${n}facts`]}</Body>
-            <Body size={pt(12)} color={ink(surface)} weight={600} copyKey={`p${n}credit`} style={{ marginTop: 12, minHeight: pt(12) * 1.45 * 2 }}>{doc.copy[`p${n}credit`]}</Body>
+            <Title size={pt(26) * k} color={ink(surface)} copyKey={`p${n}name`} style={{ marginTop: 16 / rows }}>{doc.copy[`p${n}name`]}</Title>
+            <Body size={pt(13.5) * k} color={ink(surface)} copyKey={`p${n}facts`} style={{ marginTop: 12 / rows, minHeight: rows > 1 ? 0 : pt(13.5) * k * 1.45 * 6 }}>{doc.copy[`p${n}facts`]}</Body>
+            <Body size={pt(12) * k} color={ink(surface)} weight={600} copyKey={`p${n}credit`} style={{ marginTop: 12 / rows, minHeight: rows > 1 ? 0 : pt(12) * k * 1.45 * 2 }}>{doc.copy[`p${n}credit`]}</Body>
           </div>
         ))}
       </div>
@@ -945,20 +959,34 @@ function R01({ size, doc, photo, interactive, pan }: Inner) {
   const inner = size.width - p * 2
   const count = layout.figureCount
   const gap = 24
-  const cell = (inner - gap * (count - 1)) / count
-  const figure = fitLines(Array.from({ length: count }, (_, i) => doc.copy[`f${i + 1}`] ?? ''), cell, count === 1 ? 260 : 150)
+  const top = chosenLead(layout.accentIndex, count)
+  // More than five figures sit on two rows, so each stays large enough to read.
+  const across = count > 5 ? Math.ceil(count / 2) : count
+  const cell = (inner - gap * (across - 1)) / across
+  const list = Array.from({ length: count }, (_, i) => i + 1)
+  const rows = Math.ceil(count / across)
+  // With less room, or more figures, everything steps down together until it fits.
+  const headline = fitTitle(doc.copy.heading, inner * 0.86, size.height * 0.24, pt(50))
+  const room = size.height - p * 2 - 30
+  let k = 1
+  const biggest = fitLines(list.map((n) => doc.copy[`f${n}`] ?? ''), cell, count === 1 ? 260 : 150)
+  const needs = () => titleLines(doc.copy.heading ?? '', inner * 0.86, headline * k) * headline * k * 1.05 + 88 * k
+    + rows * (biggest * k + 24 + Math.max(...list.map((n) => countLines(doc.copy[`f${n}line`] ?? '', cell, pt(13) * k, false))) * pt(13) * k * 1.45) + gap * (rows - 1)
+    + countLines(doc.copy.body ?? '', (inner - 32) * 0.6, pt(14) * k, false) * pt(14) * k * 1.45
+  while (k > 0.6 && needs() > room) k -= 0.04
+  const figure = biggest * k
   const figures = (
-    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`, gap }}>
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))`, gap }}>
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} style={{ borderTop: `${i === 0 ? 4 : 1}px solid ${i === 0 ? leadColour(surface) : hairline(surface)}`, paddingTop: i === 0 ? 17 : 20 }}>
-          <HeroNumber value={doc.copy[`f${i + 1}`]} unit={doc.copy[`f${i + 1}line`]} unitSize={pt(13)} surface={surface} size={figure} width={cell} colour={layout.giantColour} lead={i === 0} copyKey={`f${i + 1}`} unitKey={`f${i + 1}line`} />
+        <div key={i} {...leadItem(i, top)} data-rule={`${both(leadColour(surface), hairline(surface))}|4|1`} style={{ borderTop: `${i === top ? 4 : 1}px solid ${i === top ? leadColour(surface) : hairline(surface)}`, paddingTop: i === top ? 17 : 20 }}>
+          <HeroNumber value={doc.copy[`f${i + 1}`]} unit={doc.copy[`f${i + 1}line`]} unitSize={pt(13) * k} surface={surface} size={figure} width={cell} colour={layout.giantColour} lead={i === top} copyKey={`f${i + 1}`} unitKey={`f${i + 1}line`} />
         </div>
       ))}
     </div>
   )
   const body = (
     <div style={{ flex: 1, display: 'flex', gap: 32, minHeight: 0, alignItems: layout.figureRow === 'above' ? 'flex-end' : 'flex-start' }}>
-      <Body size={pt(14)} color={ink(surface)} copyKey="body" style={{ flex: 1.5 }}>{doc.copy.body}</Body>
+      <Body size={pt(14) * k} color={ink(surface)} copyKey="body" style={{ flex: 1.5 }}>{doc.copy.body}</Body>
       {layout.photoOn ? (
         <PhotoFrame photo={photo!} slot={0} interactive={interactive} onPan={pan} style={{ flex: 1, height: '100%' }} />
       ) : (
@@ -967,8 +995,8 @@ function R01({ size, doc, photo, interactive, pan }: Inner) {
     </div>
   )
   return (
-    <Page size={size} surface={surface} report style={{ gap: 44 }}>
-      <Title size={fitTitle(doc.copy.heading, inner * 0.86, size.height * 0.24, pt(50))} color={ink(surface)} copyKey="heading" style={{ maxWidth: '86%' }}>{doc.copy.heading}</Title>
+    <Page size={size} surface={surface} report style={{ gap: 44 * k }}>
+      <Title size={headline * k} color={ink(surface)} copyKey="heading" style={{ maxWidth: '86%' }}>{doc.copy.heading}</Title>
       {layout.figureRow === 'above' ? figures : body}
       {layout.figureRow === 'above' ? body : figures}
     </Page>
@@ -1052,6 +1080,8 @@ function R04({ size, doc }: Inner) {
   const surface = doc.surface
   const wide = size.width > size.height
   const panels: Surface[] = n === 2 ? ['mist', 'cobalt'] : ['mist', 'basalt', 'cobalt', 'mist']
+  // More columns, or more bands on an upright page, take smaller type and tighter edges.
+  const k = Math.max(0.6, Math.min(1, (wide ? 4 : 4.4) / n, Math.sqrt(size.scale ?? 1)))
   return (
     <Page size={size} surface={surface} report>
       <Title size={pt(50)} color={ink(surface)} copyKey="heading">{doc.copy.heading}</Title>
@@ -1060,9 +1090,9 @@ function R04({ size, doc }: Inner) {
         {Array.from({ length: n }, (_, i) => {
           const g = panels[i % panels.length]
           return (
-            <div key={i} style={{ flex: '1 1 0', background: ground(g), padding: 28, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 20 }}>
-              <Title size={pt(28)} color={ink(g)} copyKey={`c${i + 1}name`}>{doc.copy[`c${i + 1}name`]}</Title>
-              <Body size={pt(14)} color={ink(g)} copyKey={`c${i + 1}text`} style={{ maxWidth: wide ? undefined : '78%' }}>{doc.copy[`c${i + 1}text`]}</Body>
+            <div key={i} style={{ flex: '1 1 0', background: ground(g), padding: 28 * k, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: !wide && n > 4 ? 'row' : 'column', justifyContent: 'space-between', gap: 20 * k }}>
+              <Title size={pt(28) * k} color={ink(g)} copyKey={`c${i + 1}name`}>{doc.copy[`c${i + 1}name`]}</Title>
+              <Body size={pt(14) * Math.max(0.78, k)} color={ink(g)} copyKey={`c${i + 1}text`} style={{ maxWidth: wide ? undefined : !wide && n > 4 ? '62%' : '78%' }}>{doc.copy[`c${i + 1}text`]}</Body>
             </div>
           )
         })}
@@ -1188,13 +1218,13 @@ function L02({ size, doc, photo, interactive, pan }: Inner) {
       <Body size={pt(15)} color="#14171C">
         {doc.copy.opening}
       </Body>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 20 }}>
-        {[1, 2, 3].map((n) => (
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${layout.columns > 4 ? Math.ceil(layout.columns / 2) : layout.columns}, minmax(0, 1fr))`, gap: 20 }}>
+        {Array.from({ length: layout.columns }, (_, i) => i + 1).map((n) => (
           <div key={n}>
-            <Title size={pt(19)} color="#14171C">
+            <Title size={pt(layout.columns > 3 ? 15 : 19)} color="#14171C" copyKey={`c${n}lead`}>
               {doc.copy[`c${n}lead`]}
             </Title>
-            <Body size={pt(12)} color="#14171C" style={{ marginTop: 8 }}>
+            <Body size={pt(layout.columns > 3 ? 10.5 : 12)} color="#14171C" copyKey={`c${n}text`} style={{ marginTop: 8 }}>
               {doc.copy[`c${n}text`]}
             </Body>
           </div>

@@ -1,8 +1,9 @@
-import { useRef, type PointerEvent } from 'react'
+import { useRef, useState, type PointerEvent } from 'react'
 import { ArchGraphic } from './ArchElements'
 import { elementBase } from '../lib/apertures'
 import { useCanvas } from '../lib/canvas'
 import { POSITION_MAX, POSITION_MIN } from '../lib/elements'
+import { acrossLines, downLines, nearest, placesOn, type Place } from '../lib/snap'
 import type { PhotoState, SizeSpec, StudioDoc, Surface } from '../types'
 
 export function ElementLayers({
@@ -18,7 +19,8 @@ export function ElementLayers({
 }) {
   const canvas = useCanvas()
   const layout = doc.layout
-  const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null)
+  const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean; places: Place[]; half: [number, number] } | null>(null)
+  const [lines, setLines] = useState<{ x?: number; y?: number }>({})
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>, id: string) => {
     if (!canvas?.interactive) return
@@ -29,7 +31,8 @@ export function ElementLayers({
     if (!layer) return
     const px = ((event.clientX - rect.left) / rect.width) * 100
     const py = ((event.clientY - rect.top) / rect.height) * 100
-    drag.current = { id, dx: px - layer.x, dy: py - layer.y, moved: false }
+    const own = event.currentTarget.getBoundingClientRect()
+    drag.current = { id, dx: px - layer.x, dy: py - layer.y, moved: false, places: placesOn(board, [id]), half: [(own.width / rect.width) * 50, (own.height / rect.height) * 50] }
     canvas.onSelectElement?.(id)
     if (layer.locked) {
       drag.current = null
@@ -45,8 +48,16 @@ export function ElementLayers({
     const rect = board.getBoundingClientRect()
     const px = ((event.clientX - rect.left) / rect.width) * 100
     const py = ((event.clientY - rect.top) / rect.height) * 100
-    const x = Math.max(POSITION_MIN, Math.min(POSITION_MAX, px - drag.current.dx))
-    const y = Math.max(POSITION_MIN, Math.min(POSITION_MAX, py - drag.current.dy))
+    const { places, half } = drag.current
+    // The middle or either edge can meet the page, a photo or a set of words, which come before the page margins.
+    const meet = (at: number, by: number, lines: number[], reach: number, margins: number[] = []) => (event.altKey ? null : (nearest([at, at - by, at + by], lines, reach) ?? nearest([at, at - by, at + by], margins, reach)))
+    const atX = px - drag.current.dx
+    const atY = py - drag.current.dy
+    const hitX = meet(atX, half[0], [0, 50, 100, ...acrossLines(places)], (8 / rect.width) * 100, [7, 93])
+    const hitY = meet(atY, half[1], [0, 50, 100, ...downLines(places)], (8 / rect.height) * 100)
+    setLines({ x: hitX?.line, y: hitY?.line })
+    const x = Math.max(POSITION_MIN, Math.min(POSITION_MAX, atX + (hitX?.by ?? 0)))
+    const y = Math.max(POSITION_MIN, Math.min(POSITION_MAX, atY + (hitY?.by ?? 0)))
     if (Math.abs(x - (layout.elements.find((item) => item.id === drag.current?.id)?.x ?? x)) > 0.4) {
       drag.current.moved = true
     }
@@ -55,6 +66,7 @@ export function ElementLayers({
 
   const onPointerUp = () => {
     drag.current = null
+    setLines({})
   }
 
   return (
@@ -103,6 +115,8 @@ export function ElementLayers({
           </div>
         )
       })}
+      {canvas?.interactive && lines.x != null ? <i className="block-line is-x is-over" style={{ left: `${lines.x}%` }} /> : null}
+      {canvas?.interactive && lines.y != null ? <i className="block-line is-y is-over" style={{ top: `${lines.y}%` }} /> : null}
     </>
   )
 }

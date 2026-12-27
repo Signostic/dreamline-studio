@@ -31,8 +31,8 @@ function holds(template: TemplateDef): keyof typeof SOCIAL {
 
 /** How a layout moves until someone chooses otherwise. The same layout always moves the same way. */
 export function motionFor(template: TemplateDef): Motion {
-  if (template.motion) return normaliseMotion(template.motion)!
+  if (template.motion) return normaliseMotion({ roll: 'colour', ...template.motion })!
   const social = template.sizes[0].medium === 'social'
   const looks = (social ? SOCIAL : PAGE)[holds(template)]
-  return normaliseMotion({ look: looks[place(template.id) % looks.length], seconds: social ? 6 : 8, pace: 'steady', ending: social ? 'loop' : 'hold' })!
+  return normaliseMotion({ look: looks[place(template.id) % looks.length], seconds: social ? 6 : 8, pace: 'steady', ending: social ? 'loop' : 'hold', roll: 'colour' })!
 }

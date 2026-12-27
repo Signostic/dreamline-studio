@@ -1,4 +1,5 @@
 import { BELIEF_LINES, BELIEFS } from './brand'
+import { recipeKeys, repeatsFor, type Repeats } from './blocks'
 import type { LayoutState, TemplateDef, TextSlot } from '../types'
 
 const SHARED_COPY: Record<string, string> = {
@@ -125,7 +126,20 @@ export function extraSlotsFor(template: TemplateDef, layout: LayoutState): TextS
 }
 
 export function slotsFor(template: TemplateDef, layout: LayoutState): TextSlot[] {
-  return [...template.slots, ...extraSlotsFor(template, layout), ...addedSlots(layout)]
+  const own = template.blocks ? recipeSlots(template.blocks, repeatsFor(layout.repeats), '', template.slots) : template.slots
+  const parts = (layout.sections ?? []).flatMap((section) => recipeSlots(section.recipe, repeatsFor(layout.repeats, `${section.id}.`), `${section.id}.`, [], section.name))
+  return [...own, ...extraSlotsFor(template, layout), ...parts, ...addedSlots(layout)]
+}
+
+const PART_SLOT: Record<string, [TextSlot['kind'], number, boolean]> = {
+  t: ['title', 60, true], h: ['title', 60, true], q: ['title', 160, true], n: ['figure', 12, false], s: ['body', 180, true], b: ['body', 520, true], c: ['caption', 140, true], w: ['body', 160, true], x: ['label', 48, false], d: ['body', 900, true], r: ['caption', 200, false],
+}
+/** The copy fields of a recipe as it stands, with any rows or columns that were added. */
+function recipeSlots(recipe: string, repeats: Repeats, prefix: string, known: TextSlot[], name = ''): TextSlot[] {
+  return recipeKeys(recipe, repeats).map((item) => {
+    const [kind, max, multiline] = PART_SLOT[item.part]
+    return { ...(known.find((one) => one.key === item.key) ?? { kind, max, multiline }), key: prefix + item.key, label: name ? `${name}: ${item.label.toLowerCase()}` : item.label }
+  })
 }
 
 /** Copy boxes and data the user has added to the page. */

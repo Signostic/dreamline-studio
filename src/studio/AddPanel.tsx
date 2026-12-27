@@ -18,8 +18,8 @@ const COPY: [string, string, string][] = [
 ]
 
 /** Everything that can be added to the page in view. */
-export function AddPanel({ onAdd }: { onAdd: (what: AddWhat) => void }) {
-  const [open, setOpen] = useState('Drawings and brand shapes')
+export function AddPanel({ onAdd, components }: { onAdd: (what: AddWhat) => void; components: React.ReactNode }) {
+  const [open, setOpen] = useState('Components')
   const [find, setFind] = useState('')
   const part = (name: string, children: React.ReactNode) => (
     <Accordion title={name} open={open === name} onToggle={() => setOpen(open === name ? '' : name)}>{children}</Accordion>
@@ -53,6 +53,7 @@ export function AddPanel({ onAdd }: { onAdd: (what: AddWhat) => void }) {
         <button type="button" onClick={() => onAdd({ kind: 'logo' })}>Logo</button>
         <button type="button" onClick={() => onAdd({ kind: 'qr' })}>QR code</button>
       </div>
+      {part('Components', components)}
       {part('Copy styles', (
         <div className="copy-tiles">
           {COPY.map(([label, style, text]) => (

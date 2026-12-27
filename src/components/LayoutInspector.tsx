@@ -79,15 +79,6 @@ export function LayoutInspector({
             onChange={(v) => onPatch({ accentChoice: v as AccentChoice, accent: v !== 'off' })}
           />
         ) : null}
-        {controls.includes('leadMark') ? (
-          <Range
-            label={doc.layout.accentIndex > 0 ? `Highlight entry ${doc.layout.accentIndex}` : 'Highlight chosen for you'}
-            min={0}
-            max={8}
-            value={doc.layout.accentIndex}
-            onChange={(n) => onLayout({ accentIndex: n })}
-          />
-        ) : null}
       </Accordion>
 
       <Accordion title="Type and visible parts" open={open.type} onToggle={() => toggle('type')}>

@@ -2,6 +2,7 @@ import { ColourPicker, TypePicker } from '../components/BrandPickers'
 import { BrandIcon } from '../components/BrandIcon'
 import { Motif, MOTIF_GROUPS, MOTIFS, motifById, PHOTO_SHAPES, photoClip } from '../components/Motif'
 import { NumberControl } from '../components/NumberControl'
+import { FitTo } from './FitTo'
 import { Segmented } from '../components/ui'
 import { WIDGETS, widgetById } from '../components/Widgets'
 import { BRAND_ICONS } from '../data/brandIcons'
@@ -9,6 +10,7 @@ import { colourHex, isHeadingFont, typeStyle } from '../data/brandKit'
 import { KIND_LABELS, panelHex } from '../lib/blocks'
 import type { Order, Side } from '../lib/blockActions'
 import { ground } from '../lib/brand'
+import { capLead, leadRange } from '../lib/leads'
 import type { Block, SizeSpec, StudioDoc } from '../types'
 
 const PANELS: [string, string][] = [['quiet', 'Quiet'], ['soft', 'Soft cobalt'], ['plain', 'White'], ['lead', 'Lead'], ['dark', 'Dark'], ['urgent', 'Accent']]
@@ -23,6 +25,19 @@ export type BlockActions = {
   order: (order: Order) => void
   align: (side: Side) => void
   note: () => void
+}
+
+/** Which floor, lot or row leads. It can never go past the number there are. */
+function LeadControl({ block, text, onChange }: { block: Block; text: string; onChange: (lead: number) => void }) {
+  const range = leadRange(block, text)
+  if (!range) return null
+  if (range.toggle) return <Segmented label={range.label} value={block.lead ? 'on' : 'off'} options={[['off', 'None'], ['on', 'One']]} onChange={(v) => onChange(v === 'on' ? 1 : 0)} />
+  return (
+    <>
+      <NumberControl label={range.label} unit={`of ${range.max}`} min={0} max={range.max} value={Math.min(block.lead ?? 0, range.max)} base={0} onChange={onChange} />
+      {!block.lead ? <p className="hint">0 lets the layout choose.</p> : null}
+    </>
+  )
 }
 
 /** Settings for whatever is selected on the page. */
@@ -116,11 +131,11 @@ export function BlockInspector({ blocks, doc, size, actions }: { blocks: Block[]
             <button type="button" onClick={() => actions.order('back')}>Send behind</button>
           </div>
           {motifById(block.motif).count ? (
-            <NumberControl label={motifById(block.motif).counts ?? 'How many'} min={motifById(block.motif).count![0]} max={motifById(block.motif).count![2]} value={block.count ?? motifById(block.motif).count![1]} base={motifById(block.motif).count![1]} onChange={(count) => patch({ count })} />
+            <NumberControl label={motifById(block.motif).counts ?? 'How many'} min={motifById(block.motif).count![0]} max={motifById(block.motif).count![2]} value={block.count ?? motifById(block.motif).count![1]} base={motifById(block.motif).count![1]} onChange={(count) => patch({ count, lead: capLead(block.lead, leadRange({ ...block, count })) })} />
           ) : null}
           {motifById(block.motif).extra ? <NumberControl label={motifById(block.motif).extra!} min={0} max={12} value={block.extra ?? 0} base={0} onChange={(extra) => patch({ extra })} /> : null}
           <NumberControl label="Strength" unit="%" min={5} max={100} value={block.fade ?? 100} base={100} onChange={(fade) => patch({ fade })} />
-          <NumberControl label="Which one leads" min={0} max={16} value={block.lead ?? 0} base={0} onChange={(lead) => patch({ lead })} />
+          <LeadControl block={block} text="" onChange={(lead) => patch({ lead })} />
           <Segmented label="Facing" value={block.mirror ? 'on' : 'off'} options={[['off', 'Right'], ['on', 'Left']]} onChange={(v) => patch({ mirror: v === 'on' })} />
           <ColourPicker label="Main colour" value={block.colour} onChange={(colour) => patch({ colour })} />
           <ColourPicker label="Second colour" value={block.second} onChange={(second) => patch({ second })} />
@@ -165,7 +180,7 @@ export function BlockInspector({ blocks, doc, size, actions }: { blocks: Block[]
               <button type="button" className="text-button" onClick={() => actions.copy(block.key!, widgetById(block.data).sample)}>Use the sample for this kind</button>
             </div>
           ) : null}
-          <NumberControl label="Which one leads" min={0} max={12} value={block.lead ?? 0} base={0} onChange={(lead) => patch({ lead })} />
+          <LeadControl block={block} text={doc.copy[block.key ?? ''] ?? ''} onChange={(lead) => patch({ lead })} />
           <ColourPicker label="Lead colour" value={block.colour} onChange={(colour) => patch({ colour })} />
           <ColourPicker label="Quiet colour" value={block.second} onChange={(second) => patch({ second })} />
         </>
@@ -185,6 +200,7 @@ export function BlockInspector({ blocks, doc, size, actions }: { blocks: Block[]
         <span className="label">{one ? 'Line up with the page' : 'Line up with each other'}</span>
         <div className="segmented">{SIDES.map(([side, label]) => <button key={side} type="button" onClick={() => actions.align(side)}>{label}</button>)}</div>
       </div>
+      {one && !block.locked && block.kind !== 'line' ? <FitTo block={block} size={size} onFit={patch} /> : null}
       {one ? (
         <div className="box-grid">
           {([['Across', 'x', size.width], ['Down', 'y', size.height], ['Width', 'w', size.width], ['Height', 'h', size.height]] as const).map(([label, key, of]) => (

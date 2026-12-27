@@ -85,7 +85,7 @@ export function solids() {
 }
 
 /** Joins the places where a surface crosses one height into lines. Lines of one surface can never cross. */
-export function levelLines(value: Float64Array, cols: number, rows: number, step: number, level: number, curve = true): string {
+export function levelLines(value: Float64Array, cols: number, rows: number, step: number, level: number, curve = true, inset = 0): string {
   const ends = new Map<number, number[]>()
   const spot = new Map<number, P>()
   const V = (c: number, r: number) => value[r * (cols + 1) + c] - level
@@ -96,7 +96,7 @@ export function levelLines(value: Float64Array, cols: number, rows: number, step
     if (!spot.has(id)) {
       const [a, b] = [V(c0, r0), V(c1, r1)]
       const t = a / (a - b)
-      spot.set(id, [(c0 + (c1 - c0) * t) * step, (r0 + (r1 - r0) * t) * step])
+      spot.set(id, [(c0 + (c1 - c0) * t - inset) * step, (r0 + (r1 - r0) * t - inset) * step])
     }
     return id
   }
@@ -146,6 +146,15 @@ export function levelLines(value: Float64Array, cols: number, rows: number, step
   for (const [id, list] of ends) if (list.length === 1 && !used.has(id)) walk(id)
   for (const id of ends.keys()) if (!used.has(id)) walk(id)
   return out
+}
+
+/** Areas above each height, as closed shapes that can be filled one over the other. */
+export function levelAreas(value: Float64Array, cols: number, rows: number, step: number, levels: number[]): string[] {
+  // A deep moat around the surface closes every shape along the edge.
+  const wide = cols + 3
+  const padded = new Float64Array(wide * (rows + 3)).fill(-1e6)
+  for (let r = 0; r <= rows; r += 1) for (let c = 0; c <= cols; c += 1) padded[(r + 1) * wide + c + 1] = value[r * (cols + 1) + c]
+  return levels.map((level) => levelLines(padded, cols + 2, rows + 2, step, level, false, 1))
 }
 
 const kept = new Map<string, unknown>()

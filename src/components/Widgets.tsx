@@ -267,7 +267,7 @@ export function Widget({ id, text, w, h, surface: page, on, label, floor, lead, 
         <div style={{ ...base, display: 'flex', flexDirection: across ? 'row' : 'column', gap: across ? w * 0.03 : 0 }}>
           {rows.map(([name, what], i) => (
             <div key={i} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: across ? 'column' : 'row', gap: size, borderTop: `1px solid ${line}`, paddingTop: size * 0.7 }}>
-              <div style={{ ...strong(size * 2.2), color: lead > 0 && i === lead - 1 ? hot : ink, width: across ? undefined : size * 2.4 }}>{i + 1}</div>
+              <div style={{ ...strong(size * 2.2), color: lead > 0 && i === lead - 1 ? hot : ink, width: across ? undefined : size * 2.4, flex: 'none' }}>{i + 1}</div>
               <div><div style={strong(size * 1.3)}>{name}</div><div style={{ fontSize: size, paddingTop: size * 0.4 }}>{what}</div></div>
             </div>
           ))}

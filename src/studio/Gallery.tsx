@@ -6,7 +6,10 @@ import { hydrateDoc } from '../lib/layout'
 import { displaySize, makeDoc } from '../lib/pages'
 import { readTemplates, saveTemplate } from '../lib/store'
 import { TemplateCanvas } from '../templates/TemplateCanvas'
-import type { BrandProfile, Category, FormatId, MyTemplate, StyleTag, TemplateDef, Topic } from '../types'
+import { drawFilm, makeShot } from '../lib/animate'
+import { normaliseMotion } from '../lib/motion'
+import { readScene } from '../lib/scene'
+import type { BrandProfile, Category, FormatId, Motion, MyTemplate, StyleTag, TemplateDef, Topic } from '../types'
 
 const STARS = 'dreamline-studio-stars'
 
@@ -31,7 +34,7 @@ export function Gallery({ activeId, mineId, mine, brand, onChoose, onMine, onSav
   onImported: () => void
   onStatus: (message: string) => void
 }) {
-  const [cat, setCat] = useState<Category | 'all' | 'mine'>('all')
+  const [cat, setCat] = useState<Category | 'all' | 'mine' | 'moving'>('all')
   const [topic, setTopic] = useState<Topic | 'all'>('all')
   const fileRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
@@ -43,12 +46,12 @@ export function Gallery({ activeId, mineId, mine, brand, onChoose, onMine, onSav
 
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const visible = TEMPLATES.filter((t) => {
-    if (cat !== 'all' && t.category !== cat) return false
+    if (cat === 'moving' ? !t.motion : cat !== 'all' && t.category !== cat) return false
     if (topic !== 'all' && t.topic !== topic) return false
     if (format !== 'all' && !t.sizes.some((size) => sizeFormat(size) === format)) return false
     if (style !== 'all' && !(t.tags ?? []).includes(style)) return false
     if (starred && !stars.includes(t.id)) return false
-    const about = `${t.code} ${t.name} ${t.job} ${t.useFor ?? ''} ${t.category} ${t.topic ?? ''} ${(t.tags ?? []).join(' ')}`.toLowerCase()
+    const about = `${t.code} ${t.name} ${t.job} ${t.useFor ?? ''} ${t.category} ${t.topic ?? ''} ${(t.tags ?? []).join(' ')} ${t.motion ? 'animated video' : ''}`.toLowerCase()
     return words.every((word) => about.includes(word))
   })
   const narrowed = format !== 'all' || style !== 'all' || starred
@@ -83,7 +86,7 @@ export function Gallery({ activeId, mineId, mine, brand, onChoose, onMine, onSav
           </button>
         </div>
         <div className="cat-row">
-          {[...CATEGORIES, { id: 'mine' as const, label: `Mine ${mine.length}` }].map((c) => (
+          {[...CATEGORIES, { id: 'moving' as const, label: `Moving ${MOVING_COUNT}` }, { id: 'mine' as const, label: `Mine ${mine.length}` }].map((c) => (
             <button key={c.id} type="button" className={cat === c.id ? 'is-on' : ''} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>
               {c.label}
             </button>
@@ -138,12 +141,51 @@ export function Gallery({ activeId, mineId, mine, brand, onChoose, onMine, onSav
   )
 }
 
+const MOVING_COUNT = TEMPLATES.filter((t) => t.motion).length
+/** Plays a layout in its thumbnail while the pointer rests on it. */
+function useThumbMotion(motion: Partial<Motion> | undefined) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    const el = canvas.current
+    if (!over || !el || !motion) return
+    let live = true
+    let frame = 0
+    const timer = window.setTimeout(() => void (async () => {
+      const board = el.parentElement?.querySelector<HTMLElement>('.artboard')
+      if (!board || !live) return
+      const shot = makeShot(await readScene(board), normaliseMotion(motion)!)
+      const ctx = el.getContext('2d')
+      if (!ctx || !live) return
+      const ratio = Math.min(2, window.devicePixelRatio) * (el.offsetWidth / shot.scene.width)
+      el.width = Math.round(shot.scene.width * ratio)
+      el.height = Math.round(shot.scene.height * ratio)
+      const began = performance.now()
+      const tick = (now: number) => {
+        drawFilm(ctx, [shot], ((now - began) / 1000) % shot.seconds, ratio)
+        frame = window.requestAnimationFrame(tick)
+      }
+      tick(began)
+      el.dataset.playing = 'true'
+    })().catch(() => undefined), 180)
+    return () => {
+      live = false
+      window.clearTimeout(timer)
+      window.cancelAnimationFrame(frame)
+      delete el.dataset.playing
+    }
+  }, [over, motion])
+  return { canvas, over, setOver }
+}
+
 const THUMB = { w: 118, h: 118 }
 
 const GalleryThumb = memo(
   function GalleryThumb({ template, own, mineList, active, starred, brand, onChoose, onStar }: { template: TemplateDef; own?: MyTemplate; mineList?: boolean; active: boolean; starred: boolean; brand: BrandProfile; onChoose: () => void; onStar: () => void }) {
     const ref = useRef<HTMLDivElement>(null)
     const [show, setShow] = useState(false)
+    const motion = own ? own.doc.motion : template.motion
+    const { canvas, over, setOver } = useThumbMotion(motion)
     // Built only once the thumbnail comes into view, so a long list opens quickly.
     const doc = useMemo(() => (show ? own ? hydrateDoc(own.doc) : makeDoc(template.id) : null), [show, template.id, own, brand])
     const size = doc ? displaySize(doc) : sizeById(template, own?.doc.sizeId ?? template.defaultSize)
@@ -162,7 +204,7 @@ const GalleryThumb = memo(
 
     return (
       <div className="thumb-cell" ref={ref}>
-        <button type="button" className={`thumb${active ? ' is-on' : ''}`} title={template.useFor ?? template.job} onClick={onChoose}>
+        <button type="button" className={`thumb${active ? ' is-on' : ''}`} title={template.useFor ?? template.job} onClick={onChoose} onPointerEnter={motion ? () => setOver(true) : undefined} onPointerLeave={motion ? () => setOver(false) : undefined}>
           <span className="thumb-preview">
             <span style={{ width: size.width * scale, height: size.height * scale }}>
               {doc ? (
@@ -170,7 +212,9 @@ const GalleryThumb = memo(
                   <TemplateCanvas template={template} size={size} doc={doc} brand={brand} />
                 </span>
               ) : null}
+              {motion && over ? <canvas ref={canvas} className="thumb-film" /> : null}
             </span>
+            {motion ? <i className="thumb-moves" aria-label="Moving"><Icon name="play" size={12} /></i> : null}
           </span>
           <strong>
             {own ? !mineList ? <><small>{template.code}</small> {template.name}, yours</> : own.name : <><small>{template.code}</small> {template.name}</>}

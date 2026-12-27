@@ -14,6 +14,8 @@ export type ExportActions = {
   images: () => void
   pdf: (press: boolean) => void
   word: (mode: 'editable' | 'exact') => void
+  /** Offered once a page moves. */
+  video?: (what: 'page' | 'all') => void
 }
 
 export function ExportPanel({ document, doc, spreads, issues, saves, actions, onSpreads, onOpen, onPage, onRename, onStatus, onChecks }: {
@@ -77,6 +79,15 @@ export function ExportPanel({ document, doc, spreads, issues, saves, actions, on
           <button type="button" className="ghost wide" onClick={actions.sizes}>PNG in every size</button>
         ) : null}
       </div>
+      {actions.video ? (
+        <div className="field">
+          <span className="label">Video</span>
+          <div className="reset-group">
+            {doc.motion ? <button type="button" onClick={() => actions.video?.('page')}>This page, MP4</button> : null}
+            {document.pages.length > 1 ? <button type="button" onClick={() => actions.video?.('all')}>All pages as one, MP4</button> : null}
+          </div>
+        </div>
+      ) : null}
       <div className="field">
         <span className="label">Whole document, {document.pages.length} {document.pages.length === 1 ? 'page' : 'pages'}</span>
         <div className="reset-group">

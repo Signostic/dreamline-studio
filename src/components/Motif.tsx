@@ -228,7 +228,7 @@ export function Motif({ id, w, h, main, rest, accent, lead = 0, count, mirror }:
         const t = Math.max(2, g * 0.022)
         const corner = (x: number, y: number, dx: number, dy: number, key: number) => <path key={key} d={`M${x + dx * l} ${y}H${x}V${y + dy * l}`} fill="none" stroke={key === 2 ? accent : main} strokeWidth={t} />
         const m = t / 2
-        return <>{corner(m, m, 1, 1, 0)}{corner(w - m, m, -1, 1, 1)}{corner(w - m, h - m, -1, -1, 2)}{corner(m, h - m, 1, -1, 3)}<path d={`M${w / 2 - l / 2} ${h / 2}h${l}M${w / 2} ${h / 2 - l / 2}v${l}`} stroke={rest} strokeWidth={t} /></>
+        return <>{corner(m, m, 1, 1, 0)}{corner(w - m, m, -1, 1, 1)}{corner(w - m, h - m, -1, -1, 2)}{corner(m, h - m, 1, -1, 3)}<path d={`M${w / 2 - l / 2} ${h / 2}h${l}M${w / 2} ${h / 2 - l / 2}v${l}`} fill="none" stroke={rest} strokeWidth={t} /></>
       }
       case 'plan': {
         const t = Math.max(3, g * 0.03)

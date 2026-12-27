@@ -6,6 +6,16 @@
   font-display: swap;
 }
 
+/* The heading face with every figure the same width, for figures drawn in a video. */
+@font-face {
+  font-family: 'Red Hat Figures';
+  src: url('/system/fonts/RedHatDisplay-VariableFont_wght.woff2') format('woff2');
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+  font-feature-settings: 'tnum';
+}
+
 @font-face {
   font-family: 'Hanken Grotesk';
   src: url('/system/fonts/HankenGrotesk-VariableFont_wght.woff2') format('woff2');
@@ -1175,7 +1185,7 @@ input[type='checkbox'] {
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 2px;
   padding: 6px;
   border-bottom: 1px solid var(--line);
@@ -1837,7 +1847,7 @@ input[type='checkbox'] {
   .tabbar {
     grid-row: 4;
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     padding: 4px 4px env(safe-area-inset-bottom);
     border-top: 1px solid var(--line);
     background: var(--panel);

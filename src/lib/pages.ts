@@ -4,6 +4,7 @@ import { applyBrandToCopy, loadActiveBrand } from './brandProfile'
 import { carryBlocks } from './blockActions'
 import { copyDefaultsFor, slotsFor } from './copySlots'
 import { mergeLayout } from './layout'
+import { normaliseMotion } from './motion'
 import type { ControlId, SizeSpec, StudioDoc, TemplateDef } from '../types'
 
 const LEGACY_CONTROLS: Record<string, ControlId[]> = {
@@ -47,6 +48,7 @@ export function makeDoc(templateId: string): StudioDoc {
     photos: template.defaultPhotoIds ? photosFromIds(template.defaultPhotoIds, slots) : defaultPhotos(slots),
     layout,
     copy: applyBrandToCopy(copyDefaultsFor(template, layout), loadActiveBrand()),
+    ...(template.motion ? { motion: normaliseMotion(template.motion) } : {}),
   }
 }
 

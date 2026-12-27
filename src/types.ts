@@ -73,6 +73,7 @@ export type StyleTag =
   | 'editorial'
   | 'covers'
   | 'carousels'
+  | 'moving'
 export type ArchElement =
   | 'none'
   | 'skewed-window'
@@ -560,9 +561,27 @@ export type TemplateDef = {
   topic?: Topic
   defaultPhotoIds?: string[]
   tags?: StyleTag[]
+  /** How the page moves when it is first opened. */
+  motion?: Partial<Motion>
+}
+
+/** How a whole page comes to life. */
+export type MotionLook = 'settle' | 'words' | 'typed' | 'slide' | 'lights' | 'window' | 'draw' | 'turns' | 'ticker' | 'drift'
+/** How one part comes in, when it should differ from the page. */
+export type MotionEffect = 'still' | 'rise' | 'words' | 'type' | 'count' | 'slide' | 'wipe' | 'build' | 'lights' | 'draw' | 'turns' | 'ticker'
+
+export type Motion = {
+  look: MotionLook
+  /** Length of the video. */
+  seconds: number
+  pace: 'calm' | 'steady' | 'quick'
+  ending: 'hold' | 'loop'
+  parts: Record<string, { effect?: MotionEffect; /** Seconds earlier or later than the page would bring it in. */ shift?: number }>
 }
 
 export type StudioDoc = {
+  /** Set when the page moves. Leave it out for a still page. */
+  motion?: Motion
   /** The user's own layout this page came from. */
   mine?: string
   templateId: string

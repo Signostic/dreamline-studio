@@ -295,6 +295,8 @@ export function BlockLayer({ blocks, doc, size, interactive, handlers }: {
             className={`block-item${on ? ' is-live' : ''}${picked.includes(block.id) ? ' is-picked' : ''}`}
             data-block={block.id}
             data-kind={block.kind}
+            data-make={block.motif ?? block.data}
+            data-lit={block.kind === 'motif' ? colourHex(block.third, motifColours(block.on || ground(doc.surface)).accent) : undefined}
             data-rows={block.kind === 'data' && widgetById(block.data).group !== 'Charts' ? blockText(block, doc.copy) : undefined}
             data-slot={slot ?? undefined}
             role={on ? 'group' : undefined}

@@ -13,7 +13,7 @@ import { ground, SURFACE_LABELS } from './lib/brand'
 import { checkPages, type Issue } from './lib/checks'
 import { normaliseCopyStyles, PLAIN_COPY } from './lib/copyStyles'
 import { slotsFor } from './lib/copySlots'
-import { readFile } from './lib/file'
+import { downloadBlob, readFile } from './lib/file'
 import { newNote, touch } from './lib/notes'
 import { replaceWords } from './lib/replace'
 import { nextTemplate } from './lib/report'
@@ -21,7 +21,10 @@ import type { ComposePage } from './lib/compose'
 import { addPage, applyDocumentBrand, brandNotes, deletePage, duplicatePage, emptyDocument, pageFromDoc } from './lib/document'
 import { splitPartId } from './lib/elements'
 import { exportPdfPages, exportPng, exportPngZip, exportWebp, type SpreadMode } from './lib/export'
+import { makeShot } from './lib/animate'
 import { mergeLayout } from './lib/layout'
+import { EFFECTS, EFFECTS_FOR, normaliseMotion, PLAIN_MOTION } from './lib/motion'
+import { readScene } from './lib/scene'
 import { cloneLots } from './lib/lots'
 import { contentsFrom, controlsFor, displaySize, makeDoc, switchTemplate } from './lib/pages'
 import { purgeElementParts } from './lib/parts'
@@ -39,23 +42,26 @@ import { ExportPanel, type ExportActions } from './studio/ExportPanel'
 import { Gallery } from './studio/Gallery'
 import { guideNote, Guides } from './studio/Guides'
 import { ListControls } from './studio/ListControls'
+import { MotionPanel } from './studio/MotionPanel'
+import { MotionPlayer } from './studio/MotionPlayer'
 import { NotePins, NotesPanel, type NoteDraft } from './studio/NotesPanel'
 import { PageStrip } from './studio/PageStrip'
 import { addItems, alignItems, colourItems, frameItems, sizeItems } from './studio/quickActions'
 import { PartPopover, type PickedPart } from './studio/PartPopover'
 import { PhotoPanel } from './studio/PhotoPanel'
 import { TemplateCanvas } from './templates/TemplateCanvas'
-import type { Block, BrandProfile, CopyStyle, LibraryPhoto, MyTemplate, PartColour, PhotoState, ReviewNote, SizeSpec, StudioDoc, StudioDocument } from './types'
+import type { Block, BrandProfile, CopyStyle, LibraryPhoto, MotionEffect, MyTemplate, PartColour, PhotoState, ReviewNote, SizeSpec, StudioDoc, StudioDocument } from './types'
 
 const ComposeDialog = lazy(() => import('./studio/ComposeDialog'))
 const SaveTemplateDialog = lazy(() => import('./studio/SaveTemplateDialog'))
 
-type Tab = 'photo' | 'elements' | 'layout' | 'copy' | 'export'
+type Tab = 'photo' | 'elements' | 'layout' | 'copy' | 'motion' | 'export'
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'photo', label: 'Photo', icon: 'photo' },
   { id: 'elements', label: 'Elements', icon: 'elements' },
   { id: 'layout', label: 'Layout', icon: 'layout' },
   { id: 'copy', label: 'Copy', icon: 'copy' },
+  { id: 'motion', label: 'Motion', icon: 'motion' },
   { id: 'export', label: 'Export', icon: 'export' },
 ]
 const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4]
@@ -94,6 +100,8 @@ export default function App() {
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const [saves, setSaves] = useState(0)
+  const [film, setFilm] = useState<{ what: 'page' | 'all'; once: boolean; n: number } | null>(null)
+  const stopVideo = useRef(false)
   const [guides, setGuides] = useState(false)
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const [fit, setFit] = useState(0.4)
@@ -154,6 +162,7 @@ export default function App() {
     setNoteDraft(null)
     setPart(null)
     setSlot(0)
+    setFilm((current) => (current?.once && current.n === file.activeIndex ? current : null))
   }, [pageKey])
 
   useEffect(() => {
@@ -211,9 +220,13 @@ export default function App() {
     const own = mine.find((item) => item.replaces === id)
     if (id === doc.templateId && (!own || doc.mine === own.id)) return
     setDoc((current) => switchTemplate(current, id, own?.doc), { step: true })
-    setTab(templateById(id).photoSlots > 0 ? 'photo' : 'copy')
+    const moves = templateById(id).motion && !own
+    setTab(moves ? 'motion' : templateById(id).photoSlots > 0 ? 'photo' : 'copy')
     setSide(null)
     setSheet(null)
+    // A moving layout shows itself once, unless the computer is set to less motion.
+    if (moves && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) setFilm({ what: 'page', once: true, n: file.activeIndex })
+    else setFilm(null)
   }
 
   /** One of the user's own layouts, with the words already on the page carried over. */
@@ -249,7 +262,7 @@ export default function App() {
     setSide(null)
     const first = blocks.find((block) => block.id === ids[0])
     if (first?.kind === 'photo') setSlot(first.slot ?? 0)
-    setTab(first?.kind === 'text' ? 'copy' : first?.kind === 'photo' ? 'photo' : 'elements')
+    if (tab !== 'motion' || !doc.motion) setTab(first?.kind === 'text' ? 'copy' : first?.kind === 'photo' ? 'photo' : 'elements')
   }
 
   const editBlocks = (update: (current: StudioDoc) => StudioDoc, step = true) => setDoc(update, { step })
@@ -370,8 +383,19 @@ export default function App() {
           { label: 'Look', items: ([['original', 'Full colour'], ['duotone', 'Cobalt'], ['monochrome', 'Grey']] as const).map(([id, label]) => ({ label, on: (block.treatment ?? 'original') === id, run: () => set({ treatment: id }) })) },
           null,
         ] : block.kind === 'motif' ? [{ label: 'Turn it to face the other way', run: () => set({ mirror: !block.mirror }) }, null] : []
+      const setEffect = (effect?: MotionEffect) => {
+        const parts = { ...doc.motion!.parts }
+        for (const id of ids) parts[id] = { ...parts[id], effect }
+        patch({ motion: normaliseMotion({ ...doc.motion, parts }) })
+        setFilm({ what: 'page', once: true, n: file.activeIndex })
+      }
+      const moves: QuickItem[] = doc.motion ? [{ label: 'How it comes in', items: [
+        { label: 'Same as the page', on: !doc.motion.parts[block.id]?.effect, run: () => setEffect() },
+        ...(EFFECTS_FOR[block.kind] ?? []).map((id) => ({ label: EFFECTS[id], on: doc.motion!.parts[block.id]?.effect === id, run: () => setEffect(id) })),
+      ] }, null] : []
       show(ids.length > 1 ? `${ids.length} parts` : KIND_LABELS[block.kind], [
         ...own,
+        ...moves,
         { label: 'Copy', hint: 'Ctrl C', run: () => copyParts(ids) },
         { label: 'Paste', hint: 'Ctrl V', off: clips.length === 0, run: () => paste() },
         { label: 'Duplicate', hint: 'Ctrl D', run: () => duplicateParts(ids) },
@@ -582,7 +606,27 @@ export default function App() {
   const fileName = slug(file.name)
   const pageName = `${template.code}-${slug(template.name)}`
 
+  /** Reads the finished pages and works out how each one moves. A still page is held for a moment. */
+  const shotsOf = async (what: 'page' | 'all') => {
+    const nodes = boards()
+    const chosen = what === 'all' ? file.pages.map((_, i) => i) : [file.activeIndex]
+    const first = displaySize(file.pages[chosen[0]])
+    if (chosen.some((i) => { const own = displaySize(file.pages[i]); return own.width !== first.width || own.height !== first.height })) throw new Error('Pages in one video need the same size. Set the page size at the top of each page.')
+    return Promise.all(chosen.map(async (i) => makeShot(await readScene(nodes[i]), file.pages[i].motion ?? { ...PLAIN_MOTION, look: 'drift', seconds: 3 })))
+  }
+  const play = (what: 'page' | 'all') => { setPicked([]); setSheet(null); setFilm({ what, once: false, n: Date.now() }) }
+  const saveVideo = (what: 'page' | 'all') => {
+    stopVideo.current = false
+    setFilm(null)
+    void runExport('Making the video…', 'Video saved.', async () => {
+      const [{ makeVideo }, shots] = await Promise.all([import('./lib/video'), shotsOf(what)])
+      const video = await makeVideo(shots, (share) => setStatus(`Making the video, ${Math.round(share * 100)}%`), () => stopVideo.current)
+      downloadBlob(video.blob, `${what === 'all' ? fileName : pageName}.${video.type}`)
+    })
+  }
+
   const actions: ExportActions = {
+    video: file.pages.some((page) => page.motion) ? saveVideo : undefined,
     page: (kind) =>
       void runExport(`Exporting ${kind.toUpperCase()}…`, kind === 'pdf' ? 'PDF saved at the page size.' : 'Image saved at double size.', async () => {
         const node = boards()[file.activeIndex]
@@ -690,6 +734,7 @@ export default function App() {
       { label: 'Export print PDF', hint: 'Bleed and crop marks', run: () => actions.pdf(true) },
       { label: 'Export PNG', hint: 'This page', run: () => actions.page('png') },
       { label: 'Export PNG in every size', hint: 'This page', run: actions.sizes },
+      ...(size.medium === 'social' ? [{ label: 'Play this page', hint: 'Motion', run: () => { if (!doc.motion) patch({ motion: PLAIN_MOTION }); play('page') } }, { label: 'Save this page as a video', hint: 'MP4', run: () => { if (doc.motion) saveVideo('page'); else openTab('motion') } }] : []),
       { label: 'Export Word', hint: 'Editable text', run: () => actions.word('editable') },
       { label: 'Save document', hint: 'Ctrl S', run: () => void save() },
       { label: 'New document', hint: 'Undo brings this one back', run: () => openDocument(emptyDocument(makeDoc('S01'))) },
@@ -717,7 +762,9 @@ export default function App() {
     { label: 'PNG', hint: 'Double size', run: () => actions.page('png') },
     { label: 'WebP', hint: 'Smaller file', run: () => actions.page('webp') },
     { label: 'PNG in every size', hint: `${template.sizes.length}`, run: actions.sizes },
+    ...(doc.motion ? [{ label: 'Video', hint: 'MP4', run: () => saveVideo('page') }] : []),
     { heading: 'Whole document' },
+    ...(doc.motion && file.pages.length > 1 ? [{ label: 'Video of all pages', hint: 'MP4', run: () => saveVideo('all') }] : []),
     { label: 'PDF', run: () => actions.pdf(false) },
     { label: 'Print PDF', hint: 'Bleed and marks', run: () => actions.pdf(true) },
     { label: 'Word', hint: 'Editable text', run: () => actions.word('editable') },
@@ -774,6 +821,12 @@ export default function App() {
             { heading: 'Layouts' },
             { label: 'Save this page as my layout', run: () => setDialog('template') },
           ]} />
+          {doc.motion ? (
+            <button type="button" className={`ghost play-button${film ? ' is-on' : ''}`} onClick={() => (film ? setFilm(null) : play('page'))}>
+              <Icon name={film ? 'pause' : 'play'} />
+              <span>{film ? 'Stop' : 'Play'}</span>
+            </button>
+          ) : null}
           <div className="workspace-tools">
             <button type="button" className={`note-toggle icon-button${side === 'notes' ? ' is-on' : ''}`} aria-label={`Review notes, ${openNotes} open`} title="Review notes" aria-pressed={side === 'notes'} onClick={() => { setSide(side === 'notes' ? null : 'notes'); setSheet('inspector') }}>
               <Icon name="note" />
@@ -851,6 +904,9 @@ export default function App() {
               <NotePins notes={pageNotes} draft={side === 'notes' ? noteDraft : null} openId={side === 'notes' ? openNote : ''} onOpen={showNote} onMove={(note, x, y) => change((d) => ({ ...d, notes: (d.notes ?? []).map((item) => (item.id === note.id ? touch(item, { x, y }) : item)) }))} />
             ) : null}
             {guides ? <Guides size={size} /> : null}
+            {film && (doc.motion || film.what === 'all') ? (
+              <MotionPlayer key={`${film.what}${film.n}`} load={() => shotsOf(film.what)} watch={settled} scale={scale} width={size.width} height={size.height} once={film.once} onClose={() => setFilm(null)} onError={say} />
+            ) : null}
           </div>
         </div>
         {part ? <PartPopover part={part} doc={doc} onLayout={patchLayout} onColour={colourPart} onClose={() => setPart(null)} /> : null}
@@ -868,7 +924,7 @@ export default function App() {
           ))}
         </div>
         <div className="inspector">
-          {pickedBlocks.length > 0 && !side && tab !== 'export' ? (
+          {pickedBlocks.length > 0 && !side && tab !== 'export' && tab !== 'motion' ? (
             <BlockInspector
               key={picked.join()}
               blocks={pickedBlocks}
@@ -955,6 +1011,8 @@ export default function App() {
               onFillContents={fillContents}
               onStatus={say}
             />
+          ) : tab === 'motion' ? (
+            <MotionPanel motion={doc.motion} picked={pickedBlocks} social={size.medium === 'social'} pageCount={file.pages.length} busy={busy} onMotion={(motion) => { patch({ motion }); if (!motion) setFilm(null) }} onPlay={play} onSave={saveVideo} onStop={() => { stopVideo.current = true }} />
           ) : (
             <ExportPanel
               document={file}

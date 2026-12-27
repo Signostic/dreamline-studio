@@ -27,6 +27,9 @@ const PATHS = {
   theme: 'M12 4a8 8 0 1 0 0 16zM12 4a8 8 0 0 1 0 16',
   file: 'M6 3h8l4 4v14H6zM14 3v4h4',
   note: 'M4 4h16v12h-9l-5 4v-4H4zM8 8h8M8 12h5',
+  play: 'M7 5v14l12-7z',
+  pause: 'M8 5v14M16 5v14',
+  motion: 'M3 7h8M3 12h5M3 17h8M13 6v12l8-6z',
   save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-7h8v7',
 } as const
 

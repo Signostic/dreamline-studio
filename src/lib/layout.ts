@@ -4,6 +4,7 @@ import { cloneLots, normaliseLots, WEEDON_LOTS } from './lots'
 import { isLight } from './brand'
 import { normaliseBlocks } from './blocks'
 import { normaliseCopyStyles } from './copyStyles'
+import { normaliseMotion } from './motion'
 
 export const DEFAULT_LAYOUT: LayoutState = {
   photoSide: 'left',
@@ -136,6 +137,7 @@ export function hydrateDoc(doc: StudioDoc): StudioDoc {
     accentChoice,
     layout: mergeLayout(doc.layout),
     copy: { ...doc.copy },
+    motion: normaliseMotion(doc.motion),
   }
 }
 

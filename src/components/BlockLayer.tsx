@@ -211,9 +211,9 @@ export function BlockLayer({ blocks, doc, size, interactive, handlers }: {
     const reachY = (SNAP / z / size.height) * 100
     const others = blocks.filter((item) => !(item.id in now.from) && !item.hidden)
     const marginY = (7 * size.width) / size.height
-    const xs = [0, 7, 50, 93, 100, ...others.flatMap((b) => [b.x, b.x + b.w / 2, b.x + b.w]), ...acrossLines(now.places)]
-    const ys = [0, marginY, 50, 100 - marginY, 100, ...others.flatMap((b) => [b.y, b.y + b.h / 2, b.y + b.h]), ...downLines(now.places)]
-    const snap = (edges: number[], at: number[], reach: number) => (event.altKey ? null : nearest(edges, at, reach))
+    const xs = [0, 50, 100, ...others.flatMap((b) => [b.x, b.x + b.w / 2, b.x + b.w]), ...acrossLines(now.places)]
+    const ys = [0, 50, 100, ...others.flatMap((b) => [b.y, b.y + b.h / 2, b.y + b.h]), ...downLines(now.places)]
+    const snap = (edges: number[], at: number[], reach: number) => (event.altKey ? null : (nearest(edges, at, reach) ?? nearest(edges, at === xs ? [7, 93] : [marginY, 100 - marginY], reach)))
     const boxes = Object.values(now.from)
     const l = Math.min(...boxes.map((b) => b.x))
     const r = Math.max(...boxes.map((b) => b.x + b.w))

@@ -49,11 +49,11 @@ export function ElementLayers({
     const px = ((event.clientX - rect.left) / rect.width) * 100
     const py = ((event.clientY - rect.top) / rect.height) * 100
     const { places, half } = drag.current
-    // The middle or either edge can meet the page, a photo or a set of words.
-    const meet = (at: number, by: number, lines: number[], reach: number) => (event.altKey ? null : nearest([at, at - by, at + by], lines, reach))
+    // The middle or either edge can meet the page, a photo or a set of words, which come before the page margins.
+    const meet = (at: number, by: number, lines: number[], reach: number, margins: number[] = []) => (event.altKey ? null : (nearest([at, at - by, at + by], lines, reach) ?? nearest([at, at - by, at + by], margins, reach)))
     const atX = px - drag.current.dx
     const atY = py - drag.current.dy
-    const hitX = meet(atX, half[0], [0, 7, 50, 93, 100, ...acrossLines(places)], (8 / rect.width) * 100)
+    const hitX = meet(atX, half[0], [0, 50, 100, ...acrossLines(places)], (8 / rect.width) * 100, [7, 93])
     const hitY = meet(atY, half[1], [0, 50, 100, ...downLines(places)], (8 / rect.height) * 100)
     setLines({ x: hitX?.line, y: hitY?.line })
     const x = Math.max(POSITION_MIN, Math.min(POSITION_MAX, atX + (hitX?.by ?? 0)))
